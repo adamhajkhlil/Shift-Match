@@ -195,7 +195,19 @@ export interface Message {
   body: string;
   client_message_id: string | null;
   created_at: string;
+  reply_to_id: string | null;
+  media_url: string | null;
+  media_type: 'image' | 'video' | 'audio' | 'gif' | null;
+  media_name: string | null;
   sender?: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
+}
+
+export interface MessageReaction {
+  id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
 }
 
 export interface Announcement {
