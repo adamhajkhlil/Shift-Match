@@ -106,7 +106,7 @@ export function ChatWindowPage() {
     if (remoteAudRef.current) remoteAudRef.current.srcObject = null;
     setCallState('idle'); setIncomingOffer(null); setMuted(false); setVideoOff(false);
   }, []);
-EOFcat << 'EOF' >> src/pages/ChatWindowPage.tsx
+
 
   useEffect(() => {
     if (!conversationId || !user || !supabase) return;
