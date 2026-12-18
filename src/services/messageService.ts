@@ -1,0 +1,277 @@
+import { requireSupabase } from '../lib/supabase';
+import { APP_DEFAULTS } from '../lib/config';
+import type { Announcement, Conversation, Message, NotificationItem } from '../types/database';
+
+export async function getOrCreatePrivateConversation(otherUserId: string): Promise<string> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('get_or_create_private_conversation', {
+    p_other_user_id: otherUserId,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function createGroupConversation(name: string, memberIds: string[], creatorId: string): Promise<string> {
+  const sb = requireSupabase();
+  const { data: conv, error } = await sb
+    .from('conversations')
+    .insert({ type: 'group', name: name.trim(), created_by: creatorId, is_management_channel: false })
+    .select('id')
+    .single();
+  if (error) throw error;
+
+  const uniqueMembers = Array.from(new Set([creatorId, ...memberIds]));
+  const rows = uniqueMembers.map((uid) => ({
+    conversation_id: conv.id,
+    user_id: uid,
+    is_admin: uid === creatorId,
+  }));
+  const { error: memErr } = await sb.from('conversation_members').insert(rows);
+  if (memErr) throw memErr;
+  return conv.id as string;
+}
+
+export async function fetchConversations(userId: string): Promise<Conversation[]> {
+  const sb = requireSupabase();
+  const { data: memberships, error: memErr } = await sb
+    .from('conversation_members')
+    .select('conversation_id, last_read_at')
+    .eq('user_id', userId);
+  if (memErr) throw memErr;
+  if (!memberships || memberships.length === 0) return [];
+
+  const convIds = memberships.map((m) => m.conversation_id);
+  const readMap = new Map(memberships.map((m) => [m.conversation_id, m.last_read_at]));
+
+  const [convsRes, membersRes] = await Promise.all([
+    sb.from('conversations').select('*').in('id', convIds).order('last_message_at', { ascending: false, nullsFirst: false }),
+    sb
+      .from('conversation_members')
+      .select('conversation_id, user_id, is_admin, last_read_at, profile:user_id(id, first_name, last_name, avatar_url)')
+      .in('conversation_id', convIds),
+  ]);
+  if (convsRes.error) throw convsRes.error;
+
+  const convs = (convsRes.data || []) as Conversation[];
+  const allMembers = membersRes.data || [];
+
+  const enriched = await Promise.all(
+    convs.map(async (c) => {
+      const lastRead = readMap.get(c.id) || '1970-01-01T00:00:00Z';
+      const [lastMsgRes, unreadRes] = await Promise.all([
+        sb.from('messages').select('body').eq('conversation_id', c.id).order('created_at', { ascending: false }).limit(1),
+        sb
+          .from('messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('conversation_id', c.id)
+          .neq('sender_id', userId)
+          .gt('created_at', lastRead),
+      ]);
+      return {
+        ...c,
+        members: allMembers
+          .filter((m) => m.conversation_id === c.id)
+          .map((m) => ({
+            user_id: m.user_id,
+            is_admin: m.is_admin,
+            last_read_at: m.last_read_at,
+            profile: m.profile as unknown as Conversation['members'] extends Array<infer U>
+              ? U extends { profile?: infer P }
+                ? P
+                : never
+              : never,
+          })),
+        last_message: lastMsgRes.data?.[0]?.body || '',
+        unread_count: unreadRes.count || 0,
+      } satisfies Conversation;
+    })
+  );
+
+  return enriched;
+}
+
+export async function fetchMessages(conversationId: string): Promise<Message[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('messages')
+    .select('*, sender:sender_id(id, first_name, last_name, avatar_url)')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data || []) as Message[];
+}
+
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  body: string,
+  clientMessageId?: string
+): Promise<Message> {
+  const sb = requireSupabase();
+  const cid =
+    clientMessageId ||
+    (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+  const { data, error } = await sb
+    .from('messages')
+    .insert({
+      conversation_id: conversationId,
+      sender_id: senderId,
+      body: body.trim(),
+      client_message_id: cid,
+    })
+    .select('*, sender:sender_id(id, first_name, last_name, avatar_url)')
+    .single();
+  if (error) throw error;
+  return data as Message;
+}
+
+export async function markConversationRead(conversationId: string, userId: string): Promise<void> {
+  const sb = requireSupabase();
+  await sb
+    .from('conversation_members')
+    .update({ last_read_at: new Date().toISOString() })
+    .eq('conversation_id', conversationId)
+    .eq('user_id', userId);
+}
+
+export async function fetchAnnouncements(userId: string): Promise<Announcement[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('announcements')
+    .select('*, sender:sender_id(id, first_name, last_name)')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  const { data: receipts } = await sb
+    .from('announcement_recipients')
+    .select('announcement_id, read_at')
+    .eq('user_id', userId);
+  const readMap = new Map((receipts || []).map((r) => [r.announcement_id, r.read_at]));
+
+  return (data || []).map((a) => ({
+    ...(a as Announcement),
+    read_at: readMap.get(a.id) ?? null,
+  }));
+}
+
+export async function markAnnouncementRead(announcementId: string, userId: string): Promise<void> {
+  const sb = requireSupabase();
+  await sb
+    .from('announcement_recipients')
+    .update({ read_at: new Date().toISOString() })
+    .eq('announcement_id', announcementId)
+    .eq('user_id', userId);
+}
+
+export async function fetchNotifications(userId: string): Promise<NotificationItem[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data || []) as NotificationItem[];
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  const sb = requireSupabase();
+  await sb.from('notifications').update({ is_read: true, read_at: new Date().toISOString() }).eq('id', id);
+}
+
+export async function markAllNotificationsRead(userId: string): Promise<void> {
+  const sb = requireSupabase();
+  await sb
+    .from('notifications')
+    .update({ is_read: true, read_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .eq('is_read', false);
+}
+
+// ---------- STANDARDS-BASED WEB PUSH HELPERS ----------
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
+}
+
+export function isWebPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  );
+}
+
+export function isIOSStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua);
+  const isStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  return isIOS && isStandalone;
+}
+
+export function isIOSBrowserNotInstalled(): boolean {
+  if (typeof window === 'undefined') return false;
+  const isIOS = /iPad|iPhone|iPod/.test(window.navigator.userAgent);
+  const isStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  return isIOS && !isStandalone;
+}
+
+export async function enableWebPush(userId: string): Promise<{ ok: boolean; message: string }> {
+  if (!isWebPushSupported()) {
+    return { ok: false, message: 'Web Push is not supported in this browser. In-app notifications remain active.' };
+  }
+  if (!APP_DEFAULTS.vapidPublicKey) {
+    return {
+      ok: false,
+      message: 'Push notifications are not yet configured by the administrator (missing VAPID public key). In-app notifications are active.',
+    };
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    return { ok: false, message: 'Notification permission was denied. You will still see all alerts inside ShiftMatch.' };
+  }
+
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(APP_DEFAULTS.vapidPublicKey),
+    });
+  }
+
+  const json = sub.toJSON();
+  const sb = requireSupabase();
+  const { error } = await sb.from('push_subscriptions').upsert(
+    {
+      user_id: userId,
+      endpoint: sub.endpoint,
+      p256dh: json.keys?.p256dh || '',
+      auth: json.keys?.auth || '',
+      user_agent: navigator.userAgent.slice(0, 200),
+    },
+    { onConflict: 'endpoint' }
+  );
+  if (error) throw error;
+  return { ok: true, message: 'Push notifications enabled on this device.' };
+}
+
+export async function disableWebPush(userId: string): Promise<void> {
+  if (!isWebPushSupported()) return;
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    const endpoint = sub.endpoint;
+    await sub.unsubscribe().catch(() => {});
+    const sb = requireSupabase();
+    await sb.from('push_subscriptions').delete().eq('user_id', userId).eq('endpoint', endpoint);
+  }
+}

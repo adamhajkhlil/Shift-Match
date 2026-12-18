@@ -1,0 +1,244 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { WeekSelector } from '../components/WeekSelector';
+import { fetchMyOffersAndPrefs, upsertOfferAndPreferences } from '../services/scheduleService';
+import {
+  formatTimeHHMM,
+  getMondayISO,
+  getWeekDays,
+  validateDaysOff,
+  validateShiftSpan,
+} from '../utils/schedule';
+import { friendlyErrorMessage } from '../utils/errors';
+
+export function ScheduleOfferFormPage() {
+  const { user, settings } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+
+  const expectedSpan = settings?.shift_span_minutes ?? 540;
+  const breakMins = settings?.break_duration_minutes ?? 60;
+
+  const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
+  const [offerId, setOfferId] = useState<string | undefined>(undefined);
+  const [startTime, setStartTime] = useState('13:00');
+  const [endTime, setEndTime] = useState('22:00');
+  const [dayOff1, setDayOff1] = useState('');
+  const [dayOff2, setDayOff2] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const [pref1Start, setPref1Start] = useState('09:00');
+  const [pref1End, setPref1End] = useState('18:00');
+  const [enablePref2, setEnablePref2] = useState(false);
+  const [pref2Start, setPref2Start] = useState('06:00');
+  const [pref2End, setPref2End] = useState('15:00');
+  const [prefDayOff1, setPrefDayOff1] = useState('');
+  const [prefDayOff2, setPrefDayOff2] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const weekDays = getWeekDays(weekStart);
+
+  useEffect(() => {
+    if (!user) return;
+    fetchMyOffersAndPrefs(user.id).then(({ offers, preferences }) => {
+      const existing = offers.find((o) => o.week_start === weekStart);
+      if (existing) {
+        setOfferId(existing.id);
+        setStartTime(formatTimeHHMM(existing.start_time));
+        setEndTime(formatTimeHHMM(existing.end_time));
+        setDayOff1(existing.day_off_1);
+        setDayOff2(existing.day_off_2);
+        setNotes(existing.notes || '');
+        const p = preferences.find((pr) => pr.offer_id === existing.id);
+        if (p) {
+          setPref1Start(formatTimeHHMM(p.pref1_start_time));
+          setPref1End(formatTimeHHMM(p.pref1_end_time));
+          setEnablePref2(Boolean(p.pref2_start_time && p.pref2_end_time));
+          if (p.pref2_start_time) setPref2Start(formatTimeHHMM(p.pref2_start_time));
+          if (p.pref2_end_time) setPref2End(formatTimeHHMM(p.pref2_end_time));
+          setPrefDayOff1(p.pref_day_off_1);
+          setPrefDayOff2(p.pref_day_off_2);
+        }
+      } else {
+        setOfferId(undefined);
+        const days = getWeekDays(weekStart);
+        setDayOff1(days[5].iso); // Saturday default
+        setDayOff2(days[6].iso); // Sunday default
+        setPrefDayOff1(days[5].iso);
+        setPrefDayOff2(days[6].iso);
+      }
+    });
+  }, [user, weekStart]);
+
+  const offerValidation = validateShiftSpan(startTime, endTime, expectedSpan, breakMins);
+  const pref1Validation = validateShiftSpan(pref1Start, pref1End, expectedSpan, breakMins);
+  const pref2Validation = enablePref2
+    ? validateShiftSpan(pref2Start, pref2End, expectedSpan, breakMins)
+    : { valid: true, durationMinutes: expectedSpan, paidMinutes: expectedSpan - breakMins, isOvernight: false };
+
+  const handleSave = async (status: 'draft' | 'published', e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setError(null);
+
+    if (!offerValidation.valid) return setError(`Current offer: ${offerValidation.error}`);
+    const offDaysCheck = validateDaysOff(weekStart, dayOff1, dayOff2);
+    if (!offDaysCheck.valid) return setError(`Current offer: ${offDaysCheck.error}`);
+
+    if (!pref1Validation.valid) return setError(`Preference 1: ${pref1Validation.error}`);
+    if (enablePref2 && !pref2Validation.valid) return setError(`Preference 2: ${pref2Validation.error}`);
+
+    const prefDaysCheck = validateDaysOff(weekStart, prefDayOff1, prefDayOff2);
+    if (!prefDaysCheck.valid) return setError(`Preferred days off: ${prefDaysCheck.error}`);
+
+    setSaving(true);
+    try {
+      await upsertOfferAndPreferences({
+        userId: user.id,
+        offerId,
+        weekStart,
+        startTime,
+        endTime,
+        dayOff1,
+        dayOff2,
+        status,
+        notes,
+        pref1StartTime: pref1Start,
+        pref1EndTime: pref1End,
+        pref2StartTime: enablePref2 ? pref2Start : null,
+        pref2EndTime: enablePref2 ? pref2End : null,
+        prefDayOff1,
+        prefDayOff2,
+      });
+      navigate(status === 'published' ? `/matches?week=${weekStart}` : '/schedule');
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="space-y-5 max-w-2xl" onSubmit={(e) => handleSave('published', e)}>
+      <div>
+        <h1 className="text-2xl font-bold">{offerId ? 'Edit Weekly Schedule Offer' : 'Create Weekly Schedule Offer'}</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          Every shift must span exactly {(expectedSpan / 60).toFixed(0)} hours total, including a {breakMins}-minute break. Overnight shifts (e.g., 22:00–07:00) are supported.
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 p-3 text-sm text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      <div className="card p-5 space-y-4">
+        <WeekSelector value={weekStart} onChange={setWeekStart} pastWeeks={0} futureWeeks={12} />
+      </div>
+
+      {/* SECTION A: CURRENT OFFER */}
+      <div className="card p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-bold">A. Current Schedule (My Offer)</h2>
+          <p className="text-xs text-slate-500">The schedule you currently have and are willing to trade for this entire week.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="label-text" htmlFor="offerStart">Start time</label>
+            <input id="offerStart" type="time" className="input-field" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+          </div>
+          <div>
+            <label className="label-text" htmlFor="offerEnd">End time</label>
+            <input id="offerEnd" type="time" className="input-field" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+          </div>
+        </div>
+        <p className={`text-xs font-medium ${offerValidation.valid ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600'}`}>
+          {offerValidation.valid
+            ? `Valid ${(offerValidation.durationMinutes / 60).toFixed(0)}h span (${(offerValidation.paidMinutes / 60).toFixed(0)}h paid + ${breakMins}m break)${offerValidation.isOvernight ? ' · Overnight shift across midnight' : ''}`
+            : offerValidation.error}
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="label-text" htmlFor="dayOff1">Day off 1</label>
+            <select id="dayOff1" className="input-field" value={dayOff1} onChange={(e) => setDayOff1(e.target.value)} required>
+              {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label-text" htmlFor="dayOff2">Day off 2</label>
+            <select id="dayOff2" className="input-field" value={dayOff2} onChange={(e) => setDayOff2(e.target.value)} required>
+              {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="label-text" htmlFor="notes">Optional note</label>
+          <input id="notes" className="input-field" placeholder="e.g., Prefer morning swaps if possible" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+      </div>
+
+      {/* SECTION B: PREFERRED SCHEDULES */}
+      <div className="card p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-bold">B. Preferred Schedule (What I Want)</h2>
+          <p className="text-xs text-slate-500">Preference 1 has priority over Preference 2 when matching.</p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-brand-700 dark:text-brand-300">Preference 1 (Primary)</div>
+          <div className="grid grid-cols-2 gap-4">
+            <input type="time" className="input-field" value={pref1Start} onChange={(e) => setPref1Start(e.target.value)} required aria-label="Preference 1 start time" />
+            <input type="time" className="input-field" value={pref1End} onChange={(e) => setPref1End(e.target.value)} required aria-label="Preference 1 end time" />
+          </div>
+          {!pref1Validation.valid && <p className="text-xs text-red-600">{pref1Validation.error}</p>}
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+            <input type="checkbox" checked={enablePref2} onChange={(e) => setEnablePref2(e.target.checked)} className="rounded" />
+            Add Preference 2 (Alternative working hours)
+          </label>
+          {enablePref2 && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <input type="time" className="input-field" value={pref2Start} onChange={(e) => setPref2Start(e.target.value)} required aria-label="Preference 2 start time" />
+                <input type="time" className="input-field" value={pref2End} onChange={(e) => setPref2End(e.target.value)} required aria-label="Preference 2 end time" />
+              </div>
+              {!pref2Validation.valid && <p className="text-xs text-red-600">{pref2Validation.error}</p>}
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div>
+            <label className="label-text" htmlFor="prefDayOff1">Preferred day off 1</label>
+            <select id="prefDayOff1" className="input-field" value={prefDayOff1} onChange={(e) => setPrefDayOff1(e.target.value)} required>
+              {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label-text" htmlFor="prefDayOff2">Preferred day off 2</label>
+            <select id="prefDayOff2" className="input-field" value={prefDayOff2} onChange={(e) => setPrefDayOff2(e.target.value)} required>
+              {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3">
+        <button type="submit" disabled={saving} className="btn-primary flex-1 py-3">
+          {saving ? 'Publishing…' : 'Publish & Find Matches'}
+        </button>
+        <button type="button" disabled={saving} onClick={(e) => handleSave('draft', e)} className="btn-secondary">
+          Save as Draft
+        </button>
+      </div>
+    </form>
+  );
+}

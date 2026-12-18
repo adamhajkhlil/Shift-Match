@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { fetchSwapById, respondToSwap } from '../services/matchService';
+import { reviewSwapAsManagement } from '../services/managementService';
+import type { SwapRequest } from '../types/database';
+import { MatchBadge, SwapStatusBadge } from '../components/StatusBadge';
+import { formatTimestampLocal, formatWeekRange } from '../utils/schedule';
+import { friendlyErrorMessage } from '../utils/errors';
+
+export function SwapDetailsPage() {
+  const { id } = useParams<{ id: string }>();
+  const { user, hasPermission } = useAuth();
+  const [swap, setSwap] = useState<SwapRequest | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    if (!id) return;
+    try {
+      setSwap(await fetchSwapById(id));
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [id]);
+
+  const actColleague = async (action: 'accept' | 'reject' | 'cancel') => {
+    if (!swap) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await respondToSwap(swap.id, action, note);
+      setNote('');
+      await load();
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actManagement = async (decision: 'approve' | 'reject') => {
+    if (!swap) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await reviewSwapAsManagement(swap.id, decision, note);
+      setNote('');
+      await load();
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!swap) {
+    return <div className="card p-6 text-sm text-slate-500">{error || 'Loading swap request…'}</div>;
+  }
+
+  const isTarget = user?.id === swap.target_id;
+  const isParticipant = user?.id === swap.requester_id || isTarget;
+  const canMgmtApprove =
+    hasPermission('can_approve_swaps') &&
+    !isParticipant &&
+    ['awaiting_management', 'accepted_by_colleague'].includes(swap.status);
+
+  return (
+    <div className="space-y-5 max-w-2xl">
+      <Link to="/swaps" className="text-sm font-semibold text-brand-600 hover:underline">← Back to swap history</Link>
+
+      <div className="card p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-bold">Swap Request</h1>
+            <p className="text-sm text-slate-500">Week of {formatWeekRange(swap.week_start)}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <MatchBadge category={swap.match_category} />
+            <SwapStatusBadge status={swap.status} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
+            <div className="text-xs font-semibold uppercase text-slate-500">Requester</div>
+            <div className="font-bold">{swap.requester?.first_name} {swap.requester?.last_name}</div>
+            <div>Hours: {swap.snapshot.requester_hours}</div>
+            <div className="text-xs text-slate-500">Off: {(swap.snapshot.requester_days_off || []).join(', ')}</div>
+          </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
+            <div className="text-xs font-semibold uppercase text-slate-500">Colleague</div>
+            <div className="font-bold">{swap.target?.first_name} {swap.target?.last_name}</div>
+            <div>Hours: {swap.snapshot.target_hours}</div>
+            <div className="text-xs text-slate-500">Off: {(swap.snapshot.target_days_off || []).join(', ')}</div>
+          </div>
+        </div>
+
+        <div className="text-xs text-slate-500 space-y-1">
+          <div>Requested: {formatTimestampLocal(swap.created_at)}</div>
+          {swap.requester_note && <div><strong>Requester note:</strong> {swap.requester_note}</div>}
+          {swap.target_response_note && <div><strong>Colleague note:</strong> {swap.target_response_note}</div>}
+          {swap.management_note && <div><strong>Management note:</strong> {swap.management_note}</div>}
+          <p className="italic pt-1">
+            Note: ShiftMatch records agreed exchanges only. It does not automatically edit external company scheduling systems.
+          </p>
+        </div>
+
+        {error && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
+
+        {(isTarget && swap.status === 'pending') || canMgmtApprove || (isParticipant && ['pending', 'awaiting_management'].includes(swap.status)) ? (
+          <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <textarea
+              className="input-field min-h-[70px]"
+              placeholder="Optional note…"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              {isTarget && swap.status === 'pending' && (
+                <>
+                  <button disabled={busy} onClick={() => actColleague('accept')} className="btn-primary">Accept Swap</button>
+                  <button disabled={busy} onClick={() => actColleague('reject')} className="btn-danger">Reject Swap</button>
+                </>
+              )}
+              {canMgmtApprove && (
+                <>
+                  <button disabled={busy} onClick={() => actManagement('approve')} className="btn-primary">Approve as Management</button>
+                  <button disabled={busy} onClick={() => actManagement('reject')} className="btn-danger">Reject as Management</button>
+                </>
+              )}
+              {isParticipant && ['pending', 'awaiting_management'].includes(swap.status) && (
+                <button disabled={busy} onClick={() => actColleague('cancel')} className="btn-secondary">Cancel Request</button>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

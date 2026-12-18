@@ -1,0 +1,108 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
+import { updateOwnProfile } from '../services/scheduleService';
+import { RoleBadge } from '../components/StatusBadge';
+import { friendlyErrorMessage } from '../utils/errors';
+
+export function ProfileSettingsPage() {
+  const { user, profile, role, signOut, refreshAuth } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const [firstName, setFirstName] = useState(profile?.first_name || '');
+  const [lastName, setLastName] = useState(profile?.last_name || '');
+  const [phone, setPhone] = useState(profile?.phone || '');
+  const [showPhone, setShowPhone] = useState(Boolean(profile?.show_phone_to_colleagues));
+  const [note, setNote] = useState(profile?.availability_note || '');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setSaving(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      await updateOwnProfile(user.id, {
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        phone: phone.trim() || null,
+        show_phone_to_colleagues: showPhone,
+        availability_note: note.trim() || null,
+      });
+      await refreshAuth();
+      setMsg('Profile updated.');
+    } catch (error) {
+      setErr(friendlyErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 max-w-2xl">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Profile & Settings</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{profile?.email}</p>
+        </div>
+        <RoleBadge role={role} />
+      </div>
+
+      <form onSubmit={handleSave} className="card p-5 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="label-text">First name</label>
+            <input className="input-field" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+          </div>
+          <div>
+            <label className="label-text">Last name</label>
+            <input className="input-field" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+          </div>
+        </div>
+
+        <div>
+          <label className="label-text">Phone number (optional)</label>
+          <input className="input-field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+216 XX XXX XXX" />
+          <label className="mt-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+            <input type="checkbox" checked={showPhone} onChange={(e) => setShowPhone(e.target.checked)} />
+            Allow approved colleagues to see my phone number in the directory
+          </label>
+        </div>
+
+        <div>
+          <label className="label-text">Availability status note</label>
+          <input className="input-field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Open to morning swaps in December" />
+        </div>
+
+        {msg && <div className="text-sm text-emerald-600 font-medium">{msg}</div>}
+        {err && <div className="text-sm text-red-600 font-medium">{err}</div>}
+
+        <button type="submit" disabled={saving} className="btn-primary">
+          {saving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </form>
+
+      <div className="card p-5 space-y-3">
+        <h2 className="font-bold text-base">Quick Links & Preferences</h2>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/settings/notifications" className="btn-secondary">Notification & Push Settings</Link>
+          <Link to="/swaps" className="btn-secondary">Swap History</Link>
+          <button type="button" onClick={toggleTheme} className="btn-secondary">
+            Theme: {theme === 'dark' ? 'Dark' : 'Light'}
+          </button>
+        </div>
+      </div>
+
+      <div className="card p-5 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+        <h2 className="font-bold text-sm text-slate-900 dark:text-white">Install ShiftMatch on Your Phone</h2>
+        <p><strong>Android (Chrome):</strong> Tap the three-dot menu (⋮) → <em>Install app</em> or <em>Add to Home screen</em>.</p>
+        <p><strong>iPhone (Safari, iOS 16.4+):</strong> Open in Safari → tap <em>Share</em> → <em>Add to Home Screen</em> → open ShiftMatch from the new icon to enable push notifications.</p>
+      </div>
+
+      <button onClick={signOut} className="btn-danger w-full sm:w-auto">Sign Out</button>
+    </div>
+  );
+}

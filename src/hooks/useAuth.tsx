@@ -1,0 +1,160 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { Session, User } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRecord } from '../types/database';
+import { clearUserCache } from '../utils/offlineCache';
+
+interface AuthContextValue {
+  configured: boolean;
+  loading: boolean;
+  session: Session | null;
+  user: User | null;
+  profile: Profile | null;
+  roleRecord: UserRoleRecord | null;
+  role: AppRole;
+  permissions: RolePermissions;
+  settings: ApplicationSettings | null;
+  signInWithGoogle: () => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshAuth: () => Promise<void>;
+  isOwner: boolean;
+  isManagement: boolean;
+  hasPermission: (key: keyof RolePermissions) => boolean;
+}
+
+const DEFAULT_PERMS: RolePermissions = {
+  can_approve_registrations: false,
+  can_approve_swaps: false,
+  can_send_announcements: false,
+  can_view_audit_logs: false,
+  can_manage_config: false,
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [roleRecord, setRoleRecord] = useState<UserRoleRecord | null>(null);
+  const [settings, setSettings] = useState<ApplicationSettings | null>(null);
+
+  const loadUserData = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    const [profRes, roleRes, setRes] = await Promise.all([
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase.from('user_roles').select('*').eq('user_id', userId).maybeSingle(),
+      supabase.from('application_settings').select('*').eq('id', 1).maybeSingle(),
+    ]);
+    setProfile((profRes.data as Profile) || null);
+    setRoleRecord((roleRes.data as UserRoleRecord) || null);
+    setSettings((setRes.data as ApplicationSettings) || null);
+  }, []);
+
+  const refreshAuth = useCallback(async () => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    const { data } = await supabase.auth.getSession();
+    setSession(data.session);
+    if (data.session?.user) {
+      await loadUserData(data.session.user.id);
+    } else {
+      setProfile(null);
+      setRoleRecord(null);
+    }
+    setLoading(false);
+  }, [loadUserData]);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    refreshAuth();
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession?.user) {
+        loadUserData(nextSession.user.id).finally(() => setLoading(false));
+      } else {
+        setProfile(null);
+        setRoleRecord(null);
+        setLoading(false);
+      }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, [loadUserData, refreshAuth]);
+
+  const signInWithGoogle = async () => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+        queryParams: {
+          prompt: 'select_account',
+        },
+      },
+    });
+    if (error) throw error;
+  };
+
+  const signOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    clearUserCache();
+    setSession(null);
+    setProfile(null);
+    setRoleRecord(null);
+  };
+
+  const role: AppRole = roleRecord?.role ?? 'employee';
+  const permissions: RolePermissions =
+    role === 'owner'
+      ? {
+          can_approve_registrations: true,
+          can_approve_swaps: true,
+          can_send_announcements: true,
+          can_view_audit_logs: true,
+          can_manage_config: true,
+        }
+      : { ...DEFAULT_PERMS, ...(roleRecord?.permissions || {}) };
+
+  const isOwner = role === 'owner' && profile?.status === 'approved';
+  const isManagement = (role === 'owner' || role === 'supervisor') && profile?.status === 'approved';
+  const hasPermission = (key: keyof RolePermissions) =>
+    profile?.status === 'approved' && (role === 'owner' || Boolean(permissions[key]));
+
+  return (
+    <AuthContext.Provider
+      value={{
+        configured: isSupabaseConfigured,
+        loading,
+        session,
+        user: session?.user ?? null,
+        profile,
+        roleRecord,
+        role,
+        permissions,
+        settings,
+        signInWithGoogle,
+        signOut,
+        refreshAuth,
+        isOwner,
+        isManagement,
+        hasPermission,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}

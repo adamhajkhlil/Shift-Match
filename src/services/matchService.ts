@@ -1,0 +1,95 @@
+import { requireSupabase } from '../lib/supabase';
+import type { EnrichedMatch, MatchRecord, Profile, SwapRequest, WeeklyOffer } from '../types/database';
+
+export async function fetchMyMatches(userId: string, weekStart?: string): Promise<EnrichedMatch[]> {
+  const sb = requireSupabase();
+  let query = sb
+    .from('matches')
+    .select('*')
+    .eq('is_active', true)
+    .or(`user_a_id.eq.${userId},user_b_id.eq.${userId}`)
+    .order('category', { ascending: true }) // 'great' before 'good'
+    .order('week_start', { ascending: true });
+
+  if (weekStart) {
+    query = query.eq('week_start', weekStart);
+  }
+
+  const { data: matches, error } = await query;
+  if (error) throw error;
+  if (!matches || matches.length === 0) return [];
+
+  const rows = matches as MatchRecord[];
+  const userIds = Array.from(new Set(rows.flatMap((m) => [m.user_a_id, m.user_b_id])));
+  const offerIds = Array.from(new Set(rows.flatMap((m) => [m.offer_a_id, m.offer_b_id])));
+
+  const [profilesRes, offersRes] = await Promise.all([
+    sb.from('profiles').select('id, first_name, last_name, avatar_url').in('id', userIds),
+    sb.from('weekly_offers').select('*').in('id', offerIds),
+  ]);
+
+  const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p as Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>]));
+  const offerMap = new Map((offersRes.data || []).map((o) => [o.id, o as WeeklyOffer]));
+
+  return rows
+    .map((m) => {
+      const isA = m.user_a_id === userId;
+      const colleagueId = isA ? m.user_b_id : m.user_a_id;
+      const colleague = profileMap.get(colleagueId);
+      const colleagueOffer = offerMap.get(isA ? m.offer_b_id : m.offer_a_id);
+      const myOffer = offerMap.get(isA ? m.offer_a_id : m.offer_b_id);
+      if (!colleague || !colleagueOffer || !myOffer) return null;
+      return {
+        ...m,
+        colleague,
+        colleague_offer: colleagueOffer,
+        my_offer: myOffer,
+        my_matched_pref: isA ? m.user_a_matched_pref : m.user_b_matched_pref,
+        my_days_off_match: isA ? m.days_off_match_a : m.days_off_match_b,
+      } satisfies EnrichedMatch;
+    })
+    .filter((x): x is EnrichedMatch => x !== null);
+}
+
+export async function createSwapRequest(matchId: string, note?: string): Promise<string> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('create_swap_request', {
+    p_match_id: matchId,
+    p_note: note?.trim() || null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function respondToSwap(swapId: string, action: 'accept' | 'reject' | 'cancel', note?: string): Promise<string> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('respond_to_swap_request', {
+    p_swap_id: swapId,
+    p_action: action,
+    p_note: note?.trim() || null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchMySwaps(userId: string): Promise<SwapRequest[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('swap_requests')
+    .select('*, requester:requester_id(id, first_name, last_name), target:target_id(id, first_name, last_name)')
+    .or(`requester_id.eq.${userId},target_id.eq.${userId}`)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []) as SwapRequest[];
+}
+
+export async function fetchSwapById(swapId: string): Promise<SwapRequest | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('swap_requests')
+    .select('*, requester:requester_id(id, first_name, last_name), target:target_id(id, first_name, last_name)')
+    .eq('id', swapId)
+    .maybeSingle();
+  if (error) throw error;
+  return data as SwapRequest | null;
+}

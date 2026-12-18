@@ -1,0 +1,184 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { requireSupabase } from '../lib/supabase';
+import { createGroupConversation, fetchConversations } from '../services/messageService';
+import type { Conversation, Profile } from '../types/database';
+import { formatTimestampLocal } from '../utils/schedule';
+import { EmptyState } from '../components/EmptyState';
+import { friendlyErrorMessage } from '../utils/errors';
+
+export function MessagesPage() {
+  const { user, settings, isManagement } = useAuth();
+  const navigate = useNavigate();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Group creation state
+  const [showGroupForm, setShowGroupForm] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [colleagues, setColleagues] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const canCreateGroups = isManagement || (settings?.employees_can_create_groups ?? true);
+
+  const load = async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const list = await fetchConversations(user.id);
+      setConversations(list);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [user]);
+
+  const openGroupCreator = async () => {
+    setShowGroupForm((v) => !v);
+    if (colleagues.length === 0) {
+      const sb = requireSupabase();
+      const { data } = await sb
+        .from('profiles')
+        .select('id, first_name, last_name')
+        .eq('status', 'approved')
+        .neq('id', user?.id || '');
+      setColleagues((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>);
+    }
+  };
+
+  const handleCreateGroup = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user || !groupName.trim() || selectedIds.length === 0) {
+      setError('Enter a group name and select at least one colleague.');
+      return;
+    }
+    try {
+      const id = await createGroupConversation(groupName, selectedIds, user.id);
+      navigate(`/messages/${id}`);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    }
+  };
+
+  const getTitle = (c: Conversation) => {
+    if (c.type === 'group') return c.name || 'Group Conversation';
+    const other = c.members?.find((m) => m.user_id !== user?.id)?.profile;
+    return other ? `${other.first_name} ${other.last_name}` : 'Private Conversation';
+  };
+
+  const filtered = conversations.filter((c) =>
+    getTitle(c).toLowerCase().includes(search.trim().toLowerCase())
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Messages</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Private chats, group conversations, and direct management messages.</p>
+        </div>
+        <div className="flex gap-2">
+          <Link to="/announcements" className="btn-secondary">Announcements</Link>
+          {canCreateGroups && (
+            <button onClick={openGroupCreator} className="btn-primary">+ New Group</button>
+          )}
+        </div>
+      </div>
+
+      {showGroupForm && (
+        <form onSubmit={handleCreateGroup} className="card p-5 space-y-4">
+          <h2 className="font-bold text-base">Create Group Conversation</h2>
+          <input
+            className="input-field"
+            placeholder="Group name (e.g., Weekend Shift Team)"
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+            required
+          />
+          <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {colleagues.map((p) => {
+              const checked = selectedIds.includes(p.id);
+              return (
+                <label key={p.id} className="flex items-center gap-2 text-sm p-2 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedIds((prev) => (checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]))
+                    }
+                  />
+                  {p.first_name} {p.last_name}
+                </label>
+              );
+            })}
+          </div>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary">Create Group</button>
+            <button type="button" onClick={() => setShowGroupForm(false)} className="btn-secondary">Cancel</button>
+          </div>
+        </form>
+      )}
+
+      <input
+        type="search"
+        className="input-field max-w-md"
+        placeholder="Search conversations…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+
+      {error && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
+
+      {loading ? (
+        <p className="text-sm text-slate-500">Loading conversations…</p>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No conversations yet"
+          description="Open the Employee Directory or a match result to start a private conversation with any approved colleague."
+          action={<Link to="/directory" className="btn-primary">Browse Directory</Link>}
+        />
+      ) : (
+        <div className="space-y-2">
+          {filtered.map((c) => (
+            <Link key={c.id} to={`/messages/${c.id}`} className="card p-4 flex items-center justify-between gap-3 hover:border-brand-400 transition-colors">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm truncate">{getTitle(c)}</span>
+                  {c.is_management_channel && (
+                    <span className="rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-bold uppercase">
+                      Management
+                    </span>
+                  )}
+                  {c.type === 'group' && (
+                    <span className="rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 px-2 py-0.5 text-[10px] font-semibold uppercase">
+                      Group
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{c.last_message || 'No messages yet'}</p>
+              </div>
+              <div className="text-right shrink-0 space-y-1">
+                {c.last_message_at && (
+                  <div className="text-[11px] text-slate-400">{formatTimestampLocal(c.last_message_at)}</div>
+                )}
+                {(c.unread_count ?? 0) > 0 && (
+                  <span className="inline-flex items-center justify-center rounded-full bg-brand-600 text-white text-[11px] font-bold px-2 py-0.5">
+                    {c.unread_count}
+                  </span>
+                )}
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

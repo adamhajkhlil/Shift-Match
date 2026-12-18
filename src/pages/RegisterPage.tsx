@@ -1,0 +1,119 @@
+import { useState, type FormEvent } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { registerProfile } from '../services/scheduleService';
+import { friendlyErrorMessage } from '../utils/errors';
+
+export function RegisterPage() {
+  const { user, profile, refreshAuth, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const meta = user?.user_metadata || {};
+  const defaultFirst = (meta.given_name || (meta.full_name || '').split(' ')[0] || '').trim();
+  const defaultLast = (meta.family_name || (meta.full_name || '').split(' ').slice(1).join(' ') || '').trim();
+
+  const [firstName, setFirstName] = useState(defaultFirst);
+  const [lastName, setLastName] = useState(defaultLast);
+  const [phone, setPhone] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!user) return <Navigate to="/login" replace />;
+  if (profile) {
+    return <Navigate to={profile.status === 'approved' ? '/' : '/pending'} replace />;
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim()) {
+      setError('Please enter both your first name and last name.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await registerProfile({
+        userId: user.id,
+        email: user.email || '',
+        firstName,
+        lastName,
+        phone,
+        avatarUrl: meta.avatar_url || null,
+      });
+      await refreshAuth();
+      navigate('/pending', { replace: true });
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 px-4 py-10">
+      <form onSubmit={handleSubmit} className="w-full max-w-md card p-6 sm:p-8 space-y-5">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Complete your registration</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Confirm your details from Google. An administrator will approve your account before you can view colleagues or schedules.
+          </p>
+        </div>
+
+        {error && (
+          <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 p-3 text-sm text-red-700 dark:text-red-300">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label className="label-text">Google Email (verified)</label>
+          <input className="input-field bg-slate-100 dark:bg-slate-800" value={user.email || ''} readOnly />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="label-text" htmlFor="firstName">First name *</label>
+            <input
+              id="firstName"
+              className="input-field"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className="label-text" htmlFor="lastName">Last name *</label>
+            <input
+              id="lastName"
+              className="input-field"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              required
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="label-text" htmlFor="phone">Phone number (optional)</label>
+          <input
+            id="phone"
+            type="tel"
+            className="input-field"
+            placeholder="+216 XX XXX XXX"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <p className="mt-1 text-xs text-slate-500">Hidden from colleagues by default unless you opt in via Profile settings.</p>
+        </div>
+
+        <button type="submit" disabled={saving} className="btn-primary w-full py-3">
+          {saving ? 'Creating account…' : 'Submit for Approval'}
+        </button>
+
+        <button type="button" onClick={signOut} className="btn-secondary w-full">
+          Use a different Google account
+        </button>
+      </form>
+    </div>
+  );
+}

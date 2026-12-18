@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — ShiftMatch</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; }
+      .card { max-width: 400px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; text-align: center; box-shadow: 0 4px 16px rgba(15,23,42,0.06); }
+      h1 { font-size: 1.25rem; margin: 0 0 8px; }
+      p { color: #475569; font-size: 0.95rem; line-height: 1.5; margin: 0 0 20px; }
+      button { background: #1d4ed8; color: #fff; border: none; border-radius: 10px; padding: 12px 20px; font-weight: 600; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>You're currently offline</h1>
+      <p>ShiftMatch needs an internet connection to sync schedules, matches, and messages. Your previously loaded data will reappear once you reconnect.</p>
+      <button onclick="window.location.reload()">Try Again</button>
+    </div>
+  </body>
+</html>

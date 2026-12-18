@@ -1,0 +1,87 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './hooks/useAuth';
+import { ThemeProvider } from './hooks/useTheme';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { AppShell } from './components/AppShell';
+
+import { WelcomeLoginPage } from './pages/WelcomeLoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { PendingApprovalPage } from './pages/PendingApprovalPage';
+import { HomeDashboardPage } from './pages/HomeDashboardPage';
+import { MySchedulePage } from './pages/MySchedulePage';
+import { ScheduleOfferFormPage } from './pages/ScheduleOfferFormPage';
+import { MatchesPage } from './pages/MatchesPage';
+import { MatchDetailsPage } from './pages/MatchDetailsPage';
+import { DirectoryPage } from './pages/DirectoryPage';
+import { MessagesPage } from './pages/MessagesPage';
+import { ChatWindowPage } from './pages/ChatWindowPage';
+import { AnnouncementsPage } from './pages/AnnouncementsPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { SwapDetailsPage } from './pages/SwapDetailsPage';
+import { SwapHistoryPage } from './pages/SwapHistoryPage';
+import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+import { NotificationSettingsPage } from './pages/NotificationSettingsPage';
+
+import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
+import { ManagementDashboardPage } from './pages/management/ManagementDashboardPage';
+import { EmployeeManagementPage } from './pages/management/EmployeeManagementPage';
+import { ScheduleOverviewPage } from './pages/management/ScheduleOverviewPage';
+import { SwapApprovalPage } from './pages/management/SwapApprovalPage';
+import { AnnouncementComposerPage } from './pages/management/AnnouncementComposerPage';
+import { AppConfigPage } from './pages/management/AppConfigPage';
+import { AuditLogPage } from './pages/management/AuditLogPage';
+
+function WithShell({ children, requireManagement = false, requireOwner = false }: { children: React.ReactNode; requireManagement?: boolean; requireOwner?: boolean }) {
+  return (
+    <ProtectedRoute requireManagement={requireManagement} requireOwner={requireOwner}>
+      <AppShell>{children}</AppShell>
+    </ProtectedRoute>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Public / Auth / Setup Routes */}
+            <Route path="/login" element={<WelcomeLoginPage />} />
+            <Route path="/auth/callback" element={<WelcomeLoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/pending" element={<PendingApprovalPage />} />
+            <Route path="/setup-owner" element={<OwnerSetupPage />} />
+
+            {/* Approved Employee Routes */}
+            <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />
+            <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
+            <Route path="/schedule/new" element={<WithShell><ScheduleOfferFormPage /></WithShell>} />
+            <Route path="/matches" element={<WithShell><MatchesPage /></WithShell>} />
+            <Route path="/matches/:id" element={<WithShell><MatchDetailsPage /></WithShell>} />
+            <Route path="/directory" element={<WithShell><DirectoryPage /></WithShell>} />
+            <Route path="/messages" element={<WithShell><MessagesPage /></WithShell>} />
+            <Route path="/messages/:conversationId" element={<WithShell><ChatWindowPage /></WithShell>} />
+            <Route path="/announcements" element={<WithShell><AnnouncementsPage /></WithShell>} />
+            <Route path="/notifications" element={<WithShell><NotificationsPage /></WithShell>} />
+            <Route path="/swaps" element={<WithShell><SwapHistoryPage /></WithShell>} />
+            <Route path="/swaps/:id" element={<WithShell><SwapDetailsPage /></WithShell>} />
+            <Route path="/profile" element={<WithShell><ProfileSettingsPage /></WithShell>} />
+            <Route path="/settings/notifications" element={<WithShell><NotificationSettingsPage /></WithShell>} />
+
+            {/* Management Routes */}
+            <Route path="/management" element={<WithShell requireManagement><ManagementDashboardPage /></WithShell>} />
+            <Route path="/management/employees" element={<WithShell requireManagement><EmployeeManagementPage /></WithShell>} />
+            <Route path="/management/schedules" element={<WithShell requireManagement><ScheduleOverviewPage /></WithShell>} />
+            <Route path="/management/swaps" element={<WithShell requireManagement><SwapApprovalPage /></WithShell>} />
+            <Route path="/management/announcements" element={<WithShell requireManagement><AnnouncementComposerPage /></WithShell>} />
+            <Route path="/management/config" element={<WithShell requireOwner><AppConfigPage /></WithShell>} />
+            <Route path="/management/audit-log" element={<WithShell requireManagement><AuditLogPage /></WithShell>} />
+
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}

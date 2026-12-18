@@ -1,0 +1,221 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { WeekSelector } from '../components/WeekSelector';
+import { MatchBadge, OfferStatusBadge } from '../components/StatusBadge';
+import { fetchMyOffersAndPrefs } from '../services/scheduleService';
+import { fetchMyMatches, fetchMySwaps } from '../services/matchService';
+import { fetchAnnouncements, fetchNotifications } from '../services/messageService';
+import type { Announcement, EnrichedMatch, SchedulePreferences, SwapRequest, WeeklyOffer } from '../types/database';
+import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { saveCache, loadCache } from '../utils/offlineCache';
+
+export function HomeDashboardPage() {
+  const { profile, user } = useAuth();
+  const [selectedWeek, setSelectedWeek] = useState(getMondayISO());
+  const [offer, setOffer] = useState<WeeklyOffer | null>(null);
+  const [pref, setPref] = useState<SchedulePreferences | null>(null);
+  const [matches, setMatches] = useState<EnrichedMatch[]>([]);
+  const [pendingSwaps, setPendingSwaps] = useState<SwapRequest[]>([]);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    const load = async () => {
+      setLoading(true);
+      try {
+        const [{ offers, preferences }, matchList, swaps, notifs, anns] = await Promise.all([
+          fetchMyOffersAndPrefs(user.id),
+          fetchMyMatches(user.id, selectedWeek),
+          fetchMySwaps(user.id),
+          fetchNotifications(user.id),
+          fetchAnnouncements(user.id),
+        ]);
+        if (!active) return;
+        const wkOffer = offers.find((o) => o.week_start === selectedWeek) || null;
+        const wkPref = preferences.find((p) => p.week_start === selectedWeek) || null;
+        setOffer(wkOffer);
+        setPref(wkPref);
+        setMatches(matchList);
+        setPendingSwaps(swaps.filter((s) => ['pending', 'awaiting_management', 'accepted_by_colleague'].includes(s.status)));
+        setUnreadAlerts(notifs.filter((n) => !n.is_read).length);
+        setAnnouncements(anns.slice(0, 3));
+        saveCache(`home_${selectedWeek}`, { wkOffer, wkPref, matchList });
+      } catch {
+        const cached = loadCache<{ wkOffer: WeeklyOffer | null; wkPref: SchedulePreferences | null; matchList: EnrichedMatch[] }>(`home_${selectedWeek}`);
+        if (cached && active) {
+          setOffer(cached.data.wkOffer);
+          setPref(cached.data.wkPref);
+          setMatches(cached.data.matchList);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [user, selectedWeek]);
+
+  const greatCount = matches.filter((m) => m.category === 'great').length;
+  const goodCount = matches.filter((m) => m.category === 'good').length;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">Welcome back</p>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            {profile?.first_name} {profile?.last_name}
+          </h1>
+        </div>
+        <div className="w-full sm:w-72">
+          <WeekSelector value={selectedWeek} onChange={setSelectedWeek} label="Active week" />
+        </div>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
+          <div className="text-xs font-medium text-slate-500">Great Matches</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{greatCount}</div>
+        </Link>
+        <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
+          <div className="text-xs font-medium text-slate-500">Good Matches</div>
+          <div className="mt-1 text-2xl font-bold text-brand-600 dark:text-brand-400">{goodCount}</div>
+        </Link>
+        <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
+          <div className="text-xs font-medium text-slate-500">Pending Swaps</div>
+          <div className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">{pendingSwaps.length}</div>
+        </Link>
+        <Link to="/notifications" className="card p-4 hover:border-brand-400 transition-colors">
+          <div className="text-xs font-medium text-slate-500">Unread Alerts</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{unreadAlerts}</div>
+        </Link>
+      </div>
+
+      {/* Current Week Schedule Card */}
+      <div className="card p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Schedule for {formatWeekRange(selectedWeek)}
+            </h2>
+            <p className="text-xs text-slate-500">Monday–Sunday · Africa/Tunis timezone</p>
+          </div>
+          {offer && <OfferStatusBadge status={offer.status} />}
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-slate-500">Loading schedule…</p>
+        ) : offer ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
+              <div className="text-xs font-semibold uppercase text-slate-500">My Current Offer</div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white">
+                {formatTimeHHMM(offer.start_time)}–{formatTimeHHMM(offer.end_time)}
+                {offer.is_overnight && <span className="ml-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">Overnight</span>}
+              </div>
+              <div className="text-xs text-slate-600 dark:text-slate-400">
+                Days off: {formatShortDay(offer.day_off_1)}, {formatShortDay(offer.day_off_2)}
+              </div>
+              <div className="text-xs text-slate-500">
+                {(offer.shift_span_minutes / 60).toFixed(0)}h span ({(offer.paid_minutes / 60).toFixed(0)}h paid + 1h break)
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-brand-50/70 dark:bg-brand-950/30 p-4 space-y-1">
+              <div className="text-xs font-semibold uppercase text-brand-700 dark:text-brand-300">What I Want</div>
+              {pref ? (
+                <>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                    1st choice: {formatTimeHHMM(pref.pref1_start_time)}–{formatTimeHHMM(pref.pref1_end_time)}
+                  </div>
+                  {pref.pref2_start_time && pref.pref2_end_time && (
+                    <div className="text-sm text-slate-700 dark:text-slate-300">
+                      2nd choice: {formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}
+                    </div>
+                  )}
+                  <div className="text-xs text-slate-600 dark:text-slate-400 pt-1">
+                    Preferred days off: {formatShortDay(pref.pref_day_off_1)}, {formatShortDay(pref.pref_day_off_2)}
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-slate-600 dark:text-slate-400">No preferences added yet.</p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            You haven't published a schedule offer for this week yet.
+          </p>
+        )}
+
+        <div className="flex flex-wrap gap-2.5 pt-1">
+          <Link to={`/schedule/new?week=${selectedWeek}`} className="btn-primary">
+            {offer ? 'Edit Schedule & Preferences' : 'Add Schedule Offer'}
+          </Link>
+          <Link to={`/matches?week=${selectedWeek}`} className="btn-secondary">Find Matches</Link>
+          <Link to="/messages" className="btn-secondary">Open Messages</Link>
+          <Link to="/directory" className="btn-secondary">Employee Directory</Link>
+        </div>
+      </div>
+
+      {/* Top Matches Preview */}
+      {matches.length > 0 && (
+        <div className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold">Available Matches</h2>
+            <Link to={`/matches?week=${selectedWeek}`} className="text-xs font-semibold text-brand-600 hover:underline">
+              View all ({matches.length})
+            </Link>
+          </div>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            {matches.slice(0, 3).map((m) => (
+              <Link
+                key={m.id}
+                to={`/matches/${m.id}`}
+                className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 -mx-2 px-2 rounded-xl transition-colors"
+              >
+                <div>
+                  <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                    {m.colleague.first_name} {m.colleague.last_name}
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    Offers {formatTimeHHMM(m.colleague_offer.start_time)}–{formatTimeHHMM(m.colleague_offer.end_time)} · Matches Preference {m.my_matched_pref}
+                  </div>
+                </div>
+                <MatchBadge category={m.category} />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent Announcements */}
+      {announcements.length > 0 && (
+        <div className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold">Recent Announcements</h2>
+            <Link to="/announcements" className="text-xs font-semibold text-brand-600 hover:underline">
+              View all
+            </Link>
+          </div>
+          <div className="space-y-2.5">
+            {announcements.map((a) => (
+              <div key={a.id} className="rounded-xl bg-brand-50/60 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900 p-3.5">
+                <div className="font-semibold text-sm text-slate-900 dark:text-white">{a.title}</div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">{a.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
