@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -21,42 +21,71 @@ export function NotificationSettingsPage() {
       announcement_alerts: true,
     }
   );
+  const [pushOn, setPushOn] = useState(false);
+  const [checkingPush, setCheckingPush] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const pushSupported = isWebPushSupported();
   const iosNotInstalled = isIOSBrowserNotInstalled();
 
-  const handleEnablePush = async () => {
-    if (!user) return;
+  useEffect(() => {
+    let active = true;
+    const checkActualPushState = async () => {
+      if (!pushSupported) {
+        if (active) {
+          setPushOn(false);
+          setCheckingPush(false);
+        }
+        return;
+      }
+      try {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+          if (active) setPushOn(false);
+        } else {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const sub = reg ? await reg.pushManager.getSubscription() : null;
+          if (active) setPushOn(Boolean(sub));
+        }
+      } catch {
+        if (active) setPushOn(false);
+      } finally {
+        if (active) setCheckingPush(false);
+      }
+    };
+    void checkActualPushState();
+    return () => {
+      active = false;
+    };
+  }, [pushSupported]);
+
+  const handleTogglePush = async () => {
+    if (!user || busy || checkingPush || !pushSupported) return;
     setBusy(true);
     setStatus(null);
     try {
-      const res = await enableWebPush(user.id);
-      setStatus(res.message);
-      if (res.ok) {
-        const next = { ...prefs, push_enabled: true };
+      if (!pushOn) {
+        const res = await enableWebPush(user.id);
+        if (res.ok) {
+          setPushOn(true);
+          const next = { ...prefs, push_enabled: true };
+          setPrefs(next);
+          await updateOwnProfile(user.id, { notification_preferences: next });
+          await refreshAuth();
+        } else {
+          setPushOn(false);
+          setStatus(res.message);
+        }
+      } else {
+        await disableWebPush(user.id);
+        setPushOn(false);
+        const next = { ...prefs, push_enabled: false };
         setPrefs(next);
         await updateOwnProfile(user.id, { notification_preferences: next });
         await refreshAuth();
       }
     } catch (err) {
       setStatus(friendlyErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDisablePush = async () => {
-    if (!user) return;
-    setBusy(true);
-    try {
-      await disableWebPush(user.id);
-      const next = { ...prefs, push_enabled: false };
-      setPrefs(next);
-      await updateOwnProfile(user.id, { notification_preferences: next });
-      await refreshAuth();
-      setStatus('Push notifications disabled on this device.');
     } finally {
       setBusy(false);
     }
@@ -69,13 +98,26 @@ export function NotificationSettingsPage() {
     await refreshAuth();
   };
 
+  const permissionDenied =
+    pushSupported && typeof Notification !== 'undefined' && Notification.permission === 'denied';
+
+  const statusLabel = checkingPush
+    ? 'Checking…'
+    : !pushSupported
+    ? 'Not supported in this browser'
+    : permissionDenied
+    ? 'Blocked in browser settings'
+    : pushOn
+    ? 'On'
+    : 'Off';
+
   return (
     <div className="space-y-5 max-w-2xl">
       <Link to="/profile" className="text-sm font-semibold text-brand-600 hover:underline">← Back to profile</Link>
       <div>
         <h1 className="text-2xl font-bold">Notification Settings</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Control in-app alerts and optional Web Push notifications on this device.
+          Control in-app alerts and push notifications on this device.
         </p>
       </div>
 
@@ -83,32 +125,47 @@ export function NotificationSettingsPage() {
         <div className="card p-4 border-amber-300 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-900 dark:text-amber-200 space-y-1">
           <p className="font-bold">iPhone Push Requirement</p>
           <p>
-            To receive Web Push notifications on iPhone (iOS 16.4+), tap <strong>Share</strong> in Safari →{' '}
-            <strong>Add to Home Screen</strong>, then open ShiftMatch from your Home Screen icon and tap Enable Notifications below.
+            To receive push notifications on iPhone (iOS 16.4+), tap <strong>Share</strong> in Safari →{' '}
+            <strong>Add to Home Screen</strong>, then open ShiftMatch from your Home Screen icon and turn the switch on below.
           </p>
         </div>
       )}
 
-      <div className="card p-5 space-y-4">
-        <div>
-          <h2 className="font-bold text-base">Device Push Notifications</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {pushSupported
-              ? 'Your browser supports standards-based Web Push. We only ask permission when you tap the button below.'
-              : 'Web Push is not supported in this browser. In-app notifications and unread indicators remain active.'}
-          </p>
+      <div className="card p-5 space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="font-bold text-base">Device Push Notifications</h2>
+            <p
+              className={`text-xs font-medium mt-0.5 ${
+                pushOn && !checkingPush && pushSupported && !permissionDenied
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {statusLabel}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={pushOn}
+            aria-label="Toggle device push notifications"
+            onClick={handleTogglePush}
+            disabled={busy || checkingPush || !pushSupported}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:opacity-50 ${
+              pushOn ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                pushOn ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button onClick={handleEnablePush} disabled={busy || !pushSupported} className="btn-primary">
-            Enable Notifications
-          </button>
-          <button onClick={handleDisablePush} disabled={busy || !pushSupported} className="btn-secondary">
-            Disable on This Device
-          </button>
-        </div>
-
-        {status && <p className="text-sm font-medium text-brand-700 dark:text-brand-300">{status}</p>}
+        {status && <p className="text-xs font-medium text-amber-600 dark:text-amber-400">{status}</p>}
       </div>
 
       <div className="card p-5 space-y-3">
