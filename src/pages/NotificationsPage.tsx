@@ -12,7 +12,6 @@ interface GroupedNotification {
   items: NotificationItem[];
   latest: NotificationItem;
   unreadCount: number;
-  isMessageGroup: boolean;
 }
 
 export function NotificationsPage() {
@@ -59,13 +58,11 @@ export function NotificationsPage() {
     return Array.from(map.entries())
       .map(([key, list]) => {
         const sorted = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
-        const latest = sorted[0];
         return {
           key,
           items: sorted,
-          latest,
+          latest: sorted[0],
           unreadCount: sorted.filter((x) => !x.is_read).length,
-          isMessageGroup: key.startsWith('msg:'),
         };
       })
       .sort((a, b) => b.latest.created_at.localeCompare(a.latest.created_at));
@@ -77,6 +74,7 @@ export function NotificationsPage() {
       await Promise.all(unread.map((x) => markNotificationRead(x.id)));
       const unreadIds = new Set(unread.map((x) => x.id));
       setItems((prev) => prev.map((x) => (unreadIds.has(x.id) ? { ...x, is_read: true } : x)));
+      window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
     }
     navigate(group.latest.action_url || '/');
   };
@@ -85,6 +83,7 @@ export function NotificationsPage() {
     if (!user) return;
     await markAllNotificationsRead(user.id);
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })));
+    window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
   };
 
   return (
@@ -92,7 +91,7 @@ export function NotificationsPage() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold">Notifications</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">Matches, messages (grouped by sender), swaps, and join requests.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Matches, messages, swaps, and join requests.</p>
         </div>
         {items.some((n) => !n.is_read) && (
           <button onClick={handleMarkAll} className="btn-secondary text-xs">Mark all read</button>
@@ -111,19 +110,12 @@ export function NotificationsPage() {
               onClick={() => handleOpen(g)}
               className={`w-full text-left card p-4 transition-colors ${
                 g.unreadCount === 0
-                  ? 'opacity-75'
+                  ? 'opacity-70'
                   : 'border-brand-300 dark:border-brand-700 bg-brand-50/40 dark:bg-brand-950/20'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm">{g.latest.title}</span>
-                  {g.isMessageGroup && g.items.length > 1 && (
-                    <span className="rounded-full bg-brand-600 text-white text-[10px] font-bold px-2 py-0.5">
-                      {g.unreadCount > 0 ? `${g.unreadCount} new` : `${g.items.length} messages`}
-                    </span>
-                  )}
-                </div>
+                <span className="font-semibold text-sm">{g.latest.title}</span>
                 <span className="text-[11px] text-slate-400 shrink-0">{formatTimestampLocal(g.latest.created_at)}</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{g.latest.body}</p>

@@ -125,6 +125,26 @@ export async function sendMessage(
     .select('*, sender:sender_id(id, first_name, last_name, avatar_url)')
     .single();
   if (error) throw error;
+  // Trigger background Web Push notification (non-blocking)
+  sb.from('conversation_members')
+    .select('user_id')
+    .eq('conversation_id', conversationId)
+    .neq('user_id', senderId)
+    .then(({ data: others }) => {
+      const ids = (others || []).map((o) => o.user_id as string);
+      if (ids.length === 0) return;
+      const sender = (data as Message).sender;
+      const senderName = sender ? `${sender.first_name} ${sender.last_name}` : 'New message';
+      sb.functions.invoke('send-push', {
+        body: {
+          userIds: ids,
+          title: senderName,
+          body: body.trim().slice(0, 140),
+          url: `/messages/${conversationId}`,
+          tag: `msg-${conversationId}`,
+        },
+      }).catch(() => {});
+    });
   return data as Message;
 }
 

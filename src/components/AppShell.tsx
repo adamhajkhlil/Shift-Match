@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../lib/supabase';
@@ -8,6 +8,7 @@ import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, Shield
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { isManagement, profile, user } = useAuth();
+  const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const [swUpdate, setSwUpdate] = useState<ServiceWorkerRegistration | null>(null);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -62,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
 
     loadCounts();
+    window.addEventListener('shiftmatch:badges-refresh', loadCounts);
 
     const ch = supabase
       .channel(`badges:${user.id}`)
@@ -72,9 +74,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      window.removeEventListener('shiftmatch:badges-refresh', loadCounts);
       supabase?.removeChannel(ch);
     };
-  }, [user]);
+  }, [user, location.pathname]);
 
   const applyUpdate = () => {
     if (swUpdate?.waiting) {
