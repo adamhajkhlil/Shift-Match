@@ -34,12 +34,15 @@ export async function sendRichMessage(params: {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+  // The database requires a non-empty body, including for media-only messages.
+  const messageBody = params.body.trim() || (params.mediaType ? `Sent a ${params.mediaType}` : '');
+
   const { data, error } = await sb
     .from('messages')
     .insert({
       conversation_id: params.conversationId,
       sender_id: params.senderId,
-      body: params.body.trim(),
+      body: messageBody,
       client_message_id: cid,
       reply_to_id: params.replyToId || null,
       media_url: params.mediaUrl || null,
@@ -55,7 +58,7 @@ export async function sendRichMessage(params: {
       body: {
         conversation_id: params.conversationId,
         sender_id: params.senderId,
-        body: params.body.trim() || (params.mediaType ? `Sent a ${params.mediaType}` : 'New message'),
+        body: messageBody || 'New message',
       },
     });
   } catch {
