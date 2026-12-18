@@ -2,13 +2,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
+import { supabase } from '../lib/supabase';
 import { OfflineBanner } from './OfflineBanner';
 import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { isManagement, profile } = useAuth();
+  const { isManagement, profile, user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [swUpdate, setSwUpdate] = useState<ServiceWorkerRegistration | null>(null);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
+  const [unreadMessages, setUnreadMessages] = useState(0);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -18,6 +21,61 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('shiftmatch:sw-update', handler);
   }, []);
 
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let active = true;
+
+    const loadCounts = async () => {
+      if (!supabase) return;
+      const [notifRes, membershipsRes] = await Promise.all([
+        supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .eq('is_read', false),
+        supabase
+          .from('conversation_members')
+          .select('conversation_id, last_read_at')
+          .eq('user_id', user.id),
+      ]);
+
+      let msgCount = 0;
+      const memberships = membershipsRes.data || [];
+      if (memberships.length > 0) {
+        const counts = await Promise.all(
+          memberships.map((m) =>
+            supabase!
+              .from('messages')
+              .select('id', { count: 'exact', head: true })
+              .eq('conversation_id', m.conversation_id)
+              .neq('sender_id', user.id)
+              .gt('created_at', m.last_read_at || '1970-01-01T00:00:00Z')
+          )
+        );
+        msgCount = counts.reduce((sum, r) => sum + (r.count || 0), 0);
+      }
+
+      if (active) {
+        setUnreadAlerts(notifRes.count || 0);
+        setUnreadMessages(msgCount);
+      }
+    };
+
+    loadCounts();
+
+    const ch = supabase
+      .channel(`badges:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, () => loadCounts())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => loadCounts())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${user.id}` }, () => loadCounts())
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase?.removeChannel(ch);
+    };
+  }, [user]);
+
   const applyUpdate = () => {
     if (swUpdate?.waiting) {
       swUpdate.waiting.postMessage({ type: 'SKIP_WAITING' });
@@ -26,21 +84,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const navItems = [
-    { to: '/', label: 'Home', icon: HomeIcon },
-    { to: '/schedule', label: 'My Schedule', icon: CalendarIcon },
-    { to: '/matches', label: 'Matches', icon: MatchIcon },
-    { to: '/messages', label: 'Messages', icon: ChatIcon },
-    { to: '/notifications', label: 'Alerts', icon: BellIcon },
-    { to: '/profile', label: 'Profile', icon: UserIcon },
+    { to: '/', label: 'Home', icon: HomeIcon, badge: 0 },
+    { to: '/schedule', label: 'My Schedule', icon: CalendarIcon, badge: 0 },
+    { to: '/matches', label: 'Matches', icon: MatchIcon, badge: 0 },
+    { to: '/messages', label: 'Messages', icon: ChatIcon, badge: unreadMessages },
+    { to: '/notifications', label: 'Alerts', icon: BellIcon, badge: unreadAlerts },
+    { to: '/profile', label: 'Profile', icon: UserIcon, badge: 0 },
   ];
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-950">
-      {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <div className="flex items-center justify-between px-5 h-16 border-b border-slate-200 dark:border-slate-800">
           <Link to="/" className="flex items-center gap-2.5">
-            <img src="/icons/icon-192.svg" alt="ShiftMatch" className="w-8 h-8 rounded-lg" />
+            <img src="/icons/icon-192.png" alt="ShiftMatch" className="w-8 h-8 rounded-lg" />
             <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-white">ShiftMatch</span>
           </Link>
           <button
@@ -53,21 +110,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
-          {navItems.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, label, icon: Icon, badge }) => (
             <NavLink
               key={to}
               to={to}
               end={to === '/'}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   isActive
                     ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`
               }
             >
-              <Icon className="w-5 h-5" />
-              {label}
+              <span className="flex items-center gap-3">
+                <Icon className="w-5 h-5" />
+                {label}
+              </span>
+              {badge > 0 && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">
+                  {badge > 99 ? '99+' : badge}
+                </span>
+              )}
             </NavLink>
           ))}
 
@@ -93,12 +157,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
-        {/* Mobile Top Bar */}
         <header className="md:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
           <Link to="/" className="flex items-center gap-2">
-            <img src="/icons/icon-192.svg" alt="ShiftMatch" className="w-7 h-7 rounded-lg" />
+            <img src="/icons/icon-192.png" alt="ShiftMatch" className="w-7 h-7 rounded-lg" />
             <span className="font-bold text-base tracking-tight">ShiftMatch</span>
           </Link>
           <div className="flex items-center gap-1">
@@ -126,9 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {swUpdate && (
           <div className="bg-brand-600 text-white px-4 py-2 text-xs flex items-center justify-between">
             <span>A new version of ShiftMatch is ready.</span>
-            <button onClick={applyUpdate} className="font-bold underline">
-              Update now
-            </button>
+            <button onClick={applyUpdate} className="font-bold underline">Update now</button>
           </div>
         )}
 
@@ -136,23 +196,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
 
-        {/* Mobile Bottom Navigation */}
         <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-1 pb-[env(safe-area-inset-bottom)]">
           <div className="grid grid-cols-6 h-16">
-            {navItems.map(({ to, label, icon: Icon }) => (
+            {navItems.map(({ to, label, icon: Icon, badge }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  `relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
                     isActive
                       ? 'text-brand-600 dark:text-brand-400'
                       : 'text-slate-500 dark:text-slate-400'
                   }`
                 }
               >
-                <Icon className="w-5 h-5" />
+                <span className="relative inline-flex">
+                  <Icon className="w-5 h-5" />
+                  {badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  )}
+                </span>
                 <span>{label === 'My Schedule' ? 'Schedule' : label}</span>
               </NavLink>
             ))}
