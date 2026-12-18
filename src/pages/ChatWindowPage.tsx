@@ -58,7 +58,7 @@ export function ChatWindowPage() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      supabase?.removeChannel(channel);
     };
   }, [conversationId, user]);
 

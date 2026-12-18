@@ -35,7 +35,7 @@ export function NotificationsPage() {
       )
       .subscribe();
     return () => {
-      supabase.removeChannel(ch);
+      supabase?.removeChannel(ch);
     };
   }, [user]);
 

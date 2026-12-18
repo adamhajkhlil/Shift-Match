@@ -244,7 +244,7 @@ export async function enableWebPush(userId: string): Promise<{ ok: boolean; mess
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(APP_DEFAULTS.vapidPublicKey),
+      applicationServerKey: urlBase64ToUint8Array(APP_DEFAULTS.vapidPublicKey) as BufferSource,
     });
   }
 
