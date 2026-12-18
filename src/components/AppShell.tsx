@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
@@ -7,12 +7,78 @@ import { OfflineBanner } from './OfflineBanner';
 import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { isManagement, profile, user } = useAuth();
-  const location = useLocation();
+  const { user, isManagement, profile } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
   const [swUpdate, setSwUpdate] = useState<ServiceWorkerRegistration | null>(null);
-  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
+
+  const loadBadges = useCallback(async () => {
+    if (!user || !supabase) return;
+    try {
+      const [alertsRes, memRes] = await Promise.all([
+        supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .eq('is_read', false)
+          .not('type', 'in', '(private_message,group_message)'),
+        supabase
+          .from('conversation_members')
+          .select('conversation_id, last_read_at')
+          .eq('user_id', user.id),
+      ]);
+
+      setUnreadAlerts(alertsRes.count || 0);
+
+      const memberships = memRes.data || [];
+      if (memberships.length === 0) {
+        setUnreadMessages(0);
+      } else {
+        const counts = await Promise.all(
+          memberships.map(async (m) => {
+            const lastRead = m.last_read_at || '1970-01-01T00:00:00Z';
+            const { count } = await supabase!
+              .from('messages')
+              .select('id', { count: 'exact', head: true })
+              .eq('conversation_id', m.conversation_id)
+              .neq('sender_id', user.id)
+              .gt('created_at', lastRead);
+            return count || 0;
+          })
+        );
+        setUnreadMessages(counts.reduce((sum, n) => sum + n, 0));
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadBadges();
+  }, [loadBadges, location.pathname]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      void loadBadges();
+    };
+    window.addEventListener('shiftmatch:badges-refresh', onRefresh);
+    return () => window.removeEventListener('shiftmatch:badges-refresh', onRefresh);
+  }, [loadBadges]);
+
+  useEffect(() => {
+    if (!user || !supabase) return;
+    const ch = supabase
+      .channel(`badges:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, () => void loadBadges())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => void loadBadges())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${user.id}` }, () => void loadBadges())
+      .subscribe();
+    return () => {
+      supabase?.removeChannel(ch);
+    };
+  }, [user, loadBadges]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -21,63 +87,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('shiftmatch:sw-update', handler);
     return () => window.removeEventListener('shiftmatch:sw-update', handler);
   }, []);
-
-  useEffect(() => {
-    if (!user || !supabase) return;
-    let active = true;
-
-    const loadCounts = async () => {
-      if (!supabase) return;
-      const [notifRes, membershipsRes] = await Promise.all([
-        supabase
-          .from('notifications')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .eq('is_read', false),
-        supabase
-          .from('conversation_members')
-          .select('conversation_id, last_read_at')
-          .eq('user_id', user.id),
-      ]);
-
-      let msgCount = 0;
-      const memberships = membershipsRes.data || [];
-      if (memberships.length > 0) {
-        const counts = await Promise.all(
-          memberships.map((m) =>
-            supabase!
-              .from('messages')
-              .select('id', { count: 'exact', head: true })
-              .eq('conversation_id', m.conversation_id)
-              .neq('sender_id', user.id)
-              .gt('created_at', m.last_read_at || '1970-01-01T00:00:00Z')
-          )
-        );
-        msgCount = counts.reduce((sum, r) => sum + (r.count || 0), 0);
-      }
-
-      if (active) {
-        setUnreadAlerts(notifRes.count || 0);
-        setUnreadMessages(msgCount);
-      }
-    };
-
-    loadCounts();
-    window.addEventListener('shiftmatch:badges-refresh', loadCounts);
-
-    const ch = supabase
-      .channel(`badges:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, () => loadCounts())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => loadCounts())
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${user.id}` }, () => loadCounts())
-      .subscribe();
-
-    return () => {
-      active = false;
-      window.removeEventListener('shiftmatch:badges-refresh', loadCounts);
-      supabase?.removeChannel(ch);
-    };
-  }, [user, location.pathname]);
 
   const applyUpdate = () => {
     if (swUpdate?.waiting) {
@@ -95,12 +104,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     { to: '/profile', label: 'Profile', icon: UserIcon, badge: 0 },
   ];
 
+  const renderBadge = (count: number) =>
+    count > 0 ? (
+      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center shadow">
+        {count > 99 ? '99+' : count}
+      </span>
+    ) : null;
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-950">
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <div className="flex items-center justify-between px-5 h-16 border-b border-slate-200 dark:border-slate-800">
           <Link to="/" className="flex items-center gap-2.5">
-            <img src="/icons/icon-192.png" alt="ShiftMatch" className="w-8 h-8 rounded-lg" />
+            <img src="/icons/icon-192.png?v=2" alt="ShiftMatch" className="w-8 h-8 rounded-lg" />
             <span className="font-bold text-lg tracking-tight text-slate-900 dark:text-white">ShiftMatch</span>
           </Link>
           <button
@@ -119,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               to={to}
               end={to === '/'}
               className={({ isActive }) =>
-                `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                `flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   isActive
                     ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -131,7 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {label}
               </span>
               {badge > 0 && (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold leading-5 text-center">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}
@@ -163,7 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
         <header className="md:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
           <Link to="/" className="flex items-center gap-2">
-            <img src="/icons/icon-192.png" alt="ShiftMatch" className="w-7 h-7 rounded-lg" />
+            <img src="/icons/icon-192.png?v=2" alt="ShiftMatch" className="w-7 h-7 rounded-lg" />
             <span className="font-bold text-base tracking-tight">ShiftMatch</span>
           </Link>
           <div className="flex items-center gap-1">
@@ -191,7 +207,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         {swUpdate && (
           <div className="bg-brand-600 text-white px-4 py-2 text-xs flex items-center justify-between">
             <span>A new version of ShiftMatch is ready.</span>
-            <button onClick={applyUpdate} className="font-bold underline">Update now</button>
+            <button onClick={applyUpdate} className="font-bold underline">
+              Update now
+            </button>
           </div>
         )}
 
@@ -207,7 +225,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
                     isActive
                       ? 'text-brand-600 dark:text-brand-400'
                       : 'text-slate-500 dark:text-slate-400'
@@ -216,11 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <span className="relative inline-flex">
                   <Icon className="w-5 h-5" />
-                  {badge > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center leading-none">
-                      {badge > 99 ? '99+' : badge}
-                    </span>
-                  )}
+                  {renderBadge(badge)}
                 </span>
                 <span>{label === 'My Schedule' ? 'Schedule' : label}</span>
               </NavLink>

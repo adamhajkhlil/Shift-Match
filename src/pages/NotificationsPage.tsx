@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -7,12 +7,8 @@ import type { NotificationItem } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
 import { EmptyState } from '../components/EmptyState';
 
-interface GroupedNotification {
-  key: string;
-  items: NotificationItem[];
-  latest: NotificationItem;
-  unreadCount: number;
-}
+const isAlertItem = (n: NotificationItem) =>
+  n.type !== 'private_message' && n.type !== 'group_message';
 
 export function NotificationsPage() {
   const { user } = useAuth();
@@ -24,21 +20,25 @@ export function NotificationsPage() {
     if (!user) return;
     setLoading(true);
     try {
-      setItems(await fetchNotifications(user.id));
+      const all = await fetchNotifications(user.id);
+      setItems(all.filter(isAlertItem));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    void load();
     if (!user || !supabase) return;
     const ch = supabase
       .channel(`notif:${user.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
-        () => load()
+        () => {
+          void load();
+          window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
+        }
       )
       .subscribe();
     return () => {
@@ -46,43 +46,19 @@ export function NotificationsPage() {
     };
   }, [user]);
 
-  const grouped = useMemo<GroupedNotification[]>(() => {
-    const map = new Map<string, NotificationItem[]>();
-    for (const n of items) {
-      const isMsg = n.type === 'private_message' || n.type === 'group_message';
-      const key = isMsg ? `msg:${n.action_url}:${n.title}` : `single:${n.id}`;
-      const list = map.get(key) || [];
-      list.push(n);
-      map.set(key, list);
-    }
-    return Array.from(map.entries())
-      .map(([key, list]) => {
-        const sorted = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
-        return {
-          key,
-          items: sorted,
-          latest: sorted[0],
-          unreadCount: sorted.filter((x) => !x.is_read).length,
-        };
-      })
-      .sort((a, b) => b.latest.created_at.localeCompare(a.latest.created_at));
-  }, [items]);
-
-  const handleOpen = async (group: GroupedNotification) => {
-    const unread = group.items.filter((x) => !x.is_read);
-    if (unread.length > 0) {
-      await Promise.all(unread.map((x) => markNotificationRead(x.id)));
-      const unreadIds = new Set(unread.map((x) => x.id));
-      setItems((prev) => prev.map((x) => (unreadIds.has(x.id) ? { ...x, is_read: true } : x)));
+  const handleOpen = async (n: NotificationItem) => {
+    if (!n.is_read) {
+      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+      await markNotificationRead(n.id);
       window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
     }
-    navigate(group.latest.action_url || '/');
+    navigate(n.action_url || '/');
   };
 
   const handleMarkAll = async () => {
     if (!user) return;
-    await markAllNotificationsRead(user.id);
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })));
+    await markAllNotificationsRead(user.id);
     window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
   };
 
@@ -90,8 +66,8 @@ export function NotificationsPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold">Notifications</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">Matches, messages, swaps, and join requests.</p>
+          <h1 className="text-2xl font-bold">Alerts</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Matches, swap requests, join requests, and announcements.</p>
         </div>
         {items.some((n) => !n.is_read) && (
           <button onClick={handleMarkAll} className="btn-secondary text-xs">Mark all read</button>
@@ -100,25 +76,23 @@ export function NotificationsPage() {
 
       {loading ? (
         <p className="text-sm text-slate-500">Loading alerts…</p>
-      ) : grouped.length === 0 ? (
-        <EmptyState title="All caught up" description="You have no notifications yet." />
+      ) : items.length === 0 ? (
+        <EmptyState title="All caught up" description="You have no alerts right now." />
       ) : (
         <div className="space-y-2">
-          {grouped.map((g) => (
+          {items.map((n) => (
             <button
-              key={g.key}
-              onClick={() => handleOpen(g)}
+              key={n.id}
+              onClick={() => void handleOpen(n)}
               className={`w-full text-left card p-4 transition-colors ${
-                g.unreadCount === 0
-                  ? 'opacity-70'
-                  : 'border-brand-300 dark:border-brand-700 bg-brand-50/40 dark:bg-brand-950/20'
+                n.is_read ? 'opacity-75' : 'border-brand-300 dark:border-brand-700 bg-brand-50/40 dark:bg-brand-950/20'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="font-semibold text-sm">{g.latest.title}</span>
-                <span className="text-[11px] text-slate-400 shrink-0">{formatTimestampLocal(g.latest.created_at)}</span>
+                <div className="font-semibold text-sm">{n.title}</div>
+                <span className="text-[11px] text-slate-400 shrink-0">{formatTimestampLocal(n.created_at)}</span>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{g.latest.body}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{n.body}</p>
             </button>
           ))}
         </div>

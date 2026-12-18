@@ -33,7 +33,7 @@ export function ChatWindowPage() {
         const list = await fetchMessages(conversationId);
         setMessages(list);
         saveCache(`msgs_${conversationId}`, list);
-        await markConversationRead(conversationId, user.id);
+        await markConversationRead(conversationId, user.id); window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
       } catch {
         const cached = loadCache<Message[]>(`msgs_${conversationId}`);
         if (cached) setMessages(cached.data);
@@ -52,7 +52,7 @@ export function ChatWindowPage() {
           const list = await fetchMessages(conversationId);
           setMessages(list);
           saveCache(`msgs_${conversationId}`, list);
-          await markConversationRead(conversationId, user.id);
+          await markConversationRead(conversationId, user.id); window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
         }
       )
       .subscribe();
