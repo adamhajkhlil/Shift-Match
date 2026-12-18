@@ -1,155 +1,331 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { supabase } from '../lib/supabase';
-import { fetchMessages, markConversationRead, sendMessage } from '../services/messageService';
-import type { Message } from '../types/database';
+import { fetchMessages, markConversationRead } from '../services/messageService';
+import { fetchReactionsForMessages, searchTenorGifs, sendRichMessage, toggleReaction, uploadChatMedia, type TenorGifResult } from '../services/chatExtras';
+import type { Message, MessageReaction } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
-import { loadCache, removeMessageDraft, saveCache, saveMessageDraft, loadMessageDrafts } from '../utils/offlineCache';
+import { loadCache, loadMessageDrafts, removeMessageDraft, saveCache, saveMessageDraft } from '../utils/offlineCache';
 import { friendlyErrorMessage } from '../utils/errors';
+
+const QUICK_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
+const RTC_CONFIG: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+type CallState = 'idle' | 'calling' | 'incoming' | 'connected';
+type CallType = 'audio' | 'video';
 
 export function ChatWindowPage() {
   const { conversationId } = useParams<{ conversationId: string }>();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { isOnline } = useOnlineStatus();
   const [messages, setMessages] = useState<Message[]>([]);
+  const [reactions, setReactions] = useState<MessageReaction[]>([]);
+  const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [showAttach, setShowAttach] = useState(false);
+  const [showGifs, setShowGifs] = useState(false);
+  const [gifQuery, setGifQuery] = useState('');
+  const [gifs, setGifs] = useState<TenorGifResult[]>([]);
+  const [gifLoading, setGifLoading] = useState(false);
+  const hasTenorKey = Boolean(import.meta.env.VITE_GIPHY_API_KEY);
+  const [recording, setRecording] = useState(false);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const [callState, setCallState] = useState<CallState>('idle');
+  const [callType, setCallType] = useState<CallType>('audio');
+  const [incomingOffer, setIncomingOffer] = useState<{ sdp: RTCSessionDescriptionInit; type: CallType; fromName: string } | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [videoOff, setVideoOff] = useState(false);
+
   const bottomRef = useRef<HTMLDivElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const camPhotoRef = useRef<HTMLInputElement>(null);
+  const camVideoRef = useRef<HTMLInputElement>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const localVidRef = useRef<HTMLVideoElement>(null);
+  const remoteVidRef = useRef<HTMLVideoElement>(null);
+  const remoteAudRef = useRef<HTMLAudioElement>(null);
+  const callChRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
 
-  useEffect(() => {
-    if (!conversationId || !user) return;
-    const existingDraft = loadMessageDrafts().find((d) => d.conversationId === conversationId);
-    if (existingDraft) {
-      setText(existingDraft.body);
-      setDraftNotice('Restored unsent offline draft.');
+  const msgMap = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const rxMap = useMemo(() => {
+    const map = new Map<string, { emoji: string; count: number; mine: boolean }[]>();
+    for (const r of reactions) {
+      const list = map.get(r.message_id) || [];
+      const ex = list.find((x) => x.emoji === r.emoji);
+      if (ex) { ex.count += 1; if (r.user_id === user?.id) ex.mine = true; }
+      else list.push({ emoji: r.emoji, count: 1, mine: r.user_id === user?.id });
+      map.set(r.message_id, list);
     }
+    return map;
+  }, [reactions, user?.id]);
 
-    const load = async () => {
-      try {
-        const list = await fetchMessages(conversationId);
-        setMessages(list);
-        saveCache(`msgs_${conversationId}`, list);
-        await markConversationRead(conversationId, user.id); window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
-      } catch {
-        const cached = loadCache<Message[]>(`msgs_${conversationId}`);
-        if (cached) setMessages(cached.data);
-      }
-    };
-    load();
-
-    // Realtime subscription for live messages
-    if (!supabase) return;
-    const channel = supabase
-      .channel(`conv:${conversationId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` },
-        async () => {
-          const list = await fetchMessages(conversationId);
-          setMessages(list);
-          saveCache(`msgs_${conversationId}`, list);
-          await markConversationRead(conversationId, user.id); window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase?.removeChannel(channel);
-    };
+  const loadAll = useCallback(async () => {
+    if (!conversationId || !user) return;
+    try {
+      const list = await fetchMessages(conversationId);
+      setMessages(list);
+      saveCache(`msgs_${conversationId}`, list);
+      setReactions(await fetchReactionsForMessages(list.map((m) => m.id)));
+      await markConversationRead(conversationId, user.id);
+      window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
+    } catch {
+      const c = loadCache<Message[]>(`msgs_${conversationId}`);
+      if (c) setMessages(c.data);
+    }
   }, [conversationId, user]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+    if (!conversationId || !user) return;
+    const d = loadMessageDrafts().find((x) => x.conversationId === conversationId);
+    if (d) setText(d.body);
+    void loadAll();
+    if (!supabase) return;
+    const ch = supabase.channel(`conv:${conversationId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () => void loadAll())
+      .subscribe();
+    return () => { supabase?.removeChannel(ch); };
+  }, [conversationId, user, loadAll]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
+
+  const cleanupCall = useCallback(() => {
+    pcRef.current?.close(); pcRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null;
+    if (localVidRef.current) localVidRef.current.srcObject = null;
+    if (remoteVidRef.current) remoteVidRef.current.srcObject = null;
+    if (remoteAudRef.current) remoteAudRef.current.srcObject = null;
+    setCallState('idle'); setIncomingOffer(null); setMuted(false); setVideoOff(false);
+  }, []);
+EOFcat << 'EOF' >> src/pages/ChatWindowPage.tsx
+
+  useEffect(() => {
+    if (!conversationId || !user || !supabase) return;
+    const ch = supabase.channel(`call:${conversationId}`, { config: { broadcast: { self: false } } });
+    callChRef.current = ch;
+    ch.on('broadcast', { event: 'call-offer' }, ({ payload }) => {
+      if (payload?.fromId === user.id) return;
+      setIncomingOffer({ sdp: payload.sdp, type: payload.type || 'audio', fromName: payload.fromName || 'Colleague' });
+      setCallType(payload.type || 'audio'); setCallState('incoming');
+    });
+    ch.on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
+      if (payload?.fromId === user.id || !pcRef.current) return;
+      try { await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.sdp)); setCallState('connected'); } catch { cleanupCall(); }
+    });
+    ch.on('broadcast', { event: 'ice-candidate' }, async ({ payload }) => {
+      if (payload?.fromId === user.id || !pcRef.current || !payload?.candidate) return;
+      try { await pcRef.current.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch {}
+    });
+    ch.on('broadcast', { event: 'call-end' }, () => cleanupCall());
+    ch.on('broadcast', { event: 'call-decline' }, () => { cleanupCall(); setError('Call declined.'); });
+    ch.subscribe();
+    return () => { cleanupCall(); supabase?.removeChannel(ch); callChRef.current = null; };
+  }, [conversationId, user, cleanupCall]);
+
+  const createPeer = useCallback(async (type: CallType) => {
+    if (!user) throw new Error('Not signed in');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
+    streamRef.current = stream;
+    if (localVidRef.current) localVidRef.current.srcObject = stream;
+    const pc = new RTCPeerConnection(RTC_CONFIG); pcRef.current = pc;
+    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && callChRef.current) void callChRef.current.send({ type: 'broadcast', event: 'ice-candidate', payload: { fromId: user.id, candidate: ev.candidate.toJSON() } });
+    };
+    pc.ontrack = (ev) => {
+      const [s] = ev.streams; if (!s) return;
+      if (remoteVidRef.current) remoteVidRef.current.srcObject = s;
+      if (remoteAudRef.current) remoteAudRef.current.srcObject = s;
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') setCallState('connected');
+      if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) cleanupCall();
+    };
+    return pc;
+  }, [user, cleanupCall]);
+
+  const startCall = async (type: CallType) => {
+    if (!user || !callChRef.current) return;
+    setError(null); setCallType(type); setCallState('calling');
+    try {
+      const pc = await createPeer(type);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await callChRef.current.send({ type: 'broadcast', event: 'call-offer', payload: { fromId: user.id, fromName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Colleague', type, sdp: offer } });
+    } catch (err) { cleanupCall(); setError(friendlyErrorMessage(err)); }
+  };
+
+  const acceptCall = async () => {
+    if (!user || !incomingOffer || !callChRef.current) return;
+    try {
+      const pc = await createPeer(incomingOffer.type);
+      await pc.setRemoteDescription(new RTCSessionDescription(incomingOffer.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await callChRef.current.send({ type: 'broadcast', event: 'call-answer', payload: { fromId: user.id, sdp: answer } });
+      setCallState('connected');
+    } catch (err) { cleanupCall(); setError(friendlyErrorMessage(err)); }
+  };
+
+  const endCall = () => { void callChRef.current?.send({ type: 'broadcast', event: 'call-end', payload: { fromId: user?.id } }); cleanupCall(); };
+  const declineCall = () => { void callChRef.current?.send({ type: 'broadcast', event: 'call-decline', payload: { fromId: user?.id } }); cleanupCall(); };
+  const toggleMute = () => { const t = streamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } };
+  const toggleVideo = () => { const t = streamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setVideoOff(!t.enabled); } };
 
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     if (!conversationId || !user || !text.trim()) return;
-
-    if (!isOnline) {
-      saveMessageDraft(conversationId, text.trim());
-      setDraftNotice('You are offline. Message saved as a local draft — NOT sent yet. Send again once reconnected.');
-      return;
-    }
-
-    setSending(true);
-    setError(null);
-    setDraftNotice(null);
+    if (!isOnline) { saveMessageDraft(conversationId, text.trim()); setError('Offline: draft saved locally.'); return; }
+    setSending(true); setError(null);
     try {
-      const msg = await sendMessage(conversationId, user.id, text.trim());
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-      setText('');
-      removeMessageDraft(conversationId);
-    } catch (err) {
-      saveMessageDraft(conversationId, text.trim());
-      setError(`${friendlyErrorMessage(err)} (Draft saved locally.)`);
-    } finally {
-      setSending(false);
-    }
+      const msg = await sendRichMessage({ conversationId, senderId: user.id, body: text.trim(), replyToId: replyTo?.id });
+      setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg]));
+      setText(''); setReplyTo(null); removeMessageDraft(conversationId);
+    } catch (err) { setError(friendlyErrorMessage(err)); } finally { setSending(false); }
+  };
+
+  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; e.target.value = ''; setShowAttach(false);
+    if (!file || !conversationId || !user) return;
+    setUploading(true); setError(null);
+    try {
+      const url = await uploadChatMedia(conversationId, user.id, file, file.name);
+      const mt = file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'image';
+      const msg = await sendRichMessage({ conversationId, senderId: user.id, body: text.trim(), replyToId: replyTo?.id, mediaUrl: url, mediaType: mt, mediaName: file.name });
+      setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg])); setText(''); setReplyTo(null);
+    } catch (err) { setError(friendlyErrorMessage(err)); } finally { setUploading(false); }
+  };
+
+  const openGifs = async () => { setShowAttach(false); setShowGifs(true); if (!hasTenorKey) return; setGifLoading(true); try { setGifs(await searchTenorGifs(gifQuery)); } finally { setGifLoading(false); } };
+  const findGifs = async (e: FormEvent) => { e.preventDefault(); if (!hasTenorKey) return; setGifLoading(true); try { setGifs(await searchTenorGifs(gifQuery)); } finally { setGifLoading(false); } };
+  const sendGif = async (g: TenorGifResult) => {
+    if (!conversationId || !user) return; setShowGifs(false); setSending(true);
+    try {
+      const msg = await sendRichMessage({ conversationId, senderId: user.id, body: '', replyToId: replyTo?.id, mediaUrl: g.fullUrl, mediaType: 'gif', mediaName: g.title });
+      setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg])); setReplyTo(null);
+    } catch (err) { setError(friendlyErrorMessage(err)); } finally { setSending(false); }
+  };
+
+  const startRec = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) { setError('Voice recording unsupported.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mt = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+      const rec = new MediaRecorder(stream, { mimeType: mt }); recRef.current = rec; chunksRef.current = [];
+      rec.ondataavailable = (ev) => { if (ev.data.size > 0) chunksRef.current.push(ev.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (timerRef.current) window.clearInterval(timerRef.current);
+        setRecording(false); setRecordSecs(0);
+        const blob = new Blob(chunksRef.current, { type: mt });
+        if (blob.size < 500 || !conversationId || !user) return;
+        setUploading(true);
+        try {
+          const ext = mt.includes('mp4') ? 'm4a' : 'webm';
+          const url = await uploadChatMedia(conversationId, user.id, blob, `voice.${ext}`);
+          const msg = await sendRichMessage({ conversationId, senderId: user.id, body: '', replyToId: replyTo?.id, mediaUrl: url, mediaType: 'audio', mediaName: `voice.${ext}` });
+          setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg])); setReplyTo(null);
+        } catch (err) { setError(friendlyErrorMessage(err)); } finally { setUploading(false); }
+      };
+      rec.start(); setRecording(true); setRecordSecs(0);
+      timerRef.current = window.setInterval(() => setRecordSecs((s) => s + 1), 1000);
+    } catch (err) { setError(friendlyErrorMessage(err)); }
+  };
+  const stopRec = (cancel = false) => { if (cancel) chunksRef.current = []; if (recRef.current && recRef.current.state !== 'inactive') recRef.current.stop(); };
+
+  const handleReact = async (id: string, emoji: string) => {
+    if (!user) return;
+    const mine = reactions.some((r) => r.message_id === id && r.user_id === user.id && r.emoji === emoji);
+    setActiveMsgId(null);
+    setReactions((p) => mine ? p.filter((r) => !(r.message_id === id && r.user_id === user.id && r.emoji === emoji)) : [...p, { id: `t-${Date.now()}`, message_id: id, user_id: user.id, emoji, created_at: new Date().toISOString() }]);
+    await toggleReaction(id, user.id, emoji, mine);
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-11rem)] md:h-[calc(100vh-5rem)]">
+    <div className="flex flex-col h-[calc(100vh-11rem)] md:h-[calc(100vh-5rem)] relative">
+      <input ref={galleryRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFile} />
+      <input ref={camPhotoRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
+      <input ref={camVideoRef} type="file" accept="video/*" capture="environment" className="hidden" onChange={handleFile} />
+      <audio ref={remoteAudRef} autoPlay className="hidden" />
       <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-        <Link to="/messages" className="text-sm font-semibold text-brand-600 hover:underline">
-          ← Back to messages
-        </Link>
-        <span className="text-xs text-slate-500">{isOnline ? 'Connected · Realtime' : 'Offline · Drafts only'}</span>
+        <Link to="/messages" className="text-sm font-semibold text-brand-600 hover:underline">← Messages</Link>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => void startCall('audio')} disabled={!isOnline || callState !== 'idle'} className="w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-brand-600 disabled:opacity-40" aria-label="Audio call">📞</button>
+          <button type="button" onClick={() => void startCall('video')} disabled={!isOnline || callState !== 'idle'} className="w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-brand-600 disabled:opacity-40" aria-label="Video call">📹</button>
+        </div>
       </div>
-
-      <div className="flex-1 overflow-y-auto py-4 space-y-3">
+      {callState !== 'idle' && (
+        <div className="fixed inset-0 z-50 bg-slate-950/95 text-white flex flex-col items-center justify-between p-6">
+          <div className="text-center mt-6"><p className="text-lg font-bold">{callState === 'incoming' ? `Incoming ${incomingOffer?.type || callType} call` : callState === 'calling' ? `Calling…` : `In ${callType} call`}</p>{callState === 'incoming' && incomingOffer && <p className="text-sm text-slate-300">{incomingOffer.fromName}</p>}</div>
+          {callType === 'video' ? (<div className="relative w-full max-w-md flex-1 my-4 rounded-2xl overflow-hidden bg-slate-900"><video ref={remoteVidRef} autoPlay playsInline className="w-full h-full object-cover" /><video ref={localVidRef} autoPlay playsInline muted className="absolute bottom-3 right-3 w-28 h-36 object-cover rounded-xl border border-white/30 bg-black" /></div>) : (<div className="w-28 h-28 rounded-full bg-brand-600/30 border border-brand-400 flex items-center justify-center text-4xl">📞</div>)}
+          <div className="flex items-center gap-4 mb-6">
+            {callState === 'incoming' ? (<><button onClick={declineCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">Decline</button><button onClick={() => void acceptCall()} className="px-6 py-3 rounded-full bg-emerald-600 font-semibold">Accept</button></>) : (<><button onClick={toggleMute} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{muted ? 'Unmute' : 'Mute'}</button>{callType === 'video' && <button onClick={toggleVideo} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{videoOff ? 'Cam On' : 'Cam Off'}</button>}<button onClick={endCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button></>)}
+          </div>
+        </div>
+      )}
+      <div className="flex-1 overflow-y-auto py-4 space-y-3" onClick={() => setActiveMsgId(null)}>
         {messages.map((m) => {
           const isMine = m.sender_id === user?.id;
+          const rep = m.reply_to_id ? msgMap.get(m.reply_to_id) : undefined;
+          const mrx = rxMap.get(m.id) || [];
           return (
             <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-              {!isMine && m.sender && (
-                <span className="text-[11px] font-medium text-slate-500 mb-0.5 px-1">
-                  {m.sender.first_name} {m.sender.last_name}
-                </span>
+              {!isMine && m.sender && <span className="text-[11px] font-medium text-slate-500 mb-0.5 px-1">{m.sender.first_name} {m.sender.last_name}</span>}
+              {activeMsgId === m.id && (
+                <div onClick={(e) => e.stopPropagation()} className="mb-1 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg px-2 py-1">
+                  {QUICK_EMOJIS.map((em) => <button key={em} type="button" onClick={() => void handleReact(m.id, em)} className="text-lg px-0.5">{em}</button>)}
+                  <button type="button" onClick={() => { setReplyTo(m); setActiveMsgId(null); }} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600">Reply</button>
+                </div>
               )}
-              <div
-                className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-sm whitespace-pre-wrap break-words ${
-                  isMine
-                    ? 'bg-brand-600 text-white rounded-br-md'
-                    : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-bl-md'
-                }`}
-              >
-                {m.body}
+              <div onClick={(e) => { e.stopPropagation(); setActiveMsgId((c) => (c === m.id ? null : m.id)); }} className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm whitespace-pre-wrap break-words cursor-pointer ${isMine ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-bl-md'}`}>
+                {rep && <div className={`mb-1.5 rounded-lg px-2.5 py-1 text-[11px] border-l-2 ${isMine ? 'bg-white/15 border-white/70' : 'bg-slate-100 dark:bg-slate-700 border-brand-500'}`}><div className="font-semibold">{rep.sender?.first_name || 'Message'}</div><div className="truncate max-w-[200px]">{rep.body || (rep.media_type ? `[${rep.media_type}]` : '')}</div></div>}
+                {m.media_url && (m.media_type === 'image' || m.media_type === 'gif') && <img src={m.media_url} alt={m.media_name || 'Media'} className="rounded-xl max-h-64 w-auto mb-1 object-cover" loading="lazy" />}
+                {m.media_url && m.media_type === 'video' && <video src={m.media_url} controls playsInline className="rounded-xl max-h-64 w-full mb-1" />}
+                {m.media_url && m.media_type === 'audio' && <audio src={m.media_url} controls className="max-w-[220px] h-9 mb-1" />}
+                {m.body && <div>{m.body}</div>}
               </div>
-              <span className="text-[10px] text-slate-400 mt-0.5 px-1">
-                {formatTimestampLocal(m.created_at)}
-              </span>
+              {mrx.length > 0 && <div className="flex flex-wrap gap-1 mt-0.5 px-1">{mrx.map((r) => <button key={r.emoji} type="button" onClick={() => void handleReact(m.id, r.emoji)} className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] border ${r.mine ? 'bg-brand-100 dark:bg-brand-900/50 border-brand-400' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'}`}><span>{r.emoji}</span>{r.count > 1 && <span>{r.count}</span>}</button>)}</div>}
+              <span className="text-[10px] text-slate-400 mt-0.5 px-1">{formatTimestampLocal(m.created_at)}</span>
             </div>
           );
         })}
         <div ref={bottomRef} />
       </div>
-
-      {draftNotice && (
-        <div className="mb-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-          {draftNotice}
+      {uploading && <div className="mb-1 text-xs text-brand-600 font-medium px-1">Uploading…</div>}
+      {error && <div className="mb-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{error}</div>}
+      {replyTo && <div className="mb-1.5 flex items-center justify-between rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs"><div className="truncate"><span className="font-semibold text-brand-600">Replying: </span>{replyTo.body || (replyTo.media_type ? `[${replyTo.media_type}]` : '')}</div><button type="button" onClick={() => setReplyTo(null)} className="ml-2 font-bold">✕</button></div>}
+      {showAttach && (
+        <div className="mb-2 grid grid-cols-4 gap-2 p-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg text-center text-xs">
+          <button type="button" onClick={() => galleryRef.current?.click()} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700"><div className="text-xl">🖼️</div>Gallery</button>
+          <button type="button" onClick={() => camPhotoRef.current?.click()} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700"><div className="text-xl">📷</div>Photo</button>
+          <button type="button" onClick={() => camVideoRef.current?.click()} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700"><div className="text-xl">🎥</div>Video</button>
+          <button type="button" onClick={() => void openGifs()} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700"><div className="text-xl">✨</div>GIF</button>
         </div>
       )}
-      {error && (
-        <div className="mb-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{error}</div>
+      {showGifs && (
+        <div className="mb-2 p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl space-y-2 max-h-64 overflow-y-auto">
+          <div className="flex items-center gap-2"><form onSubmit={findGifs} className="flex gap-1.5 flex-1"><input value={gifQuery} onChange={(e) => setGifQuery(e.target.value)} placeholder="Search GIPHY GIFs…" className="input-field py-1.5 text-xs flex-1" /><button type="submit" className="btn-primary text-xs px-3 py-1.5">Go</button></form><button type="button" onClick={() => setShowGifs(false)} className="text-sm font-bold px-2">✕</button></div>
+          {!hasTenorKey ? <p className="text-xs text-amber-600">Add <code>VITE_GIPHY_API_KEY</code> in Cloudflare Pages to enable Tenor GIFs.</p> : gifLoading ? <p className="text-xs text-slate-500">Loading…</p> : (<div className="grid grid-cols-3 gap-1.5">{gifs.map((g) => <button key={g.id} type="button" onClick={() => void sendGif(g)} className="rounded-lg overflow-hidden"><img src={g.previewUrl} alt={g.title} className="w-full h-20 object-cover" loading="lazy" /></button>)}</div>)}
+        </div>
       )}
-
-      <form onSubmit={handleSend} className="pt-2 border-t border-slate-200 dark:border-slate-800 flex gap-2">
-        <input
-          className="input-field flex-1"
-          placeholder={isOnline ? 'Type a message…' : 'Offline: type to save draft…'}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={4000}
-        />
-        <button type="submit" disabled={sending || !text.trim()} className="btn-primary px-5">
-          {isOnline ? (sending ? '…' : 'Send') : 'Save Draft'}
-        </button>
-      </form>
+      {recording ? (
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"><span className="text-sm font-semibold text-red-600">● {recordSecs}s</span><div className="flex gap-2"><button type="button" onClick={() => stopRec(true)} className="btn-secondary text-xs">Cancel</button><button type="button" onClick={() => stopRec(false)} className="btn-primary text-xs">Send</button></div></div>
+      ) : (
+        <form onSubmit={handleSend} className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
+          <button type="button" onClick={() => { setShowGifs(false); setShowAttach((v) => !v); }} className="w-10 h-10 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 text-lg font-bold flex items-center justify-center">+</button>
+          <input className="input-field flex-1 min-w-0" placeholder={isOnline ? 'Message…' : 'Offline draft…'} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} />
+          {text.trim() ? (<button type="submit" disabled={sending} className="btn-primary px-4 h-10 shrink-0">{sending ? '…' : 'Send'}</button>) : (<button type="button" onClick={() => void startRec()} disabled={uploading || !isOnline} className="w-10 h-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center disabled:opacity-40">🎤</button>)}
+        </form>
+      )}
     </div>
   );
 }
