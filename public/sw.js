@@ -1,19 +1,12 @@
-/*
- * ShiftMatch Service Worker
- * - Offline application shell caching with safe versioned cache invalidation
- * - Never caches Supabase API mutations or private auth responses
- * - Standards-based Web Push API notification display & deep-link click routing
- */
-
-const CACHE_VERSION = 'shiftmatch-v1.0.0';
+const CACHE_VERSION = 'shiftmatch-v2.0.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
-  '/manifest.json',
+  '/manifest.json?v=2',
   '/offline.html',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg',
+  '/icons/icon-192.png?v=2',
+  '/icons/icon-512.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -46,45 +39,46 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Never intercept non-GET requests or external API calls (Supabase, Google OAuth)
   if (request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
 
-  // Navigation requests: network-first, fallback to cached index.html, then offline.html
-  if (request.mode === 'navigate') {
+  // Always network-first for HTML pages and manifest so updates appear immediately
+  if (
+    request.mode === 'navigate' ||
+    url.pathname === '/manifest.json' ||
+    url.pathname === '/sw.js'
+  ) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
-          const clone = response.clone();
-          caches.open(APP_SHELL_CACHE).then((cache) => cache.put('/index.html', clone));
+          if (request.mode === 'navigate') {
+            const clone = response.clone();
+            caches.open(APP_SHELL_CACHE).then((cache) => cache.put('/index.html', clone));
+          }
           return response;
         })
         .catch(() =>
-          caches.match('/index.html').then((cached) => cached || caches.match('/offline.html'))
+          caches.match(request).then((cached) => cached || caches.match('/index.html') || caches.match('/offline.html'))
         )
     );
     return;
   }
 
-  // Static assets: stale-while-revalidate
+  // Network-first for static assets so CSS/JS/icon changes always show up right away
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetchPromise = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(APP_SHELL_CACHE).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(APP_SHELL_CACHE).then((cache) => cache.put(request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
 
-// Web Push notification handler
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'ShiftMatch',
@@ -105,8 +99,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.svg',
-      badge: '/icons/icon-192.svg',
+      icon: '/icons/icon-192.png?v=2',
+      badge: '/icons/icon-192.png?v=2',
       tag: payload.tag || 'shiftmatch-update',
       renotify: true,
       data: { url: payload.url || '/notifications' },
@@ -114,7 +108,6 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Notification click handler: focus existing tab or open relevant route
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/notifications';
