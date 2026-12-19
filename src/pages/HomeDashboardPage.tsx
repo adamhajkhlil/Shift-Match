@@ -42,7 +42,7 @@ export function HomeDashboardPage() {
         setPref(wkPref);
         setMatches(matchList);
         setPendingSwaps(swaps.filter((s) => ['pending', 'awaiting_management', 'accepted_by_colleague'].includes(s.status)));
-        setUnreadAlerts(notifs.filter((n) => !n.is_read).length);
+        setUnreadAlerts(notifs.filter((n) => !n.is_read && n.type !== 'private_message' && n.type !== 'group_message').length);
         setAnnouncements(anns.slice(0, 3));
         saveCache(`home_${selectedWeek}`, { wkOffer, wkPref, matchList });
       } catch {
