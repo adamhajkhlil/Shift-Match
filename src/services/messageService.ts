@@ -251,8 +251,18 @@ export async function enableWebPush(userId: string): Promise<{ ok: boolean; mess
   if (!APP_DEFAULTS.vapidPublicKey) {
     return {
       ok: false,
-      message: 'Push notifications are not yet configured by the administrator (missing VAPID public key). In-app notifications are active.',
+      message: 'Push notifications are not configured yet: the administrator must add a VAPID P-256 public key. In-app alerts still work.',
     };
+  }
+  // Web Push requires an uncompressed P-256 public key (65 bytes, 0x04 prefix).
+  let decodedVapidKey: Uint8Array;
+  try {
+    decodedVapidKey = urlBase64ToUint8Array(APP_DEFAULTS.vapidPublicKey);
+  } catch {
+    return { ok: false, message: 'The administrator VAPID public key is malformed. Push cannot be enabled until it is corrected.' };
+  }
+  if (decodedVapidKey.length !== 65 || decodedVapidKey[0] !== 4) {
+    return { ok: false, message: 'The administrator VAPID key is invalid. It must be a P-256 public key; ask the owner to configure matching VAPID keys in Cloudflare and Supabase.' };
   }
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
@@ -264,7 +274,7 @@ export async function enableWebPush(userId: string): Promise<{ ok: boolean; mess
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(APP_DEFAULTS.vapidPublicKey) as BufferSource,
+      applicationServerKey: decodedVapidKey as BufferSource,
     });
   }
 
