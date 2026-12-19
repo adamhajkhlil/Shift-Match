@@ -26,11 +26,30 @@ export function MatchesPage() {
 
   useEffect(() => {
     if (!user) return;
+    let active = true;
+    const load = async () => {
+      try {
+        const latest = await fetchMyMatches(user.id, weekStart);
+        if (active) { setMatches(latest); setError(null); }
+      } catch (err) {
+        if (active) setError(friendlyErrorMessage(err));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     setLoading(true);
-    fetchMyMatches(user.id, weekStart)
-      .then(setMatches)
-      .catch((err) => setError(friendlyErrorMessage(err)))
-      .finally(() => setLoading(false));
+    void load();
+    // Refresh when mobile browsers resume and periodically while the screen is open.
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20000);
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [user, weekStart]);
 
   const handleMessage = async (colleagueId: string) => {

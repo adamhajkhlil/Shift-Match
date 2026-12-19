@@ -90,11 +90,22 @@ export function ChatWindowPage() {
     if (d) setText(d.body);
     void loadAll();
     if (!supabase) return;
+    const refresh = () => { if (document.visibilityState === 'visible') void loadAll(); };
     const ch = supabase.channel(`conv:${conversationId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, () => void loadAll())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, refresh)
       .subscribe();
-    return () => { supabase?.removeChannel(ch); };
+    // Mobile Safari may suspend realtime sockets in the background; recover on
+    // foreground and poll while the conversation is visible.
+    const poll = window.setInterval(refresh, 12000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      supabase?.removeChannel(ch);
+    };
   }, [conversationId, user, loadAll]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
@@ -305,7 +316,7 @@ export function ChatWindowPage() {
               <div onClick={(e) => { e.stopPropagation(); setActiveMsgId((c) => (c === m.id ? null : m.id)); }} className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm whitespace-pre-wrap break-words cursor-pointer ${isMine ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-bl-md'}`}>
                 {rep && <div className={`mb-1.5 rounded-lg px-2.5 py-1 text-[11px] border-l-2 ${isMine ? 'bg-white/15 border-white/70' : 'bg-slate-100 dark:bg-slate-700 border-brand-500'}`}><div className="font-semibold">{rep.sender?.first_name || 'Message'}</div><div className="truncate max-w-[200px]">{rep.body || (rep.media_type ? `[${rep.media_type}]` : '')}</div></div>}
                 {m.media_url && (m.media_type === 'image' || m.media_type === 'gif') && <button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'image', name: m.media_name || 'Image' })} aria-label="Open image full screen" className="block mb-1 text-left"><img src={m.media_url} alt={m.media_name || 'Media'} className="rounded-xl max-h-64 w-auto object-cover" loading="lazy" /></button>}
-                {m.media_url && m.media_type === 'video' && <div className="relative mb-1"><video src={m.media_url} controls playsInline preload="metadata" className="rounded-xl max-h-64 w-full" /><button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'video', name: m.media_name || 'Video' })} className="absolute right-2 top-2 rounded-lg bg-black/70 text-white px-2 py-1 text-xs font-semibold" aria-label="Open video full screen">Full screen</button></div>}
+                {m.media_url && m.media_type === 'video' && <div className="relative mb-1"><video src={m.media_url} controls playsInline preload="metadata" onClick={() => setMediaPreview({ url: m.media_url!, type: 'video', name: m.media_name || 'Video' })} className="rounded-xl max-h-64 w-full cursor-zoom-in" aria-label="Tap to open video full screen" /><button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'video', name: m.media_name || 'Video' })} className="absolute right-2 top-2 rounded-lg bg-black/70 text-white px-2 py-1 text-xs font-semibold" aria-label="Open video full screen">Full screen</button></div>}
                 {m.media_url && m.media_type === 'audio' && <audio src={m.media_url} controls className="max-w-[220px] h-9 mb-1" />}
                 {m.body && <div>{m.body}</div>}
               </div>

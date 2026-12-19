@@ -33,7 +33,18 @@ export function EmployeeManagementPage() {
   };
 
   useEffect(() => {
-    load();
+    void load();
+    // Keep pending registrations current for management users, including iOS
+    // devices where backgrounded realtime connections may be suspended.
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    const poll = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
 
   const changeStatus = async (target: Row, status: Profile['status']) => {
