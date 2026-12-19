@@ -90,11 +90,22 @@ export function ChatWindowPage() {
     if (d) setText(d.body);
     void loadAll();
     if (!supabase) return;
+    const refresh = () => { if (document.visibilityState === 'visible') void loadAll(); };
     const ch = supabase.channel(`conv:${conversationId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, () => void loadAll())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, refresh)
       .subscribe();
-    return () => { supabase?.removeChannel(ch); };
+    // Mobile Safari may suspend realtime sockets in the background; recover on
+    // foreground and poll while the conversation is visible.
+    const poll = window.setInterval(refresh, 12000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      supabase?.removeChannel(ch);
+    };
   }, [conversationId, user, loadAll]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
