@@ -69,13 +69,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user || !supabase) return;
+    const refresh = () => { if (document.visibilityState === 'visible') void loadBadges(); };
     const ch = supabase
       .channel(`badges:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, () => void loadBadges())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => void loadBadges())
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${user.id}` }, () => void loadBadges())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, refresh)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe();
+    // Realtime is best-effort on mobile browsers. Poll as a fallback and refresh
+    // whenever the app returns to the foreground (especially after iOS suspends it).
+    const poll = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
       supabase?.removeChannel(ch);
     };
   }, [user, loadBadges]);
