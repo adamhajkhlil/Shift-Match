@@ -209,7 +209,8 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
     .from('notifications')
     .update({ is_read: true, read_at: new Date().toISOString() })
     .eq('user_id', userId)
-    .eq('is_read', false);
+    .eq('is_read', false)
+    .not('type', 'in', '(private_message,group_message)');
 }
 
 // ---------- STANDARDS-BASED WEB PUSH HELPERS ----------
