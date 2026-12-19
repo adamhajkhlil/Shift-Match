@@ -40,6 +40,7 @@ export function ChatWindowPage() {
   const [incomingOffer, setIncomingOffer] = useState<{ sdp: RTCSessionDescriptionInit; type: CallType; fromName: string } | null>(null);
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(false);
+  const [mediaPreview, setMediaPreview] = useState<{ url: string; type: 'image' | 'video'; name: string } | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -97,6 +98,13 @@ export function ChatWindowPage() {
   }, [conversationId, user, loadAll]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
+
+  useEffect(() => {
+    if (!mediaPreview) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setMediaPreview(null); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mediaPreview]);
 
   const cleanupCall = useCallback(() => {
     pcRef.current?.close(); pcRef.current = null;
@@ -263,6 +271,14 @@ export function ChatWindowPage() {
           <button type="button" onClick={() => void startCall('video')} disabled={!isOnline || callState !== 'idle'} className="w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-brand-600 disabled:opacity-40" aria-label="Video call">📹</button>
         </div>
       </div>
+      {mediaPreview && (
+        <div className="fixed inset-0 z-[70] bg-black/95 flex flex-col items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={mediaPreview.name} onClick={() => setMediaPreview(null)}>
+          <button type="button" onClick={() => setMediaPreview(null)} className="absolute top-4 right-4 z-10 rounded-full bg-white/15 text-white w-11 h-11 text-2xl" aria-label="Close full screen media">×</button>
+          <div className="w-full h-full flex items-center justify-center" onClick={(event) => event.stopPropagation()}>
+            {mediaPreview.type === 'image' ? <img src={mediaPreview.url} alt={mediaPreview.name} className="max-w-full max-h-full object-contain" /> : <video src={mediaPreview.url} controls autoPlay playsInline className="max-w-full max-h-full w-full object-contain" />}
+          </div>
+        </div>
+      )}
       {callState !== 'idle' && (
         <div className="fixed inset-0 z-50 bg-slate-950/95 text-white flex flex-col items-center justify-between p-6">
           <div className="text-center mt-6"><p className="text-lg font-bold">{callState === 'incoming' ? `Incoming ${incomingOffer?.type || callType} call` : callState === 'calling' ? `Calling…` : `In ${callType} call`}</p>{callState === 'incoming' && incomingOffer && <p className="text-sm text-slate-300">{incomingOffer.fromName}</p>}</div>
@@ -288,8 +304,8 @@ export function ChatWindowPage() {
               )}
               <div onClick={(e) => { e.stopPropagation(); setActiveMsgId((c) => (c === m.id ? null : m.id)); }} className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm whitespace-pre-wrap break-words cursor-pointer ${isMine ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-bl-md'}`}>
                 {rep && <div className={`mb-1.5 rounded-lg px-2.5 py-1 text-[11px] border-l-2 ${isMine ? 'bg-white/15 border-white/70' : 'bg-slate-100 dark:bg-slate-700 border-brand-500'}`}><div className="font-semibold">{rep.sender?.first_name || 'Message'}</div><div className="truncate max-w-[200px]">{rep.body || (rep.media_type ? `[${rep.media_type}]` : '')}</div></div>}
-                {m.media_url && (m.media_type === 'image' || m.media_type === 'gif') && <img src={m.media_url} alt={m.media_name || 'Media'} className="rounded-xl max-h-64 w-auto mb-1 object-cover" loading="lazy" />}
-                {m.media_url && m.media_type === 'video' && <video src={m.media_url} controls playsInline className="rounded-xl max-h-64 w-full mb-1" />}
+                {m.media_url && (m.media_type === 'image' || m.media_type === 'gif') && <button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'image', name: m.media_name || 'Image' })} aria-label="Open image full screen" className="block mb-1 text-left"><img src={m.media_url} alt={m.media_name || 'Media'} className="rounded-xl max-h-64 w-auto object-cover" loading="lazy" /></button>}
+                {m.media_url && m.media_type === 'video' && <div className="relative mb-1"><video src={m.media_url} controls playsInline preload="metadata" className="rounded-xl max-h-64 w-full" /><button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'video', name: m.media_name || 'Video' })} className="absolute right-2 top-2 rounded-lg bg-black/70 text-white px-2 py-1 text-xs font-semibold" aria-label="Open video full screen">Full screen</button></div>}
                 {m.media_url && m.media_type === 'audio' && <audio src={m.media_url} controls className="max-w-[220px] h-9 mb-1" />}
                 {m.body && <div>{m.body}</div>}
               </div>
