@@ -53,16 +53,29 @@ export async function sendRichMessage(params: {
     .single();
   if (error) throw error;
 
+  // Notify every other member. send-push requires explicit userIds.
   try {
-    await sb.functions.invoke('send-push', {
-      body: {
-        conversation_id: params.conversationId,
-        sender_id: params.senderId,
-        body: messageBody || 'New message',
-      },
-    });
+    const { data: members } = await sb
+      .from('conversation_members')
+      .select('user_id')
+      .eq('conversation_id', params.conversationId)
+      .neq('user_id', params.senderId);
+    const userIds = (members || []).map((member) => member.user_id as string);
+    if (userIds.length > 0) {
+      const sender = (data as Message).sender;
+      const senderName = sender ? `${sender.first_name} ${sender.last_name}`.trim() : 'New message';
+      await sb.functions.invoke('send-push', {
+        body: {
+          userIds,
+          title: senderName,
+          body: messageBody.slice(0, 140),
+          url: `/messages/${params.conversationId}`,
+          tag: `msg-${params.conversationId}`,
+        },
+      });
+    }
   } catch {
-    // Non-blocking
+    // Push delivery is best-effort; never block a saved chat message.
   }
 
   return data as Message;
