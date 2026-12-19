@@ -23,6 +23,7 @@ export type NotificationType =
   | 'swap_approved'
   | 'swap_rejected_management'
   | 'announcement'
+  | 'account_pending'
   | 'account_approved'
   | 'account_rejected'
   | 'schedule_update';
