@@ -21,7 +21,15 @@ export function NotificationsPage() {
     setLoading(true);
     try {
       const all = await fetchNotifications(user.id);
-      setItems(all.filter(isAlertItem));
+      const alerts = all.filter(isAlertItem);
+      // Opening the Alerts screen means these alerts have been seen.
+      if (alerts.some((item) => !item.is_read)) {
+        await markAllNotificationsRead(user.id);
+        setItems(alerts.map((item) => ({ ...item, is_read: true })));
+        window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
+      } else {
+        setItems(alerts);
+      }
     } finally {
       setLoading(false);
     }
