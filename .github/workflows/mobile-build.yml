@@ -1,0 +1,67 @@
+name: Build Android APK and iOS app bundle
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/swap-marketplace-preferences-notifications
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      - run: npm run build
+      - run: npx cap add android
+      - run: npx cap sync android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Build installable debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShiftMatch-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  ios-app:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6
+      - run: npm run build
+      - run: npx cap add ios
+      - run: npx cap sync ios
+      - name: Build unsigned iOS device app
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO
+          cd ios/build/Build/Products/Release-iphoneos
+          zip -r ShiftMatch-iOS-unsigned.zip App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShiftMatch-iOS-unsigned
+          path: ios/build/Build/Products/Release-iphoneos/ShiftMatch-iOS-unsigned.zip
+          if-no-files-found: error
+          retention-days: 30
