@@ -7,6 +7,7 @@ import type { SwapRequest } from '../types/database';
 import { MatchBadge, SwapStatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { formatWeekRange } from '../utils/schedule';
+import { PersonAvatar } from '../components/PersonAvatar';
 
 export function SwapHistoryPage() {
   const { user } = useAuth();
@@ -53,9 +54,7 @@ export function SwapHistoryPage() {
           {visibleSwaps.map((s) => (
             <Link key={s.id} to={`/swaps/${s.id}`} className="card p-4 flex flex-wrap items-center justify-between gap-3 hover:border-brand-400 transition-colors">
               <div>
-                <div className="font-semibold text-sm">
-                  {s.requester?.first_name} {s.requester?.last_name} ⇄ {s.target?.first_name} {s.target?.last_name}
-                </div>
+                <div className="flex items-center gap-2 font-semibold text-sm"><PersonAvatar name={(s.requester?.first_name || "") + " " + (s.requester?.last_name || "")} avatarUrl={s.requester?.avatar_url} /><span>{s.requester?.first_name} {s.requester?.last_name}</span><span className="text-slate-400">⇄</span><PersonAvatar name={(s.target?.first_name || "") + " " + (s.target?.last_name || "")} avatarUrl={s.target?.avatar_url} /><span>{s.target?.first_name} {s.target?.last_name}</span></div>
                 <div className="text-xs text-slate-500 mt-0.5">
                   Week of {formatWeekRange(s.week_start)} · {s.snapshot.requester_hours} ⇄ {s.snapshot.target_hours}
                 </div>
