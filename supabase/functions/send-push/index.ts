@@ -135,7 +135,10 @@ Deno.serve(async (req: Request) => {
       notification_preferences?: Record<string, unknown>;
     }) => {
       const prefs = profile.notification_preferences || {};
-      return prefs.push_enabled !== false && (!category || prefs[category] !== false);
+      const deliveryMode = prefs.delivery_mode;
+      const pushSelected = deliveryMode === 'push' || deliveryMode === 'both' ||
+        (deliveryMode !== 'banner' && prefs.push_enabled !== false);
+      return pushSelected && (!category || prefs[category] !== false);
     }).map((profile: { id: string }) => profile.id);
 
     if (enabledIds.length === 0) {
