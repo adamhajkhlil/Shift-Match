@@ -54,10 +54,55 @@ Deno.serve(async (req: Request) => {
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey);
+    const requestedIds = [...new Set(userIds.filter((id: unknown) => typeof id === 'string'))] as string[];
+    if (requestedIds.length === 0) return jsonResponse({ ok: true, delivered: 0, cleaned: 0 });
+
+    // Do not let an authenticated user use this endpoint to push arbitrary
+    // messages to unrelated accounts. The caller and recipients must share
+    // the conversation or be participants in the referenced swap.
+    const route = typeof url === 'string' ? url : '';
+    let category: 'message_alerts' | 'swap_alerts' | null = null;
+    let allowedRecipients: string[] = [];
+    const swapMatch = route.match(/^\\/swaps\\/([0-9a-f-]+)/i);
+    const messageMatch = route.match(/^\\/messages\\/([0-9a-f-]+)/i);
+
+    if (swapMatch) {
+      const { data: swap } = await admin.from('swap_requests')
+        .select('requester_id, target_id').eq('id', swapMatch[1]).maybeSingle();
+      if (!swap || ![swap.requester_id, swap.target_id].includes(user.id)) {
+        return jsonResponse({ error: 'Not authorized to notify this swap.' }, 403);
+      }
+      category = 'swap_alerts';
+      allowedRecipients = [user.id === swap.requester_id ? swap.target_id : swap.requester_id];
+    } else if (messageMatch) {
+      const conversationId = messageMatch[1];
+      const { data: members } = await admin.from('conversation_members')
+        .select('user_id').eq('conversation_id', conversationId);
+      const memberIds = (members || []).map((m: { user_id: string }) => m.user_id);
+      if (!memberIds.includes(user.id)) {
+        return jsonResponse({ error: 'Not authorized to notify this conversation.' }, 403);
+      }
+      category = 'message_alerts';
+      allowedRecipients = memberIds.filter((id: string) => id !== user.id);
+    } else {
+      return jsonResponse({ error: 'Unsupported push notification target.' }, 400);
+    }
+
+    const recipientIds = requestedIds.filter((id) => allowedRecipients.includes(id));
+    if (recipientIds.length === 0) return jsonResponse({ ok: true, delivered: 0, cleaned: 0 });
+
+    const { data: profiles } = await admin.from('profiles')
+      .select('id, notification_preferences').in('id', recipientIds);
+    const enabledIds = (profiles || []).filter((profile: { id: string; notification_preferences?: Record<string, unknown> }) => {
+      const prefs = profile.notification_preferences || {};
+      return prefs.push_enabled !== false && prefs[category!] !== false;
+    }).map((profile: { id: string }) => profile.id);
+    if (enabledIds.length === 0) return jsonResponse({ ok: true, delivered: 0, cleaned: 0 });
+
     const { data: subs, error: subErr } = await admin
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth')
-      .in('user_id', userIds);
+      .in('user_id', enabledIds);
 
     if (subErr || !subs || subs.length === 0) {
       return jsonResponse({ ok: true, delivered: 0, cleaned: 0 });
