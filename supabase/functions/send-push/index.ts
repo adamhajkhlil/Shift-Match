@@ -67,8 +67,33 @@ Deno.serve(async (req: Request) => {
     let category: 'message_alerts' | 'swap_alerts' | null = null;
     let allowedRecipients: string[] = [];
 
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    // A newly registered user can request delivery only for the management
+    // notifications created by the database trigger for their own pending profile.
+    if (route === '/registration') {
+      const { data: profile, error: profileError } = await admin
+        .from('profiles')
+        .select('id, status')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (profileError || !profile || profile.status !== 'pending') {
+        return jsonResponse({ error: 'Only a pending registration can dispatch this alert.' }, 403);
+      }
+      const { data: registrationAlerts, error: alertError } = await admin
+        .from('notifications')
+        .select('user_id')
+        .eq('type', 'account_approved')
+        .eq('dedupe_key', `pending_reg:${user.id}`);
+      if (alertError) {
+        console.error('send-push: pending registration alert lookup failed', alertError.message);
+        return jsonResponse({ error: 'Could not find the management join-request alerts.' }, 500);
+      }
+      allowedRecipients = [...new Set((registrationAlerts || []).map((row: { user_id: string }) => row.user_id))];
     // A self-test can only send a test notification to the currently signed-in user.
-    if (route === '/notifications/test') {
+    } else if (route === '/notifications/test') {
       if (requestedIds.some((id) => id !== user.id)) {
         return jsonResponse({ error: 'A push test can only target your own device.' }, 403);
       }
@@ -113,14 +138,13 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const recipientIds = requestedIds.filter((id) => allowedRecipients.includes(id));
+    const recipientIds = route === '/registration'
+      ? allowedRecipients
+      : requestedIds.filter((id) => allowedRecipients.includes(id));
     if (recipientIds.length === 0) {
       return jsonResponse({ ok: true, delivered: 0, attempted: 0, cleaned: 0, reason: 'No eligible recipients.' });
     }
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
     const { data: profiles, error: profileErr } = await admin
       .from('profiles')
       .select('id, notification_preferences')
@@ -161,7 +185,8 @@ Deno.serve(async (req: Request) => {
     const payload = JSON.stringify({
       title: String(title).slice(0, 100),
       body: String(body).slice(0, 240),
-      url: route === '/notifications/test' ? '/notifications' : route,
+      url: route === '/notifications/test' ? '/notifications'
+        : route === '/registration' ? '/management/employees?tab=pending' : route,
       tag: tag || 'shiftmatch-update',
       kind: isCall ? 'incoming_call' : 'update',
       callId: typeof input.callId === 'string' ? input.callId : undefined,
