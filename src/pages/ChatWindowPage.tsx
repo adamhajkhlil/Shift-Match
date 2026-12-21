@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { supabase } from '../lib/supabase';
+import { supabase, requireSupabase } from '../lib/supabase';
 import { fetchMessages, markConversationRead } from '../services/messageService';
 import { fetchReactionsForMessages, searchTenorGifs, sendRichMessage, toggleReaction, uploadChatMedia, type TenorGifResult } from '../services/chatExtras';
 import type { Message, MessageReaction } from '../types/database';
@@ -41,6 +41,13 @@ export function ChatWindowPage() {
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{ url: string; type: 'image' | 'video'; name: string } | null>(null);
+  const [groupMeta, setGroupMeta] = useState<{ isGroup: boolean; creatorId: string | null }>({ isGroup: false, creatorId: null });
+  const [groupMembers, setGroupMembers] = useState<Array<{ user_id: string; first_name: string; last_name: string }>>([]);
+  const [pendingInvites, setPendingInvites] = useState<Array<{ id: string; user_id: string; first_name: string; last_name: string; invited_by: string }>>([]);
+  const [groupCandidates, setGroupCandidates] = useState<Array<{ id: string; first_name: string; last_name: string }>>([]);
+  const [selectedGroupUsers, setSelectedGroupUsers] = useState<string[]>([]);
+  const [showGroupTools, setShowGroupTools] = useState(false);
+  const [groupBusy, setGroupBusy] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -107,6 +114,62 @@ export function ChatWindowPage() {
       supabase?.removeChannel(ch);
     };
   }, [conversationId, user, loadAll]);
+
+
+  const loadGroupTools = useCallback(async () => {
+    if (!conversationId || !user) return;
+    const sb = requireSupabase();
+    const { data: conv } = await sb.from('conversations').select('type, created_by').eq('id', conversationId).maybeSingle();
+    const isGroup = conv?.type === 'group';
+    setGroupMeta({ isGroup, creatorId: conv?.created_by || null });
+    if (!isGroup) return;
+    const { data: members } = await sb.from('conversation_members').select('user_id, profile:user_id(first_name,last_name)').eq('conversation_id', conversationId);
+    setGroupMembers((members || []).map((m: any) => ({ user_id: m.user_id, first_name: m.profile?.first_name || '', last_name: m.profile?.last_name || '' })));
+    const { data: candidates } = await sb.from('profiles').select('id,first_name,last_name').eq('status','approved').neq('id', user.id).order('first_name').limit(200);
+    setGroupCandidates((candidates || []) as Array<{ id: string; first_name: string; last_name: string }>);
+    if (conv?.created_by === user.id) {
+      const { data: pending } = await sb.from('group_member_invites').select('id,user_id,invited_by,profile:user_id(first_name,last_name)').eq('conversation_id',conversationId).order('created_at');
+      setPendingInvites((pending || []).map((p: any) => ({ id:p.id,user_id:p.user_id,invited_by:p.invited_by,first_name:p.profile?.first_name || '',last_name:p.profile?.last_name || '' })));
+    } else setPendingInvites([]);
+  }, [conversationId,user]);
+
+  useEffect(() => { void loadGroupTools(); }, [loadGroupTools]);
+
+  const addGroupSelected = async () => {
+    if (!conversationId || selectedGroupUsers.length === 0) return;
+    setGroupBusy(true); setError(null);
+    try {
+      const sb = requireSupabase();
+      for (const personId of selectedGroupUsers) {
+        const { error: rpcError } = await sb.rpc('add_group_member',{p_conversation_id:conversationId,p_user_id:personId});
+        if (rpcError) throw rpcError;
+      }
+      setSelectedGroupUsers([]);
+      await loadGroupTools();
+    } catch (err) { setError(friendlyErrorMessage(err)); }
+    finally { setGroupBusy(false); }
+  };
+
+  const reviewGroupInvite = async (inviteId: string, approve: boolean) => {
+    setGroupBusy(true);
+    try {
+      const { error: rpcError } = await requireSupabase().rpc('review_group_member_invite',{p_invite_id:inviteId,p_approve:approve});
+      if (rpcError) throw rpcError;
+      await loadGroupTools();
+    } catch (err) { setError(friendlyErrorMessage(err)); }
+    finally { setGroupBusy(false); }
+  };
+
+  const removeGroupPerson = async (personId: string) => {
+    if (!conversationId || !window.confirm('Remove this person from the group?')) return;
+    setGroupBusy(true);
+    try {
+      const { error: rpcError } = await requireSupabase().rpc('remove_group_member',{p_conversation_id:conversationId,p_user_id:personId});
+      if (rpcError) throw rpcError;
+      await loadGroupTools();
+    } catch (err) { setError(friendlyErrorMessage(err)); }
+    finally { setGroupBusy(false); }
+  };
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
 
@@ -275,6 +338,41 @@ export function ChatWindowPage() {
       <input ref={camPhotoRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
       <input ref={camVideoRef} type="file" accept="video/*" capture="environment" className="hidden" onChange={handleFile} />
       <audio ref={remoteAudRef} autoPlay className="hidden" />
+
+      {groupMeta.isGroup && (
+        <section className="my-3 rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-semibold text-sm">Group members ({groupMembers.length})</div>
+            <button type="button" className="btn-secondary text-xs" onClick={() => setShowGroupTools(v => !v)}>{showGroupTools ? 'Hide group options' : 'Manage group'}</button>
+          </div>
+          {showGroupTools && <>
+            <div className="space-y-1 max-h-36 overflow-y-auto">
+              {groupMembers.map(member => <div key={member.user_id} className="flex items-center justify-between gap-2 text-sm py-1">
+                <span>{member.first_name} {member.last_name}{member.user_id === groupMeta.creatorId ? ' (Creator)' : ''}</span>
+                {groupMeta.creatorId === user?.id && member.user_id !== user?.id && <button type="button" disabled={groupBusy} onClick={() => void removeGroupPerson(member.user_id)} className="text-xs text-red-600 font-semibold">Remove</button>}
+              </div>)}
+            </div>
+            <div className="border-t border-slate-200 dark:border-slate-700 pt-2 space-y-2">
+              <p className="text-xs text-slate-500">{groupMeta.creatorId === user?.id ? 'As creator, additions are immediate.' : 'You can invite colleagues; the group creator must approve them before they join.'}</p>
+              <div className="max-h-32 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {groupCandidates.filter(p => !groupMembers.some(m => m.user_id === p.id)).map(p => <label key={p.id} className="flex items-center gap-2 text-xs p-1">
+                  <input type="checkbox" checked={selectedGroupUsers.includes(p.id)} onChange={e => setSelectedGroupUsers(prev => e.target.checked ? [...prev,p.id] : prev.filter(id => id !== p.id))}/>
+                  {p.first_name} {p.last_name}
+                </label>)}
+              </div>
+              <button type="button" disabled={groupBusy || selectedGroupUsers.length===0} onClick={() => void addGroupSelected()} className="btn-primary text-xs">{groupBusy ? 'Please wait…' : groupMeta.creatorId === user?.id ? 'Add Selected Members' : 'Request to Add Selected'}</button>
+            </div>
+            {groupMeta.creatorId === user?.id && pendingInvites.length > 0 && <div className="border-t border-slate-200 dark:border-slate-700 pt-2 space-y-2">
+              <div className="font-semibold text-xs">Pending member approvals ({pendingInvites.length})</div>
+              {pendingInvites.map(inv => <div key={inv.id} className="flex items-center justify-between gap-2 text-xs">
+                <span>{inv.first_name} {inv.last_name}</span>
+                <span className="flex gap-2"><button type="button" disabled={groupBusy} onClick={() => void reviewGroupInvite(inv.id,true)} className="text-green-700 font-semibold">Approve</button><button type="button" disabled={groupBusy} onClick={() => void reviewGroupInvite(inv.id,false)} className="text-red-600 font-semibold">Decline</button></span>
+              </div>)}
+            </div>}
+          </>}
+        </section>
+      )}
+
       <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
         <Link to="/messages" className="text-sm font-semibold text-brand-600 hover:underline">← Messages</Link>
         <div className="flex items-center gap-2">
