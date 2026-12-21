@@ -11,16 +11,21 @@ import {
 import { updateOwnProfile } from '../services/scheduleService';
 import { friendlyErrorMessage } from '../utils/errors';
 
+type DeliveryMode = 'banner' | 'push' | 'both';
+
 export function NotificationSettingsPage() {
   const { user, profile, refreshAuth } = useAuth();
-  const [prefs, setPrefs] = useState(
-    profile?.notification_preferences || {
-      push_enabled: false,
-      match_alerts: true,
-      message_alerts: true,
-      swap_alerts: true,
-      announcement_alerts: true,
-    }
+  const [prefs, setPrefs] = useState(profile?.notification_preferences || {
+    push_enabled: false,
+    delivery_mode: 'banner' as DeliveryMode,
+    match_alerts: true,
+    message_alerts: true,
+    swap_alerts: true,
+    announcement_alerts: true,
+  });
+  const [mode, setMode] = useState<DeliveryMode>(
+    profile?.notification_preferences?.delivery_mode ||
+    (profile?.notification_preferences?.push_enabled ? 'both' : 'banner')
   );
   const [pushOn, setPushOn] = useState(false);
   const [checkingPush, setCheckingPush] = useState(true);
@@ -32,13 +37,17 @@ export function NotificationSettingsPage() {
   const iosNotInstalled = isIOSBrowserNotInstalled();
 
   useEffect(() => {
+    if (!profile?.notification_preferences) return;
+    const saved = profile.notification_preferences;
+    setPrefs(saved);
+    setMode(saved.delivery_mode || (saved.push_enabled ? 'both' : 'banner'));
+  }, [profile?.notification_preferences]);
+
+  useEffect(() => {
     let active = true;
     const checkActualPushState = async () => {
       if (!pushSupported) {
-        if (active) {
-          setPushOn(false);
-          setCheckingPush(false);
-        }
+        if (active) { setPushOn(false); setCheckingPush(false); }
         return;
       }
       try {
@@ -59,30 +68,40 @@ export function NotificationSettingsPage() {
     return () => { active = false; };
   }, [pushSupported]);
 
-  const handleTogglePush = async () => {
-    if (!user || busy || checkingPush || !pushSupported) return;
+  const persistMode = async (nextMode: DeliveryMode, hasPush: boolean) => {
+    if (!user) return;
+    const next = { ...prefs, delivery_mode: nextMode, push_enabled: hasPush && (nextMode === 'push' || nextMode === 'both') };
+    await updateOwnProfile(user.id, { notification_preferences: next });
+    setPrefs(next);
+    setMode(nextMode);
+    await refreshAuth();
+  };
+
+  const handleModeChange = async (nextMode: DeliveryMode) => {
+    if (!user || busy) return;
     setBusy(true);
     setStatus(null);
     try {
-      if (!pushOn) {
-        const res = await enableWebPush(user.id);
-        if (res.ok) {
-          setPushOn(true);
-          const next = { ...prefs, push_enabled: true };
-          setPrefs(next);
-          await updateOwnProfile(user.id, { notification_preferences: next });
-          await refreshAuth();
-        } else {
-          setPushOn(false);
-          setStatus(res.message);
+      if (nextMode === 'push' || nextMode === 'both') {
+        if (!pushSupported) {
+          setStatus('Push is not supported in this browser. Choose In-app banner instead.');
+          return;
         }
+        let hasPush = pushOn;
+        if (!hasPush) {
+          const result = await enableWebPush(user.id);
+          if (!result.ok) {
+            setStatus(result.message);
+            return;
+          }
+          hasPush = true;
+          setPushOn(true);
+        }
+        await persistMode(nextMode, hasPush);
+        setStatus(nextMode === 'both' ? 'Both delivery methods are enabled on this device.' : 'Push notifications are enabled on this device.');
       } else {
-        await disableWebPush(user.id);
-        setPushOn(false);
-        const next = { ...prefs, push_enabled: false };
-        setPrefs(next);
-        await updateOwnProfile(user.id, { notification_preferences: next });
-        await refreshAuth();
+        await persistMode('banner', false);
+        setStatus('In-app banners are enabled. They appear while ShiftMatch is open.');
       }
     } catch (err) {
       setStatus(friendlyErrorMessage(err));
@@ -91,16 +110,28 @@ export function NotificationSettingsPage() {
     }
   };
 
+  const handleTestBanner = () => {
+    window.dispatchEvent(new CustomEvent('shiftmatch:test-banner', {
+      detail: {
+        id: `banner-test-${Date.now()}`,
+        title: 'ShiftMatch banner test',
+        body: 'If you can see this banner at the top of the app, in-app banners are working.',
+        action_url: '/notifications',
+      },
+    }));
+    setStatus('In-app banner test displayed. This test works while ShiftMatch is open.');
+  };
+
   const handleTestPush = async () => {
-    if (!user || !pushOn || testingPush) return;
+    if (!user || !pushOn || testingPush || (mode !== 'push' && mode !== 'both')) return;
     setTestingPush(true);
     setStatus(null);
     try {
       const { data, error } = await requireSupabase().functions.invoke('send-push', {
         body: {
           userIds: [user.id],
-          title: 'ShiftMatch test notification',
-          body: 'Your device push notification is working.',
+          title: 'ShiftMatch push test',
+          body: 'This is a test of your device push notification.',
           url: '/notifications/test',
           tag: `push-test-${Date.now()}`,
           kind: 'test',
@@ -108,12 +139,12 @@ export function NotificationSettingsPage() {
       });
       if (error) throw error;
       if (data?.delivered > 0) {
-        setStatus('Test push sent to your device. Check your Android notification shade.');
+        setStatus('Push provider accepted the test for delivery. Check the Android notification shade. The app cannot confirm whether Android displayed a heads-up banner.');
       } else {
-        setStatus(`Test push was not delivered: ${data?.reason || 'No active push subscription was found.'}`);
+        setStatus(`Push test was not delivered: ${data?.reason || 'No active push subscription was found.'}`);
       }
     } catch (err) {
-      setStatus(`Test push failed: ${friendlyErrorMessage(err)}`);
+      setStatus(`Push test failed: ${friendlyErrorMessage(err)}`);
     } finally {
       setTestingPush(false);
     }
@@ -129,83 +160,77 @@ export function NotificationSettingsPage() {
   const permissionDenied =
     pushSupported && typeof Notification !== 'undefined' && Notification.permission === 'denied';
 
-  const statusLabel = checkingPush
-    ? 'Checking…'
+  const pushStatus = checkingPush
+    ? 'Checking device subscription…'
     : !pushSupported
     ? 'Not supported in this browser'
     : permissionDenied
     ? 'Blocked in browser settings'
     : pushOn
-    ? 'On'
-    : 'Off';
+    ? 'Subscription registered on this device'
+    : 'Not enabled on this device';
 
   return (
     <div className="space-y-5 max-w-2xl">
       <Link to="/profile" className="text-sm font-semibold text-brand-600 hover:underline">← Back to profile</Link>
       <div>
         <h1 className="text-2xl font-bold">Notification Settings</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Control in-app alerts and push notifications on this device.
-        </p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">Choose how ShiftMatch alerts appear on this device.</p>
       </div>
 
       {iosNotInstalled && (
         <div className="card p-4 border-amber-300 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-900 dark:text-amber-200 space-y-1">
           <p className="font-bold">iPhone Push Requirement</p>
-          <p>
-            To receive push notifications on iPhone (iOS 16.4+), tap <strong>Share</strong> in Safari →{' '}
-            <strong>Add to Home Screen</strong>, then open ShiftMatch from your Home Screen icon and turn the switch on below.
-          </p>
+          <p>To receive push notifications on iPhone (iOS 16.4+), tap <strong>Share</strong> in Safari → <strong>Add to Home Screen</strong>, then open ShiftMatch from its Home Screen icon.</p>
         </div>
       )}
 
-      <div className="card p-5 space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="font-bold text-base">Device Push Notifications</h2>
-            <p
-              className={`text-xs font-medium mt-0.5 ${
-                pushOn && !checkingPush && pushSupported && !permissionDenied
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {statusLabel}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={pushOn}
-            aria-label="Toggle device push notifications"
-            onClick={handleTogglePush}
-            disabled={busy || checkingPush || !pushSupported}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:opacity-50 ${
-              pushOn ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'
-            }`}
-          >
-            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-              pushOn ? 'translate-x-6' : 'translate-x-1'
-            }`} />
-          </button>
+      <div className="card p-5 space-y-4">
+        <h2 className="font-bold text-base">Delivery method</h2>
+        <div className="space-y-2">
+          {([
+            ['banner', 'In-app banner', 'Shows a banner inside ShiftMatch while the app is open.'],
+            ['push', 'Push notifications', 'Sends notifications through Android/browser even when ShiftMatch is in the background, subject to device settings.'],
+            ['both', 'Both', 'Shows the in-app banner and also sends a device push notification.'],
+          ] as [DeliveryMode, string, string][]).map(([value, label, description]) => (
+            <label key={value} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${mode === value ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30' : 'border-slate-200 dark:border-slate-700'} `}>
+              <input
+                type="radio"
+                name="notification-delivery"
+                value={value}
+                checked={mode === value}
+                disabled={busy || checkingPush || ((value === 'push' || value === 'both') && !pushSupported)}
+                onChange={() => void handleModeChange(value)}
+                className="mt-1 accent-brand-600"
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{label}</span>
+                <span className="block mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</span>
+              </span>
+            </label>
+          ))}
         </div>
-        {pushOn && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200 space-y-1">
-            <p className="font-semibold">Want pop-up banners on Android?</p>
-            <p>Android controls heads-up banners outside the website. In Android Settings, open Apps → ShiftMatch (or Chrome) → Notifications, select the ShiftMatch notification category, and enable Pop on screen / Show as pop-up and sound. Set it to Alerting / High if your Android version offers that option. Keep notification permission enabled here too.</p>
-          </div>
-        )}
-        {pushOn && (
+
+        <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300 space-y-1">
+          <p className="font-semibold">Device push status: {pushStatus}</p>
+          <p>Push subscription status confirms registration only. The test below checks whether the push service accepts delivery; Android controls sound and heads-up banners separately.</p>
+          {pushOn && (
+            <p>For Android pop-up banners, open Android Settings → Apps → ShiftMatch (or Chrome) → Notifications, then allow alerting/pop-up notifications and sound. Menu names vary by Android version.</p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={handleTestBanner} className="btn-secondary text-sm">Test in-app banner</button>
           <button
             type="button"
             onClick={() => void handleTestPush()}
-            disabled={testingPush || busy}
+            disabled={!pushOn || (mode !== 'push' && mode !== 'both') || testingPush || busy}
             className="btn-secondary text-sm disabled:opacity-50"
           >
-            {testingPush ? 'Sending test…' : 'Send test notification'}
+            {testingPush ? 'Sending push test…' : 'Test push notification'}
           </button>
-        )}
-        {status && <p role="status" className="text-xs font-medium text-amber-600 dark:text-amber-400">{status}</p>}
+        </div>
+        {status && <p role="status" aria-live="polite" className="text-xs font-medium text-slate-700 dark:text-slate-200">{status}</p>}
       </div>
 
       <div className="card p-5 space-y-3">
