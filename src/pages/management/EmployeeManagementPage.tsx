@@ -142,15 +142,15 @@ export function EmployeeManagementPage() {
             <div key={emp.id} className="card p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 shrink-0 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center">
+                  <button type="button" onClick={() => emp.id !== user?.id && void messageEmployee(emp.id)} aria-label={`Message ${emp.first_name} ${emp.last_name}`} className="w-10 h-10 shrink-0 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-brand-500">
                     {emp.avatar_url ? (
                       <img src={emp.avatar_url} alt={`${emp.first_name} ${emp.last_name}`} className="h-full w-full object-cover" />
                     ) : (
                       <>{emp.first_name[0]}{emp.last_name[0]}</>
                     )}
-                  </div>
+                  </button>
                   <div className="min-w-0">
-                    <div className="font-bold text-sm">{emp.first_name} {emp.last_name}</div>
+                    <button type="button" onClick={() => emp.id !== user?.id && void messageEmployee(emp.id)} className="font-bold text-sm text-left hover:text-brand-600">{emp.first_name} {emp.last_name}</button>
                     <div className="text-xs text-slate-500">{emp.email}</div>
                   </div>
                 </div>
