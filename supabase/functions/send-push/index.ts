@@ -174,7 +174,7 @@ Deno.serve(async (req: Request) => {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           payload,
-          { TTL: isCall ? 60 : 300, urgency: isCall ? 'high' : 'normal' },
+          { TTL: isCall ? 60 : 300, urgency: 'high' },
         );
         delivered += 1;
       } catch (err: unknown) {
