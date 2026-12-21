@@ -63,7 +63,7 @@ export function OfferMarketplacePage() {
         <div className="w-full sm:w-72"><WeekSelector value={weekStart} onChange={setWeekStart} /></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link to="/matches" className="btn-secondary">Selected Matches</Link>
+        <Link to="/matches" className="btn-secondary">Matches</Link>
         <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
       </div>
       {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
