@@ -5,6 +5,7 @@ import type { SwapRequest } from '../../types/database';
 import { MatchBadge, SwapStatusBadge } from '../../components/StatusBadge';
 import { formatWeekRange } from '../../utils/schedule';
 import { friendlyErrorMessage } from '../../utils/errors';
+import { PersonAvatar } from '../../components/PersonAvatar';
 
 export function SwapApprovalPage() {
   const [swaps, setSwaps] = useState<SwapRequest[]>([]);
@@ -47,9 +48,7 @@ export function SwapApprovalPage() {
           <div key={s.id} className="card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <Link to={`/swaps/${s.id}`} className="font-bold text-sm hover:text-brand-600">
-                  {s.requester?.first_name} {s.requester?.last_name} ⇄ {s.target?.first_name} {s.target?.last_name}
-                </Link>
+                <div className="flex items-center gap-2"><PersonAvatar name={(s.requester?.first_name || "") + " " + (s.requester?.last_name || "")} avatarUrl={s.requester?.avatar_url} /><PersonAvatar name={(s.target?.first_name || "") + " " + (s.target?.last_name || "")} avatarUrl={s.target?.avatar_url} /><Link to={`/swaps/${s.id}`} className="font-bold text-sm hover:text-brand-600">{s.requester?.first_name} {s.requester?.last_name} ⇄ {s.target?.first_name} {s.target?.last_name}</Link></div>
                 <div className="text-xs text-slate-500">
                   Week of {formatWeekRange(s.week_start)} · {s.snapshot.requester_hours} ⇄ {s.snapshot.target_hours}
                 </div>
