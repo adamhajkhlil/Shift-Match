@@ -5,7 +5,6 @@ import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../lib/supabase';
 import { OfflineBanner } from './OfflineBanner';
 import { NotificationBanner } from './NotificationBanner';
-import { isNativeAndroid } from '../services/nativeNotifications';
 import { notifyNativeAlert } from '../services/nativeNotificationSync';
 import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
 
@@ -92,10 +91,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [user, loadBadges]);
 
-  // Surface newly inserted alerts as Android system notifications when the app is open.
-  // Unread alerts missed while the app was closed are replayed once on auth/session restore.
+  // Surface new alerts as system notifications while open. Unread alerts missed
+  // while closed are replayed once on auth/session restore.
   useEffect(() => {
-    if (!user || !supabase || !isNativeAndroid()) return;
+    if (!user || !supabase) return;
     const mode = profile?.notification_preferences?.delivery_mode || 'banner';
     if (mode !== 'push' && mode !== 'both') return;
     const channel = supabase
