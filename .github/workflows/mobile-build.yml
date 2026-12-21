@@ -150,7 +150,7 @@ jobs:
             --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
             --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
             --latest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: ShiftMatch-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
