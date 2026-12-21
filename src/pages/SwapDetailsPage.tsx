@@ -26,14 +26,12 @@ export function SwapDetailsPage() {
   };
 
   useEffect(() => {
-    let active = true;
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
     void load();
     const poll = window.setInterval(refresh, 12000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      active = false;
       window.clearInterval(poll);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
