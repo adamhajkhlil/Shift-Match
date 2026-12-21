@@ -61,6 +61,16 @@ export function notifyUnreadNativeAlerts(userId: string): Promise<void> {
   syncInFlight = (async () => {
     try {
       const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+      const { data: ownProfile, error: profileError } = await requireSupabase()
+        .from('profiles')
+        .select('notification_preferences')
+        .eq('id', userId)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      const preferences = ownProfile?.notification_preferences || {};
+      const deliveryMode = preferences.delivery_mode || (preferences.push_enabled ? 'both' : 'banner');
+      if (deliveryMode !== 'push' && deliveryMode !== 'both') return;
+
       const stored = nativeAndroid
         ? await Preferences.get({ key: SEEN_KEY })
         : { value: window.localStorage.getItem(SEEN_KEY) };
