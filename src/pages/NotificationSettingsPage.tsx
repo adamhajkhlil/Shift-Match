@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
 import {
-  disableWebPush,
   enableWebPush,
   isIOSBrowserNotInstalled,
   isWebPushSupported,
