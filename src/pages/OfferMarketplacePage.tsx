@@ -7,6 +7,7 @@ import { createSwapRequestFromOffer, fetchPublishedOffers, type MarketplaceOffer
 import { getOrCreatePrivateConversation } from '../services/messageService';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
+import { PersonAvatar } from '../components/PersonAvatar';
 
 export function OfferMarketplacePage() {
   const { user } = useAuth();
@@ -91,7 +92,7 @@ export function OfferMarketplacePage() {
             <article key={offer.id} className="card p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="font-bold">{offer.profile?.first_name} {offer.profile?.last_name}</div>
+                  <div className="flex items-center gap-2"><PersonAvatar name={(offer.profile?.first_name || "") + " " + (offer.profile?.last_name || "")} avatarUrl={offer.profile?.avatar_url} size="lg" onClick={() => void contactPublisher(offer)} /><button type="button" onClick={() => void contactPublisher(offer)} className="font-bold text-left hover:text-brand-600">{offer.profile?.first_name} {offer.profile?.last_name}</button></div>
                   <div className="text-xs text-slate-500">Published offer · Week of {formatWeekRange(offer.week_start)}</div>
                 </div>
                   <span className="rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 px-2.5 py-1 text-xs font-semibold">Available</span>
