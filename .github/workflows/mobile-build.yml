@@ -27,6 +27,32 @@ jobs:
           VITE_DEFAULT_TIMEZONE: Africa/Tunis
         run: npm run build
       - run: npx cap add android
+      - name: Configure Android OAuth app link
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          source = re.sub(
+              r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*)(>)',
+              lambda match: match.group(1) if 'android:launchMode=' in match.group(1) else match.group(1) + ' android:launchMode="singleTask"' + match.group(2),
+              source,
+              count=1,
+          )
+          intent_filter = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="shiftmatch" android:host="auth" android:path="/callback" />
+                  </intent-filter>
+          """
+          if 'android:scheme="shiftmatch"' not in source:
+              source = source.replace("</activity>", intent_filter + "\\n        </activity>", 1)
+          manifest.write_text(source)
+          PY
       - name: Restore the existing ShiftMatch Android launcher icon
         run: |
           python3 -m pip install --quiet Pillow
