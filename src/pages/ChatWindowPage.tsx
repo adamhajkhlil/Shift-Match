@@ -43,9 +43,9 @@ export function ChatWindowPage() {
   const [videoOff, setVideoOff] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{ url: string; type: 'image' | 'video'; name: string } | null>(null);
   const [groupMeta, setGroupMeta] = useState<{ isGroup: boolean; creatorId: string | null }>({ isGroup: false, creatorId: null });
-  const [groupMembers, setGroupMembers] = useState<Array<{ user_id: string; first_name: string; last_name: string }>>([]);
+  const [groupMembers, setGroupMembers] = useState<Array<{ user_id: string; first_name: string; last_name: string; avatar_url?: string | null }>>([]);
   const [pendingInvites, setPendingInvites] = useState<Array<{ id: string; user_id: string; first_name: string; last_name: string; invited_by: string }>>([]);
-  const [groupCandidates, setGroupCandidates] = useState<Array<{ id: string; first_name: string; last_name: string }>>([]);
+  const [groupCandidates, setGroupCandidates] = useState<Array<{ id: string; first_name: string; last_name: string; avatar_url?: string | null }>>([]);
   const [selectedGroupUsers, setSelectedGroupUsers] = useState<string[]>([]);
   const [showGroupTools, setShowGroupTools] = useState(false);
   const [groupBusy, setGroupBusy] = useState(false);
@@ -124,9 +124,9 @@ export function ChatWindowPage() {
     const isGroup = conv?.type === 'group';
     setGroupMeta({ isGroup, creatorId: conv?.created_by || null });
     if (!isGroup) return;
-    const { data: members } = await sb.from('conversation_members').select('user_id, profile:user_id(first_name,last_name)').eq('conversation_id', conversationId);
-    setGroupMembers((members || []).map((m: any) => ({ user_id: m.user_id, first_name: m.profile?.first_name || '', last_name: m.profile?.last_name || '' })));
-    const { data: candidates } = await sb.from('profiles').select('id,first_name,last_name').eq('status','approved').neq('id', user.id).order('first_name').limit(200);
+    const { data: members } = await sb.from('conversation_members').select('user_id, profile:user_id(first_name,last_name,avatar_url)').eq('conversation_id', conversationId);
+    setGroupMembers((members || []).map((m: any) => ({ user_id: m.user_id, first_name: m.profile?.first_name || '', last_name: m.profile?.last_name || '', avatar_url: m.profile?.avatar_url || null })));
+    const { data: candidates } = await sb.from('profiles').select('id,first_name,last_name,avatar_url').eq('status','approved').neq('id', user.id).order('first_name').limit(200);
     setGroupCandidates((candidates || []) as Array<{ id: string; first_name: string; last_name: string }>);
     if (conv?.created_by === user.id) {
       const { data: pending } = await sb.from('group_member_invites').select('id,user_id,invited_by,profile:user_id(first_name,last_name)').eq('conversation_id',conversationId).order('created_at');
