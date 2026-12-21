@@ -192,7 +192,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <img src="/icons/icon-192.png?v=2" alt="ShiftMatch" className="w-7 h-7 rounded-lg" />
             <span className="font-bold text-base tracking-tight">ShiftMatch</span>
           </Link>
-          <div className="flex items-center gap-1">\n            <Link to="/install" className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-900/30">Install</Link>
+          <div className="flex items-center gap-1">
+            <Link to="/install" className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-900/30">Install</Link>
             {isManagement && (
               <Link
                 to="/management"
