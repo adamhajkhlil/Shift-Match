@@ -7,6 +7,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './lib/supabase';
+import { notifyUnreadNativeAlerts } from './services/nativeNotificationSync';
 
 // Receive the OAuth code forwarded from the system browser and exchange it
 // inside the app, where the PKCE verifier and persistent session are stored.
@@ -16,8 +17,14 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
       const callback = new URL(url);
       const code = callback.searchParams.get('code');
       if (callback.protocol === 'shiftmatch:' && callback.hostname === 'auth' && code && supabase) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
         if (error) throw error;
+        if (!data.session) throw new Error('Google returned a code but no session was created.');
+        // Confirm that the refresh token is readable from persistent storage
+        // before closing the browser and returning to the app.
+        const { data: restored, error: restoreError } = await supabase.auth.getSession();
+        if (restoreError || !restored.session) throw restoreError || new Error('Session was not persisted.');
+        void notifyUnreadNativeAlerts(data.session.user.id);
         await Browser.close().catch(() => undefined);
         window.location.replace('/');
       }
@@ -25,6 +32,17 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
       console.error('Android sign-in callback failed', error);
       window.dispatchEvent(new CustomEvent('shiftmatch:auth-error', { detail: 'Google sign-in could not be completed. Please try again.' }));
     }
+  });
+  void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+    if (isActive && supabase) {
+      void supabase.auth.getSession().then(({ data }) => {
+        if (data.session?.user) void notifyUnreadNativeAlerts(data.session.user.id);
+      });
+    }
+  });
+  void CapacitorApp.addListener('notificationActionPerformed', (event) => {
+    const url = event.notification.extra?.url;
+    if (typeof url === 'string' && url.startsWith('/')) window.location.assign(url);
   });
 }
 
