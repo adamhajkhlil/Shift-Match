@@ -9,6 +9,7 @@ import { fetchAnnouncements, fetchNotifications } from '../services/messageServi
 import type { Announcement, EnrichedMatch, SchedulePreferences, SwapRequest, WeeklyOffer } from '../types/database';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { saveCache, loadCache } from '../utils/offlineCache';
+import { PersonAvatar } from '../components/PersonAvatar';
 
 export function HomeDashboardPage() {
   const { profile, user } = useAuth();
@@ -241,9 +242,9 @@ export function HomeDashboardPage() {
                 className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 -mx-2 px-2 rounded-xl transition-colors"
               >
                 <div>
-                  <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                  <div className="flex items-center gap-2"><PersonAvatar name={m.colleague.first_name + " " + m.colleague.last_name} avatarUrl={m.colleague.avatar_url} /><div className="font-semibold text-sm text-slate-900 dark:text-white">
                     {m.colleague.first_name} {m.colleague.last_name}
-                  </div>
+                  </div></div>
                   <div className="text-xs text-slate-500">
                     Offers {formatTimeHHMM(m.colleague_offer.start_time)}–{formatTimeHHMM(m.colleague_offer.end_time)} · Matches Preference {m.my_matched_pref}
                   </div>
