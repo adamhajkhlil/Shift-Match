@@ -39,7 +39,6 @@ export async function notifyNativeAlert(input: {
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     tag: `shiftmatch-${input.id}`,
-    renotify: true,
     requireInteraction: true,
     data: { url: actionUrl },
   };
