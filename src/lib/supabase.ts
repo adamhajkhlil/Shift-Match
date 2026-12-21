@@ -8,8 +8,16 @@ import { Preferences } from '@capacitor/preferences';
 const authStorage = {
   getItem: async (key: string): Promise<string | null> => {
     if (Capacitor.isNativePlatform()) {
-      const result = await Preferences.get({ key: `shiftmatch.${key}` });
-      return result.value;
+      const nativeKey = `shiftmatch.${key}`;
+      const result = await Preferences.get({ key: nativeKey });
+      if (result.value !== null) return result.value;
+      // Migrate an existing WebView session on the first app update.
+      const legacyValue = window.localStorage.getItem(key);
+      if (legacyValue !== null) {
+        await Preferences.set({ key: nativeKey, value: legacyValue });
+        return legacyValue;
+      }
+      return null;
     }
     return window.localStorage.getItem(key);
   },
@@ -23,6 +31,7 @@ const authStorage = {
   removeItem: async (key: string): Promise<void> => {
     if (Capacitor.isNativePlatform()) {
       await Preferences.remove({ key: `shiftmatch.${key}` });
+      window.localStorage.removeItem(key);
       return;
     }
     window.localStorage.removeItem(key);
