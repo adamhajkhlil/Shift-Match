@@ -20,24 +20,51 @@ export async function notifyNativeAlert(input: {
   body: string;
   actionUrl?: string | null;
 }): Promise<void> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
-  await showNativeNotification({
-    id: stableNotificationId(input.id),
-    title: input.title,
+  const actionUrl = input.actionUrl || '/notifications';
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    await showNativeNotification({
+      id: stableNotificationId(input.id),
+      title: input.title,
+      body: input.body,
+      extra: { url: actionUrl },
+    });
+    return;
+  }
+
+  // Installed PWAs and mobile browsers can display missed alerts through
+  // their existing service worker even when the app was not open at insert time.
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const options: NotificationOptions = {
     body: input.body,
-    extra: { url: input.actionUrl || '/notifications' },
-  });
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: `shiftmatch-${input.id}`,
+    renotify: true,
+    requireInteraction: true,
+    data: { url: actionUrl },
+  };
+  try {
+    const registration = 'serviceWorker' in navigator
+      ? await navigator.serviceWorker.getRegistration()
+      : undefined;
+    if (registration) await registration.showNotification(input.title, options);
+    else new Notification(input.title, options);
+  } catch (error) {
+    console.warn('Could not display ShiftMatch system notification', error);
+  }
 }
 
 let syncInFlight: Promise<void> | null = null;
 
 export function notifyUnreadNativeAlerts(userId: string): Promise<void> {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return Promise.resolve();
   if (syncInFlight) return syncInFlight;
 
   syncInFlight = (async () => {
     try {
-      const stored = await Preferences.get({ key: SEEN_KEY });
+      const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+      const stored = nativeAndroid
+        ? await Preferences.get({ key: SEEN_KEY })
+        : { value: window.localStorage.getItem(SEEN_KEY) };
       let seen: string[] = [];
       try {
         const parsed = stored.value ? JSON.parse(stored.value) : [];
@@ -68,7 +95,8 @@ export function notifyUnreadNativeAlerts(userId: string): Promise<void> {
 
       if (unseen.length > 0) {
         const nextSeen = [...seen, ...unseen.map((item) => item.id)].slice(-150);
-        await Preferences.set({ key: SEEN_KEY, value: JSON.stringify(nextSeen) });
+        if (nativeAndroid) await Preferences.set({ key: SEEN_KEY, value: JSON.stringify(nextSeen) });
+        else window.localStorage.setItem(SEEN_KEY, JSON.stringify(nextSeen));
       }
     } catch (error) {
       console.warn('Could not restore missed Android notifications', error);
