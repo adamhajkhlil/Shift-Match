@@ -12,6 +12,7 @@ CREATE POLICY group_invites_select_creator ON public.group_member_invites
 FOR SELECT TO authenticated
 USING (public.is_approved(auth.uid()) AND public.is_conversation_creator(conversation_id, auth.uid()));
 REVOKE ALL ON public.group_member_invites FROM anon, authenticated;
+GRANT SELECT ON public.group_member_invites TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.add_group_member(p_conversation_id uuid, p_user_id uuid)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
