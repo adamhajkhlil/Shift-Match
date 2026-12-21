@@ -52,7 +52,7 @@ export function MessagesPage() {
         .select('id, first_name, last_name, avatar_url')
         .eq('status', 'approved')
         .neq('id', user?.id || '');
-      const list = (data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>;
+      const list = (data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>>;
       setColleagues(list);
       if (selectAllColleagues) setSelectedIds(list.map((p) => p.id));
     }
@@ -66,7 +66,7 @@ export function MessagesPage() {
       if (term.trim()) query = query.or('first_name.ilike.%' + term.trim() + '%,last_name.ilike.%' + term.trim() + '%,email.ilike.%' + term.trim() + '%');
       const { data, error } = await query;
       if (error) throw error;
-      setUserResults((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email'>>);
+      setUserResults((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email' | 'avatar_url'>>);
     } catch (err) { setError(friendlyErrorMessage(err)); } finally { setUserSearchLoading(false); }
   };
 
