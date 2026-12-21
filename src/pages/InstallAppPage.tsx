@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-const ANDROID_APK_URL = 'https://github.com/adamhajkhlil/Shift-Match/releases/latest/download/ShiftMatch.apk';
+const ANDROID_APK_URL = 'https://github.com/adamhajkhlil/Shift-Match/releases/latest/download/app-debug.apk';
 
 export function InstallAppPage() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
