@@ -23,7 +23,15 @@ const authStorage = {
   },
   setItem: async (key: string, value: string): Promise<void> => {
     if (Capacitor.isNativePlatform()) {
-      await Preferences.set({ key: `shiftmatch.${key}`, value });
+      // Mirror to WebView storage as a fallback, while Preferences remains
+      // the durable source if Android clears WebView storage.
+      const writes = await Promise.allSettled([
+        Preferences.set({ key: `shiftmatch.${key}`, value }),
+        Promise.resolve().then(() => window.localStorage.setItem(key, value)),
+      ]);
+      if (writes.every((result) => result.status === 'rejected')) {
+        throw new Error('Could not persist the ShiftMatch sign-in session on this device.');
+      }
       return;
     }
     window.localStorage.setItem(key, value);
