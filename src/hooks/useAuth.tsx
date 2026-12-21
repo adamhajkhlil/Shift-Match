@@ -5,6 +5,7 @@ import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRe
 import { clearUserCache } from '../utils/offlineCache';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
+import { App as CapacitorApp } from '@capacitor/app';
 
 interface AuthContextValue {
   configured: boolean;
@@ -74,7 +75,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    refreshAuth();
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       if (nextSession?.user) {
@@ -85,7 +85,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     });
-    return () => listener.subscription.unsubscribe();
+    void refreshAuth();
+    const appStateListener = Capacitor.isNativePlatform()
+      ? CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+          if (isActive) void refreshAuth();
+        })
+      : null;
+    return () => {
+      listener.subscription.unsubscribe();
+      void appStateListener?.then((handle) => handle.remove());
+    };
   }, [loadUserData, refreshAuth]);
 
   const signInWithGoogle = async () => {
