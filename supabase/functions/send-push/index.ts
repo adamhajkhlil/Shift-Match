@@ -158,7 +158,7 @@ Deno.serve(async (req: Request) => {
     const payload = JSON.stringify({
       title: String(title).slice(0, 100),
       body: String(body).slice(0, 240),
-      url: route,
+      url: route === '/notifications/test' ? '/notifications' : route,
       tag: tag || 'shiftmatch-update',
       kind: isCall ? 'incoming_call' : 'update',
       callId: typeof input.callId === 'string' ? input.callId : undefined,
