@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-const ANDROID_BUILD_URL = 'https://github.com/adamhajkhlil/Shift-Match/actions/workflows/mobile-build.yml';
+const ANDROID_APK_URL = 'https://github.com/adamhajkhlil/Shift-Match/releases/latest/download/ShiftMatch.apk';
 
 export function InstallAppPage() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -44,14 +44,9 @@ export function InstallAppPage() {
           <h2 className="text-lg font-semibold">Android app (APK)</h2>
           <span className="text-xs rounded-full bg-slate-100 text-slate-700 px-2.5 py-1 font-semibold">Latest build</span>
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-400">Open the Android build workflow below while signed in to GitHub. Choose the latest successful run, then download its <strong>ShiftMatch-Android-APK</strong> artifact and extract the ZIP to get app-debug.apk.</p>
-        <a className="btn-primary w-full sm:w-auto" href={ANDROID_BUILD_URL} target="_blank" rel="noreferrer">Open Android APK builds</a>
-        <ol className="list-decimal pl-5 text-sm text-slate-600 dark:text-slate-400 space-y-1">
-          <li>On the build page, scroll to <strong>Artifacts</strong> and download <strong>ShiftMatch-Android-APK</strong>.</li>
-          <li>Open the ZIP and tap <strong>app-debug.apk</strong>.</li>
-          <li>If Android asks, allow your browser or Files app to install unknown apps, then tap Install.</li>
-        </ol>
-        <p className="text-xs text-slate-500">GitHub may require you to sign in to download workflow artifacts. Only download an artifact from a successful run.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">Download the latest Android app directly to your phone. No GitHub sign-in, ZIP extraction, or build-page steps.</p>
+        <a className="btn-primary inline-flex w-full sm:w-auto items-center justify-center" href={ANDROID_APK_URL} download="ShiftMatch.apk">Download ShiftMatch for Android (APK)</a>
+        <p className="text-xs text-slate-500">After the download finishes, tap the downloaded APK and confirm Install. Android may ask once to allow installs from your browser.</p>
       </section>
 
       <section className="card p-5 space-y-3">
