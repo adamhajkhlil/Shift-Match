@@ -175,8 +175,8 @@ export interface SwapRequest {
   };
   created_at: string;
   updated_at: string;
-  requester?: Pick<Profile, 'id' | 'first_name' | 'last_name'>;
-  target?: Pick<Profile, 'id' | 'first_name' | 'last_name'>;
+  requester?: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
+  target?: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
 }
 
 export interface Conversation {
