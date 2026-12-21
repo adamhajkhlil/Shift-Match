@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { WeekSelector } from '../components/WeekSelector';
 import { EmptyState } from '../components/EmptyState';
 import { createSwapRequestFromOffer, fetchPublishedOffers, type MarketplaceOffer } from '../services/matchService';
+import { getOrCreatePrivateConversation } from '../services/messageService';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
@@ -15,6 +16,7 @@ export function OfferMarketplacePage() {
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
+  const [contactingOffer, setContactingOffer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
@@ -39,6 +41,20 @@ export function OfferMarketplacePage() {
     }, 20000);
     return () => { active = false; window.clearInterval(poll); };
   }, [user, weekStart]);
+
+  const contactPublisher = async (offer: MarketplaceOffer) => {
+    if (!offer.profile?.id) return;
+    setContactingOffer(offer.id);
+    setError(null);
+    try {
+      const conversationId = await getOrCreatePrivateConversation(offer.profile.id);
+      navigate(`/messages/${conversationId}`);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setContactingOffer(null);
+    }
+  };
 
   const requestSwap = async (offer: MarketplaceOffer) => {
     setBusyOffer(offer.id);
@@ -85,9 +101,14 @@ export function OfferMarketplacePage() {
                 <div className="text-xs text-slate-600 dark:text-slate-400">Days off: {formatShortDay(offer.day_off_1)}, {formatShortDay(offer.day_off_2)}</div>
               </div>
               {offer.notes && <p className="text-sm text-slate-600 dark:text-slate-300">{offer.notes}</p>}
-              <button type="button" className="btn-primary" disabled={busyOffer !== null} onClick={() => void requestSwap(offer)}>
-                {busyOffer === offer.id ? 'Sending request…' : 'Select Offer & Request Swap'}
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button type="button" className="btn-secondary" disabled={contactingOffer !== null} onClick={() => void contactPublisher(offer)}>
+                  {contactingOffer === offer.id ? 'Opening chat…' : 'Message Publisher'}
+                </button>
+                <button type="button" className="btn-primary" disabled={busyOffer !== null} onClick={() => void requestSwap(offer)}>
+                  {busyOffer === offer.id ? 'Sending request…' : 'Select Offer & Request Swap'}
+                </button>
+              </div>
             </article>
           ))}
         </div>

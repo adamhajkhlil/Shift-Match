@@ -94,7 +94,7 @@ export function MySchedulePage() {
         <div className="space-y-3">
           {filtered.map((offer) => {
             const pref = prefs.find((p) => p.offer_id === offer.id);
-            const canEdit = !['completed', 'pending_swap'].includes(offer.status);
+            const canEdit = true; // Owners can edit their own offer even after it is marked Completed.
             return (
               <div key={offer.id} className="card p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -140,9 +140,9 @@ export function MySchedulePage() {
                   <Link to={`/matches?week=${offer.week_start}`} className="btn-secondary">
                     View Matches
                   </Link>
-                  {['published', 'matched', 'draft'].includes(offer.status) && (
+                  {offer.status !== 'withdrawn' && (
                     <button onClick={() => handleWithdraw(offer)} className="text-xs font-semibold text-red-600 hover:underline px-3 py-2">
-                      Withdraw Offer
+                      Cancel Offer
                     </button>
                   )}
                 </div>
