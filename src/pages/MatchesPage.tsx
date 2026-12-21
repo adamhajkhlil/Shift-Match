@@ -138,7 +138,7 @@ export function MatchesPage() {
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 space-y-1">
                   <div className="text-xs font-semibold text-brand-700 dark:text-brand-300">
-                    {m.my_matched_pref === 1 ? 'Your first preference matched' : 'Your second preference matched'}
+                    {m.my_matched_pref === 1 ? 'Your first preference matched' : m.my_matched_pref === 2 ? 'Your second preference matched' : 'Your third preference matched'}
                   </div>
                   <div className={`text-xs font-medium ${m.my_days_off_match ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                     {m.category === 'great'

@@ -107,7 +107,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navItems = [
     { to: '/', label: 'Home', icon: HomeIcon, badge: 0 },
     { to: '/schedule', label: 'My Schedule', icon: CalendarIcon, badge: 0 },
-    { to: '/matches', label: 'Matches', icon: MatchIcon, badge: 0 },
+    { to: '/matches', label: 'Selected Matches', icon: MatchIcon, badge: 0 },
+    { to: '/offers', label: 'Swap Offers', icon: CalendarIcon, badge: 0 },
     { to: '/messages', label: 'Messages', icon: ChatIcon, badge: unreadMessages },
     { to: '/notifications', label: 'Alerts', icon: BellIcon, badge: unreadAlerts },
     { to: '/profile', label: 'Profile', icon: UserIcon, badge: 0 },
@@ -192,6 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="font-bold text-base tracking-tight">ShiftMatch</span>
           </Link>
           <div className="flex items-center gap-1">
+            <Link to="/install" className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-900/30">Install</Link>
             {isManagement && (
               <Link
                 to="/management"

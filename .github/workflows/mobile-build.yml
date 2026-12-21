@@ -1,0 +1,87 @@
+name: Build Android APK and iOS app bundle
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/swap-marketplace-preferences-notifications
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      - name: Build configured web app
+        env:
+          VITE_SUPABASE_URL: https://awqhagiomozwajseaifu.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_pU-uaR0HT7KdYfvrS3KWsA_iEd8cbfQ
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VITE_DEFAULT_TIMEZONE: Africa/Tunis
+        run: npm run build
+      - run: npx cap add android
+      - run: npx cap sync android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Android SDK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Build installable debug APK
+        working-directory: android
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShiftMatch-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  ios-app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6
+      - name: Build configured web app for iOS
+        env:
+          VITE_SUPABASE_URL: https://awqhagiomozwajseaifu.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_pU-uaR0HT7KdYfvrS3KWsA_iEd8cbfQ
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VITE_DEFAULT_TIMEZONE: Africa/Tunis
+        run: npm run build
+      - run: npx cap add ios
+      - run: npx cap sync ios
+      - name: Build unsigned iOS device app
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO
+          cd ios/build/Build/Products/Release-iphoneos
+          zip -r ShiftMatch-iOS-unsigned.zip App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShiftMatch-iOS-unsigned
+          path: ios/build/Build/Products/Release-iphoneos/ShiftMatch-iOS-unsigned.zip
+          if-no-files-found: error
+          retention-days: 30

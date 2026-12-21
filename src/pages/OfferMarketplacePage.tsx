@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { WeekSelector } from '../components/WeekSelector';
+import { EmptyState } from '../components/EmptyState';
+import { createSwapRequestFromOffer, fetchPublishedOffers, type MarketplaceOffer } from '../services/matchService';
+import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { friendlyErrorMessage } from '../utils/errors';
+
+export function OfferMarketplacePage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
+  const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyOffer, setBusyOffer] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const load = async () => {
+      try {
+        const rows = await fetchPublishedOffers(weekStart, user.id);
+        if (active) { setOffers(rows); setError(null); }
+      } catch (err) {
+        if (active) setError(friendlyErrorMessage(err));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    setLoading(true);
+    void load();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 20000);
+    return () => { active = false; window.clearInterval(poll); };
+  }, [user, weekStart]);
+
+  const requestSwap = async (offer: MarketplaceOffer) => {
+    setBusyOffer(offer.id);
+    setError(null);
+    try {
+      const swapId = await createSwapRequestFromOffer(offer.id);
+      navigate(`/swaps/${swapId}`);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setBusyOffer(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Published Swap Offers</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Browse available employee offers for {formatWeekRange(weekStart)}. Select an offer to send its owner a swap request.</p>
+        </div>
+        <div className="w-full sm:w-72"><WeekSelector value={weekStart} onChange={setWeekStart} /></div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link to="/matches" className="btn-secondary">Selected Matches</Link>
+        <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
+      </div>
+      {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
+      {loading ? <p className="text-sm text-slate-500">Loading published offers…</p> : offers.length === 0 ? (
+        <EmptyState title="No published offers for this week" description="Try another week, or publish your own schedule so colleagues can request a swap." action={<Link to="/schedule/new" className="btn-primary">Publish My Schedule</Link>} />
+      ) : (
+        <div className="space-y-3">
+          {offers.map((offer) => (
+            <article key={offer.id} className="card p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-bold">{offer.profile?.first_name} {offer.profile?.last_name}</div>
+                  <div className="text-xs text-slate-500">Published offer · Week of {formatWeekRange(offer.week_start)}</div>
+                </div>
+                  <span className="rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 px-2.5 py-1 text-xs font-semibold">Available</span>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
+                <div className="text-lg font-bold">{formatTimeHHMM(offer.start_time)}–{formatTimeHHMM(offer.end_time)}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">Days off: {formatShortDay(offer.day_off_1)}, {formatShortDay(offer.day_off_2)}</div>
+              </div>
+              {offer.notes && <p className="text-sm text-slate-600 dark:text-slate-300">{offer.notes}</p>}
+              <button type="button" className="btn-primary" disabled={busyOffer !== null} onClick={() => void requestSwap(offer)}>
+                {busyOffer === offer.id ? 'Sending request…' : 'Select Offer & Request Swap'}
+              </button>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

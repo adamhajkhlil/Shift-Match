@@ -26,7 +26,16 @@ export function SwapDetailsPage() {
   };
 
   useEffect(() => {
-    load();
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    void load();
+    const poll = window.setInterval(refresh, 12000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [id]);
 
   const actColleague = async (action: 'accept' | 'reject' | 'cancel') => {

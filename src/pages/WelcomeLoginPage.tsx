@@ -29,7 +29,7 @@ export function WelcomeLoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 px-4 py-10">
       <div className="w-full max-w-md card p-8 space-y-6">
         <div className="text-center space-y-3">
-          <img src="/icons/icon-192.svg" alt="ShiftMatch logo" className="w-16 h-16 mx-auto rounded-2xl shadow-md" />
+          <img src="/icons/icon-192.png" alt="ShiftMatch logo" className="w-16 h-16 mx-auto rounded-2xl shadow-md" />
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">ShiftMatch</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Exchange rotating weekly schedules, discover reciprocal matches, message colleagues, and get supervisor approval — all in one place.
