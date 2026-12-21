@@ -127,7 +127,7 @@ export async function fetchPublishedOffers(weekStart: string, excludeUserId: str
     .from('weekly_offers')
     .select('*, profile:user_id(id, first_name, last_name, avatar_url)')
     .eq('week_start', weekStart)
-    .eq('status', 'published')
+    .in('status', ['published', 'matched'])
     .neq('user_id', excludeUserId)
     .order('start_time', { ascending: true });
   if (error) throw error;
