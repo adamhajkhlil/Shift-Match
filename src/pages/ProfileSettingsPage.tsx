@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
-import { updateOwnProfile } from '../services/scheduleService';
+import { updateOwnProfile, uploadProfileAvatar } from '../services/scheduleService';
+import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { RoleBadge } from '../components/StatusBadge';
 import { friendlyErrorMessage } from '../utils/errors';
 
@@ -14,6 +15,7 @@ export function ProfileSettingsPage() {
   const [phone, setPhone] = useState(profile?.phone || '');
   const [showPhone, setShowPhone] = useState(Boolean(profile?.show_phone_to_colleagues));
   const [note, setNote] = useState(profile?.availability_note || '');
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -25,14 +27,17 @@ export function ProfileSettingsPage() {
     setMsg(null);
     setErr(null);
     try {
+      const avatarUrl = avatarFile ? await uploadProfileAvatar(user.id, avatarFile) : undefined;
       await updateOwnProfile(user.id, {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
         phone: phone.trim() || null,
         show_phone_to_colleagues: showPhone,
         availability_note: note.trim() || null,
+        ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       });
       await refreshAuth();
+      setAvatarFile(null);
       setMsg('Profile updated.');
     } catch (error) {
       setErr(friendlyErrorMessage(error));
@@ -52,6 +57,8 @@ export function ProfileSettingsPage() {
       </div>
 
       <form onSubmit={handleSave} className="card p-5 space-y-4">
+        <ProfilePhotoPicker currentUrl={profile?.avatar_url} onChange={setAvatarFile} disabled={saving} />
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="label-text">First name</label>

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { registerProfile } from '../services/scheduleService';
+import { registerProfile, uploadProfileAvatar } from '../services/scheduleService';
+import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function RegisterPage() {
@@ -15,6 +16,7 @@ export function RegisterPage() {
   const [firstName, setFirstName] = useState(defaultFirst);
   const [lastName, setLastName] = useState(defaultLast);
   const [phone, setPhone] = useState('');
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,13 +34,16 @@ export function RegisterPage() {
     setSaving(true);
     setError(null);
     try {
+      const avatarUrl = avatarFile
+        ? await uploadProfileAvatar(user.id, avatarFile)
+        : (meta.avatar_url || null);
       await registerProfile({
         userId: user.id,
         email: user.email || '',
         firstName,
         lastName,
         phone,
-        avatarUrl: meta.avatar_url || null,
+        avatarUrl,
       });
       await refreshAuth();
       navigate('/pending', { replace: true });
@@ -69,6 +74,8 @@ export function RegisterPage() {
           <label className="label-text">Google Email (verified)</label>
           <input className="input-field bg-slate-100 dark:bg-slate-800" value={user.email || ''} readOnly />
         </div>
+
+        <ProfilePhotoPicker currentUrl={meta.avatar_url || null} onChange={setAvatarFile} disabled={saving} />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>

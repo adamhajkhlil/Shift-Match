@@ -9,6 +9,7 @@ import {
 } from '../services/messageService';
 import { updateOwnProfile } from '../services/scheduleService';
 import { friendlyErrorMessage } from '../utils/errors';
+import { isNativeAndroid, testNativeNotification } from '../services/nativeNotifications';
 
 type DeliveryMode = 'banner' | 'push' | 'both';
 
@@ -21,6 +22,10 @@ export function NotificationSettingsPage() {
     message_alerts: true,
     swap_alerts: true,
     announcement_alerts: true,
+    reaction_alerts: true,
+    call_alerts: true,
+    urgent_call_alerts: true,
+    urgent_alerts: true,
   });
   const [mode, setMode] = useState<DeliveryMode>(
     profile?.notification_preferences?.delivery_mode ||
@@ -38,7 +43,7 @@ export function NotificationSettingsPage() {
   useEffect(() => {
     if (!profile?.notification_preferences) return;
     const saved = profile.notification_preferences;
-    setPrefs(saved);
+    setPrefs({ reaction_alerts: true, call_alerts: true, urgent_call_alerts: true, urgent_alerts: true, ...saved });
     setMode(saved.delivery_mode || (saved.push_enabled ? 'both' : 'banner'));
   }, [profile?.notification_preferences]);
 
@@ -245,6 +250,8 @@ export function NotificationSettingsPage() {
           { key: 'message_alerts', label: 'Private and group messages' },
           { key: 'swap_alerts', label: 'Swap requests, acceptances, and approvals' },
           { key: 'announcement_alerts', label: 'Management announcements' },
+          { key: 'reaction_alerts', label: 'Message likes and reactions' },
+          { key: 'call_alerts', label: 'Incoming audio and video calls' },
         ].map(({ key, label }) => {
           const k = key as keyof typeof prefs;
           return (
@@ -259,6 +266,24 @@ export function NotificationSettingsPage() {
             </label>
           );
         })}
+        <div className="border-t border-slate-200 dark:border-slate-700 pt-3 space-y-3">
+          <h3 className="font-semibold text-sm">Urgent notification behavior</h3>
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>Urgent full-screen style for incoming calls</span>
+            <input type="checkbox" checked={prefs.urgent_call_alerts !== false} onChange={(e) => void saveToggles({ ...prefs, urgent_call_alerts: e.target.checked })} className="w-4 h-4 accent-brand-600" />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>Urgent / high-priority alerts for other events</span>
+            <input type="checkbox" checked={prefs.urgent_alerts !== false} onChange={(e) => void saveToggles({ ...prefs, urgent_alerts: e.target.checked })} className="w-4 h-4 accent-brand-600" />
+          </label>
+          {isNativeAndroid() && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void testNativeNotification(false).then(ok => setStatus(ok ? 'Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test Android notification</button>
+              <button type="button" onClick={() => void testNativeNotification(true).then(ok => setStatus(ok ? 'Urgent Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test urgent alert</button>
+            </div>
+          )}
+          <p className="text-xs text-slate-500 dark:text-slate-400">Urgent Android alerts use a separate high-importance notification channel. You can still change sound, pop-up display and lock-screen visibility in Android notification settings.</p>
+        </div>
       </div>
     </div>
   );
