@@ -1,14 +1,8 @@
 name: Build Android APK and iOS app bundle
 
 on:
+  # Mobile builds are paused. Run manually only when explicitly requested.
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - feature/swap-marketplace-preferences-notifications
-  pull_request:
-    branches:
-      - main
 
 permissions:
   contents: write
