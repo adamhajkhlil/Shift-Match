@@ -10,30 +10,46 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from './lib/supabase';
 import { notifyUnreadNativeAlerts } from './services/nativeNotificationSync';
 
-// Receive the OAuth code forwarded from the system browser and exchange it
-// inside the app, where the PKCE verifier and persistent session are stored.
+// Receive the OAuth code forwarded from the browser. Handle both a warm app
+// (appUrlOpen) and a cold app launch (getLaunchUrl), because Android may kill
+// the WebView while Chrome is completing Google sign-in.
 if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-  void CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
+  let handledOAuthCode: string | null = null;
+
+  const handleOAuthCallback = async (url: string) => {
     try {
       const callback = new URL(url);
       const code = callback.searchParams.get('code');
-      if (callback.protocol === 'shiftmatch:' && callback.hostname === 'auth' && code && supabase) {
-        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) throw error;
-        if (!data.session) throw new Error('Google returned a code but no session was created.');
-        // Confirm that the refresh token is readable from persistent storage
-        // before closing the browser and returning to the app.
-        const { data: restored, error: restoreError } = await supabase.auth.getSession();
-        if (restoreError || !restored.session) throw restoreError || new Error('Session was not persisted.');
-        void notifyUnreadNativeAlerts(data.session.user.id);
-        await Browser.close().catch(() => undefined);
-        window.location.replace('/');
-      }
+      const authError = callback.searchParams.get('error_description') || callback.searchParams.get('error');
+      if (callback.protocol !== 'shiftmatch:' || callback.hostname !== 'auth') return;
+      if (authError) throw new Error(authError);
+      if (!code || !supabase || handledOAuthCode === code) return;
+      handledOAuthCode = code;
+
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+      if (!data.session) throw new Error('Google returned a code but no session was created.');
+
+      // Confirm that the refresh token is readable from persistent storage
+      // before closing the browser and returning to the app.
+      const { data: restored, error: restoreError } = await supabase.auth.getSession();
+      if (restoreError || !restored.session) throw restoreError || new Error('Session was not persisted.');
+      void notifyUnreadNativeAlerts(data.session.user.id);
+      await Browser.close().catch(() => undefined);
+      window.location.replace('/');
     } catch (error) {
       console.error('Android sign-in callback failed', error);
-      window.dispatchEvent(new CustomEvent('shiftmatch:auth-error', { detail: 'Google sign-in could not be completed. Please try again.' }));
+      window.dispatchEvent(new CustomEvent('shiftmatch:auth-error', {
+        detail: error instanceof Error ? error.message : 'Google sign-in could not be completed. Please try again.',
+      }));
     }
-  });
+  };
+
+  void CapacitorApp.addListener('appUrlOpen', ({ url }) => handleOAuthCallback(url));
+  void CapacitorApp.getLaunchUrl().then((launch) => {
+    if (launch?.url) return handleOAuthCallback(launch.url);
+  }).catch((error) => console.warn('Could not read Android launch URL', error));
+
   void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
     if (isActive && supabase) {
       void supabase.auth.getSession().then(({ data }) => {
@@ -41,6 +57,7 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
       });
     }
   });
+
   void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     const url = event.notification.extra?.url;
     if (typeof url === 'string' && url.startsWith('/')) window.location.assign(url);
