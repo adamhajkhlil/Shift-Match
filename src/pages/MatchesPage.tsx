@@ -118,13 +118,13 @@ export function MatchesPage() {
             <div key={m.id} className="card p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 shrink-0 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center">
+                  <button type="button" onClick={() => void handleMessage(m.colleague.id)} aria-label={`Message ${m.colleague.first_name} ${m.colleague.last_name}`} className="w-11 h-11 shrink-0 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-brand-500">
                     {m.colleague.avatar_url ? (
                       <img src={m.colleague.avatar_url} alt={`${m.colleague.first_name} ${m.colleague.last_name}`} className="h-full w-full object-cover" />
                     ) : (
                       <>{m.colleague.first_name[0]}{m.colleague.last_name[0]}</>
                     )}
-                  </div>
+                  </button>
                   <div className="min-w-0">
                     <Link to={`/matches/${m.id}`} className="font-bold text-base hover:text-brand-600">
                       {m.colleague.first_name} {m.colleague.last_name}
