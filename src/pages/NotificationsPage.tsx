@@ -49,7 +49,16 @@ export function NotificationsPage() {
         }
       )
       .subscribe();
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 15000);
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
       supabase?.removeChannel(ch);
     };
   }, [user]);
