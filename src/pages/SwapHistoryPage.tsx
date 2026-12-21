@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { fetchMySwaps } from '../services/matchService';
@@ -14,9 +15,18 @@ export function SwapHistoryPage() {
 
   useEffect(() => {
     if (!user) return;
-    fetchMySwaps(user.id)
-      .then(setSwaps)
-      .finally(() => setLoading(false));
+    let active = true;
+    const load = async () => {
+      try { const rows = await fetchMySwaps(user.id); if (active) setSwaps(rows); }
+      finally { if (active) setLoading(false); }
+    };
+    void load();
+    const channel = supabase?.channel(`swap-history:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_requests', filter: `requester_id=eq.${user.id}` }, () => { void load(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'swap_requests', filter: `target_id=eq.${user.id}` }, () => { void load(); })
+      .subscribe();
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 15000);
+    return () => { active = false; window.clearInterval(poll); if (channel) void supabase?.removeChannel(channel); };
   }, [user]);
 
   return (
