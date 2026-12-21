@@ -98,7 +98,7 @@ export async function fetchMySwaps(userId: string): Promise<SwapRequest[]> {
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('swap_requests')
-    .select('*, requester:requester_id(id, first_name, last_name), target:target_id(id, first_name, last_name)')
+    .select('*, requester:requester_id(id, first_name, last_name, avatar_url), target:target_id(id, first_name, last_name, avatar_url)')
     .or(`requester_id.eq.${userId},target_id.eq.${userId}`)
     .order('created_at', { ascending: false });
   if (error) throw error;
