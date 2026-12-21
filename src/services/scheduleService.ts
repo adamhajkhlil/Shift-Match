@@ -66,6 +66,8 @@ export async function upsertOfferAndPreferences(input: {
   pref1EndTime: string;
   pref2StartTime?: string | null;
   pref2EndTime?: string | null;
+  pref3StartTime?: string | null;
+  pref3EndTime?: string | null;
   prefDayOff1: string;
   prefDayOff2: string;
 }) {
@@ -109,6 +111,8 @@ export async function upsertOfferAndPreferences(input: {
     pref1_end_time: formatTimeHHMM(input.pref1EndTime),
     pref2_start_time: input.pref2StartTime ? formatTimeHHMM(input.pref2StartTime) : null,
     pref2_end_time: input.pref2EndTime ? formatTimeHHMM(input.pref2EndTime) : null,
+    pref3_start_time: input.pref3StartTime ? formatTimeHHMM(input.pref3StartTime) : null,
+    pref3_end_time: input.pref3EndTime ? formatTimeHHMM(input.pref3EndTime) : null,
     pref_day_off_1: input.prefDayOff1,
     pref_day_off_2: input.prefDayOff2,
   };
