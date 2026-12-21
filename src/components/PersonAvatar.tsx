@@ -1,5 +1,3 @@
-import type { MouseEvent } from 'react';
-
 interface PersonAvatarProps {
   name?: string | null;
   avatarUrl?: string | null;
