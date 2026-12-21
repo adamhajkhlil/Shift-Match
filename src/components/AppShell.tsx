@@ -228,26 +228,30 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
 
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-1 pb-[env(safe-area-inset-bottom)]">
-          <div className="grid grid-cols-6 h-16">
+        <nav
+          aria-label="Main navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-0.5 pb-[env(safe-area-inset-bottom)]"
+        >
+          {/* Seven destinations need seven columns: otherwise Profile wraps below the bar. */}
+          <div className="grid grid-cols-7 h-[68px] w-full">
             {navItems.map(({ to, label, icon: Icon, badge }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  `min-w-0 flex flex-col items-center justify-center gap-1 px-0.5 text-center text-[9px] leading-tight font-medium whitespace-normal break-words ${
                     isActive
                       ? 'text-brand-600 dark:text-brand-400'
                       : 'text-slate-500 dark:text-slate-400'
                   }`
                 }
               >
-                <span className="relative inline-flex">
+                <span className="relative inline-flex shrink-0">
                   <Icon className="w-5 h-5" />
                   {renderBadge(badge)}
                 </span>
-                <span>{label === 'My Schedule' ? 'Schedule' : label}</span>
+                <span className="block w-full min-w-0">{label === 'My Schedule' ? 'Schedule' : label === 'Swap Offers' ? 'Swap Offers' : label}</span>
               </NavLink>
             ))}
           </div>
