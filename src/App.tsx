@@ -11,6 +11,7 @@ import { HomeDashboardPage } from './pages/HomeDashboardPage';
 import { MySchedulePage } from './pages/MySchedulePage';
 import { ScheduleOfferFormPage } from './pages/ScheduleOfferFormPage';
 import { MatchesPage } from './pages/MatchesPage';
+import { OfferMarketplacePage } from './pages/OfferMarketplacePage';
 import { MatchDetailsPage } from './pages/MatchDetailsPage';
 import { DirectoryPage } from './pages/DirectoryPage';
 import { MessagesPage } from './pages/MessagesPage';
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
             <Route path="/schedule/new" element={<WithShell><ScheduleOfferFormPage /></WithShell>} />
             <Route path="/matches" element={<WithShell><MatchesPage /></WithShell>} />
+            <Route path="/offers" element={<WithShell><OfferMarketplacePage /></WithShell>} />
             <Route path="/matches/:id" element={<WithShell><MatchDetailsPage /></WithShell>} />
             <Route path="/directory" element={<WithShell><DirectoryPage /></WithShell>} />
             <Route path="/messages" element={<WithShell><MessagesPage /></WithShell>} />
