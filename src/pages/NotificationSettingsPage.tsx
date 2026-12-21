@@ -194,7 +194,7 @@ export function NotificationSettingsPage() {
         <div className="space-y-2">
           {([
             ['banner', 'In-app banner', 'Shows a banner inside ShiftMatch while the app is open.'],
-            ['push', 'Push notifications', 'Background push is currently wired for private/group messages and swap alerts. Match and announcement alerts remain in the Alerts feed.'],
+            ['push', 'Push notifications', 'Background push covers private/group messages, swap alerts, and new join requests. Match and announcement alerts remain in the Alerts feed.'],
             ['both', 'Both', 'Shows in-app banners for alerts and sends background push for messages and swap alerts.'],
           ] as [DeliveryMode, string, string][]).map(([value, label, description]) => (
             <label key={value} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${mode === value ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30' : 'border-slate-200 dark:border-slate-700'} `}>
