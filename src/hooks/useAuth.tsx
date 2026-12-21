@@ -4,6 +4,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRecord } from '../types/database';
 import { clearUserCache } from '../utils/offlineCache';
 import { Capacitor } from '@capacitor/core';
+import { notifyUnreadNativeAlerts } from '../services/nativeNotificationSync';
 import { Browser } from '@capacitor/browser';
 import { App as CapacitorApp } from '@capacitor/app';
 
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(data.session);
     if (data.session?.user) {
       await loadUserData(data.session.user.id);
+      void notifyUnreadNativeAlerts(data.session.user.id);
     } else {
       setProfile(null);
       setRoleRecord(null);
@@ -78,7 +80,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       if (nextSession?.user) {
-        loadUserData(nextSession.user.id).finally(() => setLoading(false));
+        // Do not run Supabase queries synchronously inside onAuthStateChange;
+        // it can contend with the Auth client's internal lock during refresh.
+        queueMicrotask(() => {
+          void loadUserData(nextSession.user.id)
+            .then(() => notifyUnreadNativeAlerts(nextSession.user.id))
+            .catch((error) => console.warn('Could not restore ShiftMatch profile data', error))
+            .finally(() => setLoading(false));
+        });
       } else {
         setProfile(null);
         setRoleRecord(null);
@@ -109,7 +118,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? `https://shift-match-70f.pages.dev/auth/callback?native=true`
           : `${window.location.origin}/auth/callback`,
         skipBrowserRedirect: nativeAndroid,
-        queryParams: { prompt: 'select_account' },
       },
     });
     if (error) throw error;
