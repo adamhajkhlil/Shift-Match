@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
-import { createGroupConversation, fetchConversations } from '../services/messageService';
+import { createGroupConversation, fetchConversations, getOrCreatePrivateConversation } from '../services/messageService';
 import type { Conversation, Profile } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
 import { EmptyState } from '../components/EmptyState';
@@ -21,8 +21,11 @@ export function MessagesPage() {
   const [groupName, setGroupName] = useState('');
   const [colleagues, setColleagues] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showAllUsers, setShowAllUsers] = useState(false);
+  const [userResults, setUserResults] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email'>>>([]);
+  const [userSearchLoading, setUserSearchLoading] = useState(false);
 
-  const canCreateGroups = isManagement || (settings?.employees_can_create_groups ?? true);
+  const canCreateGroups = true;
 
   const load = async () => {
     if (!user) return;
@@ -52,6 +55,23 @@ export function MessagesPage() {
         .neq('id', user?.id || '');
       setColleagues((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>);
     }
+  };
+
+  const searchUsers = async (term: string) => {
+    const sb = requireSupabase();
+    setUserSearchLoading(true);
+    try {
+      let query = sb.from('profiles').select('id, first_name, last_name, email').eq('status', 'approved').neq('id', user?.id || '').order('first_name').limit(100);
+      if (term.trim()) query = query.or('first_name.ilike.%' + term.trim() + '%,last_name.ilike.%' + term.trim() + '%,email.ilike.%' + term.trim() + '%');
+      const { data, error } = await query;
+      if (error) throw error;
+      setUserResults((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email'>>);
+    } catch (err) { setError(friendlyErrorMessage(err)); } finally { setUserSearchLoading(false); }
+  };
+
+  const startDirectMessage = async (personId: string) => {
+    try { const id = await getOrCreatePrivateConversation(personId); navigate('/messages/' + id); }
+    catch (err) { setError(friendlyErrorMessage(err)); }
   };
 
   const handleCreateGroup = async (e: FormEvent) => {
@@ -87,9 +107,7 @@ export function MessagesPage() {
         </div>
         <div className="flex gap-2">
           <Link to="/announcements" className="btn-secondary">Announcements</Link>
-          {canCreateGroups && (
-            <button onClick={openGroupCreator} className="btn-primary">+ New Group</button>
-          )}
+          <button onClick={openGroupCreator} className="btn-primary">+ New Group</button>
         </div>
       </div>
 
@@ -127,13 +145,22 @@ export function MessagesPage() {
         </form>
       )}
 
-      <input
-        type="search"
-        className="input-field max-w-md"
-        placeholder="Search conversations…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <div className="flex flex-wrap gap-2 items-center">
+        <input type="search" className="input-field max-w-md" placeholder="Search conversations and colleagues…" value={search}
+          onChange={(e) => { setSearch(e.target.value); if (e.target.value.trim().length >= 2) void searchUsers(e.target.value); else setUserResults([]); }} />
+        <button type="button" className="btn-secondary" onClick={() => { setShowAllUsers((v) => !v); if (!showAllUsers) void searchUsers(''); }}>{showAllUsers ? 'Hide Users' : 'Show All Users'}</button>
+      </div>
+      {(showAllUsers || search.trim().length >= 2) && (
+        <section className="card p-4 space-y-2">
+          <h2 className="font-semibold">{showAllUsers ? 'All Approved Users' : 'People'}</h2>
+          {userSearchLoading ? <p className="text-sm text-slate-500">Searching…</p> : userResults.length === 0 ? <p className="text-sm text-slate-500">No colleagues found.</p> : userResults.map((p) => (
+            <div key={p.id} className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-2">
+              <div className="min-w-0"><div className="font-medium text-sm">{p.first_name} {p.last_name}</div><div className="text-xs text-slate-500 truncate">{p.email}</div></div>
+              <button type="button" className="btn-secondary shrink-0" onClick={() => void startDirectMessage(p.id)}>Message</button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {error && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
 
