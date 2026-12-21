@@ -43,6 +43,10 @@ export interface NotificationPreferences {
   message_alerts: boolean;
   swap_alerts: boolean;
   announcement_alerts: boolean;
+  reaction_alerts?: boolean;
+  call_alerts?: boolean;
+  urgent_call_alerts?: boolean;
+  urgent_alerts?: boolean;
 }
 
 export interface Profile {
