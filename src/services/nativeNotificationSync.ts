@@ -67,8 +67,8 @@ export function notifyUnreadNativeAlerts(userId: string): Promise<void> {
         .eq('id', userId)
         .maybeSingle();
       if (profileError) throw profileError;
-      const preferences = ownProfile?.notification_preferences || {};
-      const deliveryMode = preferences.delivery_mode || (preferences.push_enabled ? 'both' : 'banner');
+      const preferences = ownProfile?.notification_preferences;
+      const deliveryMode = preferences?.delivery_mode || (preferences?.push_enabled ? 'both' : 'banner');
       if (deliveryMode !== 'push' && deliveryMode !== 'both') return;
 
       const stored = nativeAndroid
