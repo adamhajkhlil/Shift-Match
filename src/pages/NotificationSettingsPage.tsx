@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { requireSupabase } from '../lib/supabase';
 import {
   disableWebPush,
   enableWebPush,
@@ -25,6 +26,7 @@ export function NotificationSettingsPage() {
   const [checkingPush, setCheckingPush] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
 
   const pushSupported = isWebPushSupported();
   const iosNotInstalled = isIOSBrowserNotInstalled();
@@ -54,9 +56,7 @@ export function NotificationSettingsPage() {
       }
     };
     void checkActualPushState();
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [pushSupported]);
 
   const handleTogglePush = async () => {
@@ -88,6 +88,34 @@ export function NotificationSettingsPage() {
       setStatus(friendlyErrorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    if (!user || !pushOn || testingPush) return;
+    setTestingPush(true);
+    setStatus(null);
+    try {
+      const { data, error } = await requireSupabase().functions.invoke('send-push', {
+        body: {
+          userIds: [user.id],
+          title: 'ShiftMatch test notification',
+          body: 'Your device push notification is working.',
+          url: '/notifications/test',
+          tag: `push-test-${Date.now()}`,
+          kind: 'test',
+        },
+      });
+      if (error) throw error;
+      if (data?.delivered > 0) {
+        setStatus('Test push sent to your device. Check your Android notification shade.');
+      } else {
+        setStatus(`Test push was not delivered: ${data?.reason || 'No active push subscription was found.'}`);
+      }
+    } catch (err) {
+      setStatus(`Test push failed: ${friendlyErrorMessage(err)}`);
+    } finally {
+      setTestingPush(false);
     }
   };
 
@@ -145,7 +173,6 @@ export function NotificationSettingsPage() {
               {statusLabel}
             </p>
           </div>
-
           <button
             type="button"
             role="switch"
@@ -157,15 +184,22 @@ export function NotificationSettingsPage() {
               pushOn ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'
             }`}
           >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                pushOn ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
+            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+              pushOn ? 'translate-x-6' : 'translate-x-1'
+            }`} />
           </button>
         </div>
-
-        {status && <p className="text-xs font-medium text-amber-600 dark:text-amber-400">{status}</p>}
+        {pushOn && (
+          <button
+            type="button"
+            onClick={() => void handleTestPush()}
+            disabled={testingPush || busy}
+            className="btn-secondary text-sm disabled:opacity-50"
+          >
+            {testingPush ? 'Sending test…' : 'Send test notification'}
+          </button>
+        )}
+        {status && <p role="status" className="text-xs font-medium text-amber-600 dark:text-amber-400">{status}</p>}
       </div>
 
       <div className="card p-5 space-y-3">
@@ -183,7 +217,7 @@ export function NotificationSettingsPage() {
               <input
                 type="checkbox"
                 checked={Boolean(prefs[k])}
-                onChange={(e) => saveToggles({ ...prefs, [k]: e.target.checked })}
+                onChange={(e) => void saveToggles({ ...prefs, [k]: e.target.checked })}
                 className="w-4 h-4 accent-brand-600"
               />
             </label>
