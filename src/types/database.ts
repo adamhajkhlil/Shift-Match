@@ -226,7 +226,7 @@ export interface Announcement {
   sender_id: string;
   audience_type: 'everyone' | 'selected_employees' | 'selected_groups';
   created_at: string;
-  sender?: Pick<Profile, 'id' | 'first_name' | 'last_name'>;
+  sender?: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
   read_at?: string | null;
 }
 
