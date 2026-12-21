@@ -190,6 +190,12 @@ export function NotificationSettingsPage() {
           </button>
         </div>
         {pushOn && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200 space-y-1">
+            <p className="font-semibold">Want pop-up banners on Android?</p>
+            <p>Android controls heads-up banners outside the website. In Android Settings, open Apps → ShiftMatch (or Chrome) → Notifications, select the ShiftMatch notification category, and enable Pop on screen / Show as pop-up and sound. Set it to Alerting / High if your Android version offers that option. Keep notification permission enabled here too.</p>
+          </div>
+        )}
+        {pushOn && (
           <button
             type="button"
             onClick={() => void handleTestPush()}
