@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../lib/supabase';
 import { OfflineBanner } from './OfflineBanner';
+import { NotificationBanner } from './NotificationBanner';
 import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -214,6 +215,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <OfflineBanner />
+        <NotificationBanner />
 
         {swUpdate && (
           <div className="bg-brand-600 text-white px-4 py-2 text-xs flex items-center justify-between">
