@@ -95,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // while closed are replayed once on auth/session restore.
   useEffect(() => {
     if (!user || !supabase) return;
-    const mode = profile?.notification_preferences?.delivery_mode || 'banner';
+    const mode = profile?.notification_preferences?.delivery_mode || (profile?.notification_preferences?.push_enabled ? 'both' : 'banner');
     if (mode !== 'push' && mode !== 'both') return;
     const channel = supabase
       .channel(`native-alerts:${user.id}`)
