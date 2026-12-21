@@ -9,7 +9,7 @@ import { EmptyState } from '../components/EmptyState';
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function MessagesPage() {
-  const { user, settings, isManagement } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [search, setSearch] = useState('');
@@ -24,8 +24,6 @@ export function MessagesPage() {
   const [showAllUsers, setShowAllUsers] = useState(false);
   const [userResults, setUserResults] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email'>>>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
-
-  const canCreateGroups = true;
 
   const load = async () => {
     if (!user) return;
