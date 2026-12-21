@@ -5,6 +5,8 @@ import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../lib/supabase';
 import { OfflineBanner } from './OfflineBanner';
 import { NotificationBanner } from './NotificationBanner';
+import { isNativeAndroid } from '../services/nativeNotifications';
+import { notifyNativeAlert } from '../services/nativeNotificationSync';
 import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -89,6 +91,25 @@ export function AppShell({ children }: { children: ReactNode }) {
       supabase?.removeChannel(ch);
     };
   }, [user, loadBadges]);
+
+  // Surface newly inserted alerts as Android system notifications when the app is open.
+  // Unread alerts missed while the app was closed are replayed once on auth/session restore.
+  useEffect(() => {
+    if (!user || !supabase || !isNativeAndroid()) return;
+    const mode = profile?.notification_preferences?.delivery_mode || 'banner';
+    if (mode !== 'push' && mode !== 'both') return;
+    const channel = supabase
+      .channel(`native-alerts:${user.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}`,
+      }, (payload) => {
+        const row = payload.new as { id?: string; title?: string; body?: string; action_url?: string };
+        if (!row.id || !row.title) return;
+        void notifyNativeAlert({ id: row.id, title: row.title, body: row.body || 'You have a new update.', actionUrl: row.action_url });
+      })
+      .subscribe();
+    return () => { void supabase?.removeChannel(channel); };
+  }, [user, profile?.notification_preferences]);
 
   useEffect(() => {
     const handler = (e: Event) => {
