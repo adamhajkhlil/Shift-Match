@@ -7,6 +7,7 @@ import type { SwapRequest } from '../types/database';
 import { MatchBadge, SwapStatusBadge } from '../components/StatusBadge';
 import { formatTimestampLocal, formatWeekRange } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
+import { PersonAvatar } from '../components/PersonAvatar';
 
 export function SwapDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -98,13 +99,13 @@ export function SwapDetailsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
             <div className="text-xs font-semibold uppercase text-slate-500">Requester</div>
-            <div className="font-bold">{swap.requester?.first_name} {swap.requester?.last_name}</div>
+            <div className="flex items-center gap-2"><PersonAvatar name={(swap.requester?.first_name || "") + " " + (swap.requester?.last_name || "")} avatarUrl={swap.requester?.avatar_url} /><div className="font-bold">{swap.requester?.first_name} {swap.requester?.last_name}</div></div>
             <div>Hours: {swap.snapshot.requester_hours}</div>
             <div className="text-xs text-slate-500">Off: {(swap.snapshot.requester_days_off || []).join(', ')}</div>
           </div>
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
             <div className="text-xs font-semibold uppercase text-slate-500">Colleague</div>
-            <div className="font-bold">{swap.target?.first_name} {swap.target?.last_name}</div>
+            <div className="flex items-center gap-2"><PersonAvatar name={(swap.target?.first_name || "") + " " + (swap.target?.last_name || "")} avatarUrl={swap.target?.avatar_url} /><div className="font-bold">{swap.target?.first_name} {swap.target?.last_name}</div></div>
             <div>Hours: {swap.snapshot.target_hours}</div>
             <div className="text-xs text-slate-500">Off: {(swap.snapshot.target_days_off || []).join(', ')}</div>
           </div>
