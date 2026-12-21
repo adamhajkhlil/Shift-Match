@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install
       - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 @capacitor/preferences@6 @capacitor/app@6 @capacitor/browser@6
       - name: Build configured web app
@@ -31,37 +31,47 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
+          import xml.etree.ElementTree as ET
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-          source = manifest.read_text()
-          def set_single_task(match):
-              opening = match.group(1)
-              if 'android:launchMode=' not in opening:
-                  opening += ' android:launchMode="singleTask"'
-              return opening + match.group(2)
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
 
-          source, changed = re.subn(
-              r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*)(>)',
-              set_single_task,
-              source,
-              count=1,
+          activity = next(
+              (node for node in root.iter("activity")
+               if node.get(ns + "name", "").endswith("MainActivity")),
+              None,
           )
-          if changed != 1:
-              raise SystemExit("Could not locate Android MainActivity in manifest")
-          intent_filter = """
-                  <intent-filter>
-                      <action android:name="android.intent.action.VIEW" />
-                      <category android:name="android.intent.category.DEFAULT" />
-                      <category android:name="android.intent.category.BROWSABLE" />
-                      <data android:scheme="shiftmatch" android:host="auth" android:path="/callback" />
-                  </intent-filter>
-          """
-          if 'android:scheme="shiftmatch"' not in source:
-              source = source.replace("</activity>", intent_filter + "\n        </activity>", 1)
-          if 'android:scheme="shiftmatch"' not in source or 'android:launchMode="singleTask"' not in source:
-              raise SystemExit("Android OAuth deep-link intent filter was not configured")
-          manifest.write_text(source)
+          if activity is None:
+              raise SystemExit("Capacitor MainActivity was not found in AndroidManifest.xml")
+
+          activity.set(ns + "launchMode", "singleTask")
+          if not any(
+              child.tag == "intent-filter"
+              and any(
+                  item.tag == "data"
+                  and item.get(ns + "scheme") == "shiftmatch"
+                  and item.get(ns + "host") == "auth"
+                  and item.get(ns + "path") == "/callback"
+                  for item in child
+              )
+              for child in activity
+          ):
+              intent_filter = ET.SubElement(activity, "intent-filter")
+              ET.SubElement(intent_filter, "action", {ns + "name": "android.intent.action.VIEW"})
+              ET.SubElement(intent_filter, "category", {ns + "name": "android.intent.category.DEFAULT"})
+              ET.SubElement(intent_filter, "category", {ns + "name": "android.intent.category.BROWSABLE"})
+              ET.SubElement(intent_filter, "data", {
+                  ns + "scheme": "shiftmatch",
+                  ns + "host": "auth",
+                  ns + "path": "/callback",
+              })
+
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          ET.parse(manifest)
+          print("Android OAuth deep link manifest is valid")
           PY
       - name: Restore the existing ShiftMatch Android launcher icon
         run: |
