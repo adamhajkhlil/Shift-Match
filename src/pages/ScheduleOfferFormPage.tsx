@@ -33,6 +33,9 @@ export function ScheduleOfferFormPage() {
   const [enablePref2, setEnablePref2] = useState(false);
   const [pref2Start, setPref2Start] = useState('06:00');
   const [pref2End, setPref2End] = useState('15:00');
+  const [enablePref3, setEnablePref3] = useState(false);
+  const [pref3Start, setPref3Start] = useState('14:00');
+  const [pref3End, setPref3End] = useState('23:00');
   const [prefDayOff1, setPrefDayOff1] = useState('');
   const [prefDayOff2, setPrefDayOff2] = useState('');
 
@@ -59,6 +62,9 @@ export function ScheduleOfferFormPage() {
           setEnablePref2(Boolean(p.pref2_start_time && p.pref2_end_time));
           if (p.pref2_start_time) setPref2Start(formatTimeHHMM(p.pref2_start_time));
           if (p.pref2_end_time) setPref2End(formatTimeHHMM(p.pref2_end_time));
+          setEnablePref3(Boolean(p.pref3_start_time && p.pref3_end_time));
+          if (p.pref3_start_time) setPref3Start(formatTimeHHMM(p.pref3_start_time));
+          if (p.pref3_end_time) setPref3End(formatTimeHHMM(p.pref3_end_time));
           setPrefDayOff1(p.pref_day_off_1);
           setPrefDayOff2(p.pref_day_off_2);
         }
@@ -78,6 +84,9 @@ export function ScheduleOfferFormPage() {
   const pref2Validation = enablePref2
     ? validateShiftSpan(pref2Start, pref2End, expectedSpan, breakMins)
     : { valid: true, durationMinutes: expectedSpan, paidMinutes: expectedSpan - breakMins, isOvernight: false };
+  const pref3Validation = enablePref3
+    ? validateShiftSpan(pref3Start, pref3End, expectedSpan, breakMins)
+    : { valid: true, durationMinutes: expectedSpan, paidMinutes: expectedSpan - breakMins, isOvernight: false };
 
   const handleSave = async (status: 'draft' | 'published', e: FormEvent) => {
     e.preventDefault();
@@ -90,6 +99,7 @@ export function ScheduleOfferFormPage() {
 
     if (!pref1Validation.valid) return setError(`Preference 1: ${pref1Validation.error}`);
     if (enablePref2 && !pref2Validation.valid) return setError(`Preference 2: ${pref2Validation.error}`);
+    if (enablePref3 && !pref3Validation.valid) return setError(`Preference 3: ${pref3Validation.error}`);
 
     const prefDaysCheck = validateDaysOff(weekStart, prefDayOff1, prefDayOff2);
     if (!prefDaysCheck.valid) return setError(`Preferred days off: ${prefDaysCheck.error}`);
@@ -110,6 +120,8 @@ export function ScheduleOfferFormPage() {
         pref1EndTime: pref1End,
         pref2StartTime: enablePref2 ? pref2Start : null,
         pref2EndTime: enablePref2 ? pref2End : null,
+        pref3StartTime: enablePref3 ? pref3Start : null,
+        pref3EndTime: enablePref3 ? pref3End : null,
         prefDayOff1,
         prefDayOff2,
       });
@@ -187,7 +199,7 @@ export function ScheduleOfferFormPage() {
       <div className="card p-5 space-y-4">
         <div>
           <h2 className="text-base font-bold">B. Preferred Schedule (What I Want)</h2>
-          <p className="text-xs text-slate-500">Preference 1 has priority over Preference 2 when matching.</p>
+          <p className="text-xs text-slate-500">Choose up to three preferred shift schedules, ranked in order. Preference 1 has the highest priority.</p>
         </div>
 
         <div className="space-y-2">
@@ -211,6 +223,22 @@ export function ScheduleOfferFormPage() {
                 <input type="time" className="input-field" value={pref2End} onChange={(e) => setPref2End(e.target.value)} required aria-label="Preference 2 end time" />
               </div>
               {!pref2Validation.valid && <p className="text-xs text-red-600">{pref2Validation.error}</p>}
+            </>
+          )}
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+            <input type="checkbox" checked={enablePref3} onChange={(e) => setEnablePref3(e.target.checked)} className="rounded" />
+            Add Preference 3 (Third choice)
+          </label>
+          {enablePref3 && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <input type="time" className="input-field" value={pref3Start} onChange={(e) => setPref3Start(e.target.value)} required aria-label="Preference 3 start time" />
+                <input type="time" className="input-field" value={pref3End} onChange={(e) => setPref3End(e.target.value)} required aria-label="Preference 3 end time" />
+              </div>
+              {!pref3Validation.valid && <p className="text-xs text-red-600">{pref3Validation.error}</p>}
             </>
           )}
         </div>
