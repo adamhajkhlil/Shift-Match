@@ -22,7 +22,13 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-      - run: npm run build
+      - name: Build configured web app
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VITE_DEFAULT_TIMEZONE: Africa/Tunis
+        run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
       - uses: actions/setup-java@v4
