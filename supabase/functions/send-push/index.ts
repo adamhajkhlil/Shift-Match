@@ -63,8 +63,8 @@ Deno.serve(async (req: Request) => {
     const route = typeof url === 'string' ? url : '';
     let category: 'message_alerts' | 'swap_alerts' | null = null;
     let allowedRecipients: string[] = [];
-    const swapMatch = route.match(/^\\/swaps\\/([0-9a-f-]+)/i);
-    const messageMatch = route.match(/^\\/messages\\/([0-9a-f-]+)/i);
+    const swapMatch = route.match(/^\/swaps\/([0-9a-f-]+)/i);
+    const messageMatch = route.match(/^\/messages\/([0-9a-f-]+)/i);
 
     if (swapMatch) {
       const { data: swap } = await admin.from('swap_requests')
