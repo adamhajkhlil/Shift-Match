@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'shiftmatch-v2.1.0';
+const CACHE_VERSION = 'shiftmatch-v2.2.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const APP_SHELL_URLS = [
   '/',
@@ -83,9 +83,12 @@ self.addEventListener('push', (event) => {
     badge: '/icons/icon-192.png?v=2',
     tag: payload.tag || 'shiftmatch-update',
     renotify: true,
-    requireInteraction: isCall,
+    // Keep alerts visible and request an audible/vibrating presentation.
+    // Android heads-up banners are ultimately controlled by the browser/app notification channel.
+    requireInteraction: true,
     silent: false,
-    vibrate: isCall ? [500, 200, 500, 200, 500] : [150, 100, 150],
+    timestamp: Date.now(),
+    vibrate: isCall ? [500, 200, 500, 200, 500] : [250, 120, 250, 120, 250],
     data: {
       url: payload.url || '/notifications',
       kind: payload.kind || 'update',
