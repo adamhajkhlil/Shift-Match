@@ -21,6 +21,7 @@ export function MessagesPage() {
   const [groupName, setGroupName] = useState('');
   const [colleagues, setColleagues] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectAllColleagues, setSelectAllColleagues] = useState(false);
   const [showAllUsers, setShowAllUsers] = useState(false);
   const [userResults, setUserResults] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email'>>>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
@@ -51,7 +52,9 @@ export function MessagesPage() {
         .select('id, first_name, last_name')
         .eq('status', 'approved')
         .neq('id', user?.id || '');
-      setColleagues((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>);
+      const list = (data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>;
+      setColleagues(list);
+      if (selectAllColleagues) setSelectedIds(list.map((p) => p.id));
     }
   };
 
@@ -119,6 +122,7 @@ export function MessagesPage() {
             onChange={(e) => setGroupName(e.target.value)}
             required
           />
+          <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={selectedIds.length === colleagues.length && colleagues.length > 0} onChange={(e) => { const checked = e.target.checked; setSelectAllColleagues(checked); setSelectedIds(checked ? colleagues.map((p) => p.id) : []); }} /> Select All Colleagues ({colleagues.length})</label>
           <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2">
             {colleagues.map((p) => {
               const checked = selectedIds.includes(p.id);
