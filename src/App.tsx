@@ -22,6 +22,7 @@ import { SwapDetailsPage } from './pages/SwapDetailsPage';
 import { SwapHistoryPage } from './pages/SwapHistoryPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { NotificationSettingsPage } from './pages/NotificationSettingsPage';
+import { InstallAppPage } from './pages/InstallAppPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
 import { ManagementDashboardPage } from './pages/management/ManagementDashboardPage';
@@ -46,14 +47,12 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            {/* Public / Auth / Setup Routes */}
             <Route path="/login" element={<WelcomeLoginPage />} />
             <Route path="/auth/callback" element={<WelcomeLoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/pending" element={<PendingApprovalPage />} />
             <Route path="/setup-owner" element={<OwnerSetupPage />} />
 
-            {/* Approved Employee Routes */}
             <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />
             <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
             <Route path="/schedule/new" element={<WithShell><ScheduleOfferFormPage /></WithShell>} />
@@ -69,8 +68,8 @@ export default function App() {
             <Route path="/swaps/:id" element={<WithShell><SwapDetailsPage /></WithShell>} />
             <Route path="/profile" element={<WithShell><ProfileSettingsPage /></WithShell>} />
             <Route path="/settings/notifications" element={<WithShell><NotificationSettingsPage /></WithShell>} />
+            <Route path="/install" element={<WithShell><InstallAppPage /></WithShell>} />
 
-            {/* Management Routes */}
             <Route path="/management" element={<WithShell requireManagement><ManagementDashboardPage /></WithShell>} />
             <Route path="/management/employees" element={<WithShell requireManagement><EmployeeManagementPage /></WithShell>} />
             <Route path="/management/schedules" element={<WithShell requireManagement><ScheduleOverviewPage /></WithShell>} />
@@ -79,7 +78,6 @@ export default function App() {
             <Route path="/management/config" element={<WithShell requireOwner><AppConfigPage /></WithShell>} />
             <Route path="/management/audit-log" element={<WithShell requireManagement><AuditLogPage /></WithShell>} />
 
-            {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
