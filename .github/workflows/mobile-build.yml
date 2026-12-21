@@ -36,7 +36,7 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
           source = re.sub(
-              r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*)(>)',
+              r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*)(>)',
               lambda match: match.group(1) if 'android:launchMode=' in match.group(1) else match.group(1) + ' android:launchMode="singleTask"' + match.group(2),
               source,
               count=1,
@@ -50,7 +50,7 @@ jobs:
                   </intent-filter>
           """
           if 'android:scheme="shiftmatch"' not in source:
-              source = source.replace("</activity>", intent_filter + "\\n        </activity>", 1)
+              source = source.replace("</activity>", intent_filter + "\n        </activity>", 1)
           manifest.write_text(source)
           PY
       - name: Restore the existing ShiftMatch Android launcher icon
