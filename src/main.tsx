@@ -3,6 +3,30 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { initializeNativeNotifications, requestNativeNotificationPermission } from './services/nativeNotifications';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
+import { supabase } from './lib/supabase';
+
+// Receive the OAuth code forwarded from the system browser and exchange it
+// inside the app, where the PKCE verifier and persistent session are stored.
+if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+  void CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
+    try {
+      const callback = new URL(url);
+      const code = callback.searchParams.get('code');
+      if (callback.protocol === 'shiftmatch:' && callback.hostname === 'auth' && code && supabase) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) throw error;
+        await Browser.close().catch(() => undefined);
+        window.location.replace('/');
+      }
+    } catch (error) {
+      console.error('Android sign-in callback failed', error);
+      window.dispatchEvent(new CustomEvent('shiftmatch:auth-error', { detail: 'Google sign-in could not be completed. Please try again.' }));
+    }
+  });
+}
 
 // Android asks for notification permission on first launch; channel setup is native-only.
 void initializeNativeNotifications().then(() => requestNativeNotificationPermission());
