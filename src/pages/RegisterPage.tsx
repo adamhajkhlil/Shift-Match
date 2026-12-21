@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { registerProfile, uploadProfileAvatar } from '../services/scheduleService';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { friendlyErrorMessage } from '../utils/errors';
+import { requireSupabase } from '../lib/supabase';
 
 export function RegisterPage() {
   const { user, profile, refreshAuth, signOut } = useAuth();
@@ -45,6 +46,23 @@ export function RegisterPage() {
         phone,
         avatarUrl,
       });
+      // The database trigger creates the management alert. Ask the authenticated
+      // dispatcher to deliver that exact pending-registration alert to managers.
+      try {
+        const { error: pushError } = await requireSupabase().functions.invoke('send-push', {
+          body: {
+            userIds: [user.id],
+            title: 'New Join Request',
+            body: `${firstName.trim()} ${lastName.trim()} is waiting for approval.`,
+            url: '/registration',
+            tag: `join-request-${user.id}`,
+            kind: 'account_pending',
+          },
+        });
+        if (pushError) console.warn('Join request push could not be dispatched', pushError);
+      } catch (pushError) {
+        console.warn('Join request push could not be dispatched', pushError);
+      }
       await refreshAuth();
       navigate('/pending', { replace: true });
     } catch (err) {
