@@ -3,6 +3,8 @@ import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRecord } from '../types/database';
 import { clearUserCache } from '../utils/offlineCache';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 
 interface AuthContextValue {
   configured: boolean;
@@ -90,16 +92,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) {
       throw new Error('Supabase is not configured. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
     }
-    const { error } = await supabase.auth.signInWithOAuth({
+    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-        queryParams: {
-          prompt: 'select_account',
-        },
+        redirectTo: nativeAndroid
+          ? `${window.location.origin}/auth/callback?native=true`
+          : `${window.location.origin}/auth/callback`,
+        skipBrowserRedirect: nativeAndroid,
+        queryParams: { prompt: 'select_account' },
       },
     });
     if (error) throw error;
+    if (nativeAndroid && data.url) await Browser.open({ url: data.url });
   };
 
   const signOut = async () => {
