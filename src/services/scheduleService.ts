@@ -2,6 +2,33 @@ import { requireSupabase } from '../lib/supabase';
 import type { Profile, SchedulePreferences, WeeklyOffer } from '../types/database';
 import { addDaysISO, formatTimeHHMM } from '../utils/schedule';
 
+const AVATAR_BUCKET = 'profile-avatars';
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+
+export async function uploadProfileAvatar(userId: string, file: File): Promise<string> {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Choose a JPG, PNG, WebP or AVIF image.');
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
+    throw new Error('Profile photos must be 5 MB or smaller.');
+  }
+
+  const sb = requireSupabase();
+  const extension = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1];
+  const unique = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const path = `${userId}/${unique}.${extension}`;
+  const { error } = await sb.storage.from(AVATAR_BUCKET).upload(path, file, {
+    cacheControl: '3600',
+    contentType: file.type,
+    upsert: false,
+  });
+  if (error) throw error;
+  return sb.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 export async function registerProfile(payload: {
   userId: string;
   email: string;
@@ -30,7 +57,7 @@ export async function registerProfile(payload: {
 
 export async function updateOwnProfile(
   userId: string,
-  updates: Partial<Pick<Profile, 'first_name' | 'last_name' | 'phone' | 'show_phone_to_colleagues' | 'availability_note' | 'notification_preferences'>>
+  updates: Partial<Pick<Profile, 'first_name' | 'last_name' | 'phone' | 'show_phone_to_colleagues' | 'availability_note' | 'notification_preferences' | 'avatar_url'>>
 ): Promise<Profile> {
   const sb = requireSupabase();
   const { data, error } = await sb.from('profiles').update(updates).eq('id', userId).select('*').single();
