@@ -19,11 +19,11 @@ export function MessagesPage() {
   // Group creation state
   const [showGroupForm, setShowGroupForm] = useState(false);
   const [groupName, setGroupName] = useState('');
-  const [colleagues, setColleagues] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>>([]);
+  const [colleagues, setColleagues] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>>>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectAllColleagues, setSelectAllColleagues] = useState(false);
   const [showAllUsers, setShowAllUsers] = useState(false);
-  const [userResults, setUserResults] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email'>>>([]);
+  const [userResults, setUserResults] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email' | 'avatar_url'>>>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
 
   const load = async () => {
@@ -49,7 +49,7 @@ export function MessagesPage() {
       const sb = requireSupabase();
       const { data } = await sb
         .from('profiles')
-        .select('id, first_name, last_name')
+        .select('id, first_name, last_name, avatar_url')
         .eq('status', 'approved')
         .neq('id', user?.id || '');
       const list = (data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name'>>;
@@ -62,7 +62,7 @@ export function MessagesPage() {
     const sb = requireSupabase();
     setUserSearchLoading(true);
     try {
-      let query = sb.from('profiles').select('id, first_name, last_name, email').eq('status', 'approved').neq('id', user?.id || '').order('first_name').limit(100);
+      let query = sb.from('profiles').select('id, first_name, last_name, email, avatar_url').eq('status', 'approved').neq('id', user?.id || '').order('first_name').limit(100);
       if (term.trim()) query = query.or('first_name.ilike.%' + term.trim() + '%,last_name.ilike.%' + term.trim() + '%,email.ilike.%' + term.trim() + '%');
       const { data, error } = await query;
       if (error) throw error;
@@ -135,6 +135,7 @@ export function MessagesPage() {
                       setSelectedIds((prev) => (checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]))
                     }
                   />
+                  <span className="w-8 h-8 shrink-0 rounded-full overflow-hidden bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center">{p.avatar_url ? <img src={p.avatar_url} alt="" className="w-full h-full object-cover" /> : <>{p.first_name[0]}{p.last_name[0]}</>}</span>
                   {p.first_name} {p.last_name}
                 </label>
               );
@@ -157,7 +158,7 @@ export function MessagesPage() {
           <h2 className="font-semibold">{showAllUsers ? 'All Approved Users' : 'People'}</h2>
           {userSearchLoading ? <p className="text-sm text-slate-500">Searching…</p> : userResults.length === 0 ? <p className="text-sm text-slate-500">No colleagues found.</p> : userResults.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 py-2">
-              <div className="min-w-0"><div className="font-medium text-sm">{p.first_name} {p.last_name}</div><div className="text-xs text-slate-500 truncate">{p.email}</div></div>
+              <div className="min-w-0 flex items-center gap-3"><button type="button" onClick={() => void startDirectMessage(p.id)} aria-label={`Message ${p.first_name} ${p.last_name}`} className="w-9 h-9 shrink-0 rounded-full overflow-hidden bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center">{p.avatar_url ? <img src={p.avatar_url} alt="" className="w-full h-full object-cover" /> : <>{p.first_name[0]}{p.last_name[0]}</>}</button><div className="min-w-0"><button type="button" onClick={() => void startDirectMessage(p.id)} className="font-medium text-sm text-left hover:text-brand-600">{p.first_name} {p.last_name}</button><div className="text-xs text-slate-500 truncate">{p.email}</div></div></div>
               <button type="button" className="btn-secondary shrink-0" onClick={() => void startDirectMessage(p.id)}>Message</button>
             </div>
           ))}
