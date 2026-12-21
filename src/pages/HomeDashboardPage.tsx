@@ -64,6 +64,10 @@ export function HomeDashboardPage() {
 
   const greatCount = matches.filter((m) => m.category === 'great').length;
   const goodCount = matches.filter((m) => m.category === 'good').length;
+  // Selected Matches are swap offers this employee personally requested from the marketplace.
+  const selectedMatchesCount = pendingSwaps.filter(
+    (swap) => swap.requester_id === user?.id && swap.week_start === selectedWeek
+  ).length;
 
   return (
     <div className="space-y-5">
@@ -80,7 +84,7 @@ export function HomeDashboardPage() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
           <div className="text-xs font-medium text-slate-500">Great Matches</div>
           <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{greatCount}</div>
@@ -88,6 +92,10 @@ export function HomeDashboardPage() {
         <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
           <div className="text-xs font-medium text-slate-500">Good Matches</div>
           <div className="mt-1 text-2xl font-bold text-brand-600 dark:text-brand-400">{goodCount}</div>
+        </Link>
+        <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
+          <div className="text-xs font-medium text-slate-500">Selected Matches</div>
+          <div className="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">{selectedMatchesCount}</div>
         </Link>
         <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
           <div className="text-xs font-medium text-slate-500">Pending Swaps</div>

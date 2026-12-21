@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navItems = [
     { to: '/', label: 'Home', icon: HomeIcon, badge: 0 },
     { to: '/schedule', label: 'My Schedule', icon: CalendarIcon, badge: 0 },
-    { to: '/matches', label: 'Selected Matches', icon: MatchIcon, badge: 0 },
+    { to: '/matches', label: 'Matches', icon: MatchIcon, badge: 0 },
     { to: '/offers', label: 'Swap Offers', icon: CalendarIcon, badge: 0 },
     { to: '/messages', label: 'Messages', icon: ChatIcon, badge: unreadMessages },
     { to: '/notifications', label: 'Alerts', icon: BellIcon, badge: unreadAlerts },
