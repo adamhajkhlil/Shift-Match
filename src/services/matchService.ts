@@ -51,6 +51,18 @@ export async function fetchMyMatches(userId: string, weekStart?: string): Promis
     .filter((x): x is EnrichedMatch => x !== null);
 }
 
+
+async function pushSwapUpdate(userId: string, title: string, body: string, swapId: string): Promise<void> {
+  const sb = requireSupabase();
+  try {
+    await sb.functions.invoke('send-push', {
+      body: { userIds: [userId], title, body, url: `/swaps/${swapId}`, tag: `swap-${swapId}` },
+    });
+  } catch {
+    // The database notification and in-app alert remain the source of truth.
+  }
+}
+
 export async function createSwapRequest(matchId: string, note?: string): Promise<string> {
   const sb = requireSupabase();
   const { data, error } = await sb.rpc('create_swap_request', {
@@ -58,7 +70,10 @@ export async function createSwapRequest(matchId: string, note?: string): Promise
     p_note: note?.trim() || null,
   });
   if (error) throw error;
-  return data as string;
+  const swapId = data as string;
+  const swap = await fetchSwapById(swapId);
+  if (swap) await pushSwapUpdate(swap.target_id, 'New swap request', 'A colleague sent you a swap request.', swapId);
+  return swapId;
 }
 
 export async function respondToSwap(swapId: string, action: 'accept' | 'reject' | 'cancel', note?: string): Promise<string> {
@@ -69,6 +84,13 @@ export async function respondToSwap(swapId: string, action: 'accept' | 'reject' 
     p_note: note?.trim() || null,
   });
   if (error) throw error;
+  const swap = await fetchSwapById(swapId);
+  if (swap) {
+    const otherId = swap.requester_id === (await sb.auth.getUser()).data.user?.id ? swap.target_id : swap.requester_id;
+    const title = action === 'cancel' ? 'Swap cancelled' : action === 'reject' ? 'Swap declined' : 'Swap accepted';
+    const body = action === 'cancel' ? 'The other participant cancelled the swap.' : action === 'reject' ? 'The receiving employee declined your swap request.' : 'Your swap request was accepted.';
+    await pushSwapUpdate(otherId, title, body, swapId);
+  }
   return data as string;
 }
 
@@ -119,5 +141,8 @@ export async function createSwapRequestFromOffer(offerId: string, note?: string)
     p_note: note?.trim() || null,
   });
   if (error) throw error;
-  return data as string;
+  const swapId = data as string;
+  const swap = await fetchSwapById(swapId);
+  if (swap) await pushSwapUpdate(swap.target_id, 'New swap request', 'A colleague selected your published offer.', swapId);
+  return swapId;
 }
