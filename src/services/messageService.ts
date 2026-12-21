@@ -152,7 +152,7 @@ export async function fetchAnnouncements(userId: string): Promise<Announcement[]
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('announcements')
-    .select('*, sender:sender_id(id, first_name, last_name)')
+    .select('*, sender:sender_id(id, first_name, last_name, avatar_url)')
     .order('created_at', { ascending: false });
   if (error) throw error;
 
