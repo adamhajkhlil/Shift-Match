@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       provider: 'google',
       options: {
         redirectTo: nativeAndroid
-          ? `${window.location.origin}/auth/callback?native=true`
+          ? `https://shift-match-70f.pages.dev/auth/callback?native=true`
           : `${window.location.origin}/auth/callback`,
         skipBrowserRedirect: nativeAndroid,
         queryParams: { prompt: 'select_account' },
