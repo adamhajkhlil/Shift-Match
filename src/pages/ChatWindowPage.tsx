@@ -9,6 +9,7 @@ import type { Message, MessageReaction } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
 import { loadCache, loadMessageDrafts, removeMessageDraft, saveCache, saveMessageDraft } from '../utils/offlineCache';
 import { friendlyErrorMessage } from '../utils/errors';
+import { PersonAvatar } from '../components/PersonAvatar';
 
 const QUICK_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 const RTC_CONFIG: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
@@ -404,7 +405,7 @@ export function ChatWindowPage() {
           const mrx = rxMap.get(m.id) || [];
           return (
             <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-              {!isMine && m.sender && <span className="text-[11px] font-medium text-slate-500 mb-0.5 px-1">{m.sender.first_name} {m.sender.last_name}</span>}
+              {!isMine && m.sender && <span className="flex items-center gap-2 text-[11px] font-medium text-slate-500 mb-0.5 px-1"><PersonAvatar name={m.sender.first_name + " " + m.sender.last_name} avatarUrl={m.sender.avatar_url} size="xs" />{m.sender.first_name} {m.sender.last_name}</span>}
               {activeMsgId === m.id && (
                 <div onClick={(e) => e.stopPropagation()} className="mb-1 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg px-2 py-1">
                   {QUICK_EMOJIS.map((em) => <button key={em} type="button" onClick={() => void handleReact(m.id, em)} className="text-lg px-0.5">{em}</button>)}
