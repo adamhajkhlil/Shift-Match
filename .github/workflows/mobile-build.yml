@@ -1,8 +1,10 @@
 name: Build Android APK and iOS app bundle
 
 on:
-  # Mobile builds are paused. Run manually only when explicitly requested.
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
