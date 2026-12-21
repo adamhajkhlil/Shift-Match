@@ -5,6 +5,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppShell } from './components/AppShell';
 
 import { WelcomeLoginPage } from './pages/WelcomeLoginPage';
+import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { HomeDashboardPage } from './pages/HomeDashboardPage';
@@ -48,7 +49,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<WelcomeLoginPage />} />
-            <Route path="/auth/callback" element={<WelcomeLoginPage />} />
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/pending" element={<PendingApprovalPage />} />
             <Route path="/setup-owner" element={<OwnerSetupPage />} />
