@@ -8,7 +8,7 @@ CREATE POLICY "offers_select_published_marketplace" ON public.weekly_offers
   FOR SELECT TO authenticated
   USING (
     public.is_approved(auth.uid())
-    AND status = 'published'
+    AND status IN ('published', 'matched')
     AND EXISTS (
       SELECT 1 FROM public.profiles p
       WHERE p.id = weekly_offers.user_id AND p.status = 'approved'
@@ -39,7 +39,7 @@ BEGIN
     FROM public.weekly_offers wo
     JOIN public.profiles p ON p.id = wo.user_id AND p.status = 'approved'
    WHERE wo.id = p_target_offer_id
-     AND wo.status = 'published'
+     AND wo.status IN ('published', 'matched')
    FOR UPDATE OF wo;
 
   IF NOT FOUND THEN
