@@ -38,6 +38,7 @@ export interface RolePermissions {
 
 export interface NotificationPreferences {
   push_enabled: boolean;
+  delivery_mode?: 'banner' | 'push' | 'both';
   match_alerts: boolean;
   message_alerts: boolean;
   swap_alerts: boolean;
