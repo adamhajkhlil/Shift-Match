@@ -93,3 +93,31 @@ export async function fetchSwapById(swapId: string): Promise<SwapRequest | null>
   if (error) throw error;
   return data as SwapRequest | null;
 }
+
+
+export interface MarketplaceOffer extends WeeklyOffer {
+  profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
+}
+
+export async function fetchPublishedOffers(weekStart: string, excludeUserId: string): Promise<MarketplaceOffer[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('weekly_offers')
+    .select('*, profile:user_id(id, first_name, last_name, avatar_url)')
+    .eq('week_start', weekStart)
+    .eq('status', 'published')
+    .neq('user_id', excludeUserId)
+    .order('start_time', { ascending: true });
+  if (error) throw error;
+  return (data || []) as MarketplaceOffer[];
+}
+
+export async function createSwapRequestFromOffer(offerId: string, note?: string): Promise<string> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('create_swap_request_from_offer', {
+    p_target_offer_id: offerId,
+    p_note: note?.trim() || null,
+  });
+  if (error) throw error;
+  return data as string;
+}
