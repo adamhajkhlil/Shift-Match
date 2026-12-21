@@ -39,6 +39,7 @@ export function ProfilePhotoPicker({ currentUrl, onChange, disabled = false }: P
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp,image/avif"
+          aria-label="Choose profile picture"
           disabled={disabled}
           onChange={(event) => chooseFile(event.target.files?.[0] || null)}
           className="block w-full text-sm text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 dark:file:bg-slate-800 file:px-3 file:py-2 file:text-sm file:font-medium"
