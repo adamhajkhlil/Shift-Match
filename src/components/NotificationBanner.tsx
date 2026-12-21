@@ -35,6 +35,14 @@ export function NotificationBanner() {
             id?: string; title?: string; body?: string; action_url?: string;
           };
           if (!row.id || !row.title) return;
+          const type = (payload.new as { type?: string }).type || '';
+          const preferences = profile?.notification_preferences;
+          const category = ['great_match', 'good_match'].includes(type) ? 'match_alerts'
+            : type.startsWith('swap_') ? 'swap_alerts'
+            : type === 'announcement' ? 'announcement_alerts'
+            : ['private_message', 'group_message'].includes(type) ? 'message_alerts'
+            : null;
+          if (category && preferences?.[category as keyof typeof preferences] === false) return;
           setNotice({
             id: row.id,
             title: row.title,
