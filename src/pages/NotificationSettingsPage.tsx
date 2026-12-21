@@ -219,6 +219,12 @@ export function NotificationSettingsPage() {
           )}
         </div>
 
+        {mode !== 'banner' && !pushOn && !checkingPush && pushSupported && (
+          <button type="button" onClick={() => void handleModeChange(mode)} disabled={busy} className="btn-primary text-sm disabled:opacity-50">
+            {busy ? 'Enabling push…' : 'Enable push on this device'}
+          </button>
+        )}
+
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={handleTestBanner} className="btn-secondary text-sm">Test in-app banner</button>
           <button
