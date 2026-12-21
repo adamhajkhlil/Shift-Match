@@ -122,7 +122,7 @@ export function SwapDetailsPage() {
 
         {error && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
 
-        {(isTarget && swap.status === 'pending') || canMgmtApprove || (isParticipant && ['pending', 'awaiting_management'].includes(swap.status)) ? (
+        {(isTarget && swap.status === 'pending') || canMgmtApprove || (isParticipant && ['pending', 'accepted_by_colleague', 'awaiting_management'].includes(swap.status)) ? (
           <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
             <textarea
               className="input-field min-h-[70px]"
@@ -143,7 +143,7 @@ export function SwapDetailsPage() {
                   <button disabled={busy} onClick={() => actManagement('reject')} className="btn-danger">Reject as Management</button>
                 </>
               )}
-              {isParticipant && ['pending', 'awaiting_management'].includes(swap.status) && (
+              {isParticipant && ['pending', 'accepted_by_colleague', 'awaiting_management'].includes(swap.status) && (
                 <button disabled={busy} onClick={() => actColleague('cancel')} className="btn-secondary">Cancel Request</button>
               )}
             </div>

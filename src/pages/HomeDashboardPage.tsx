@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { WeekSelector } from '../components/WeekSelector';
 import { MatchBadge, OfferStatusBadge } from '../components/StatusBadge';
 import { fetchMyOffersAndPrefs } from '../services/scheduleService';
-import { fetchMyMatches, fetchMySwaps } from '../services/matchService';
+import { fetchMyMatches, fetchMySwaps, respondToSwap } from '../services/matchService';
 import { fetchAnnouncements, fetchNotifications } from '../services/messageService';
 import type { Announcement, EnrichedMatch, SchedulePreferences, SwapRequest, WeeklyOffer } from '../types/database';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
@@ -20,6 +20,8 @@ export function HomeDashboardPage() {
   const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cancellingSwapId, setCancellingSwapId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -68,6 +70,23 @@ export function HomeDashboardPage() {
   const selectedMatchesCount = pendingSwaps.filter(
     (swap) => swap.requester_id === user?.id && swap.week_start === selectedWeek
   ).length;
+  const activeWeekSwaps = pendingSwaps.filter((swap) => swap.week_start === selectedWeek);
+
+  const handleCancelMatch = async (swap: SwapRequest) => {
+    const other = swap.requester_id === user?.id ? swap.target : swap.requester;
+    const otherName = other ? `${other.first_name} ${other.last_name}` : 'the other employee';
+    if (!window.confirm(`Cancel this match with ${otherName}? They will automatically receive a cancellation alert.`)) return;
+    setCancellingSwapId(swap.id);
+    setCancelError(null);
+    try {
+      await respondToSwap(swap.id, 'cancel');
+      setPendingSwaps((current) => current.filter((item) => item.id !== swap.id));
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'Could not cancel this match. Please try again.');
+    } finally {
+      setCancellingSwapId(null);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -162,6 +181,37 @@ export function HomeDashboardPage() {
           <p className="text-sm text-slate-600 dark:text-slate-400">
             You haven't published a schedule offer for this week yet.
           </p>
+        )}
+
+        {activeWeekSwaps.length > 0 && (
+          <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/20 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Selected Matches</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">Cancel an active swap here. The other employee will be notified automatically.</p>
+            </div>
+            {activeWeekSwaps.map((swap) => {
+              const other = swap.requester_id === user?.id ? swap.target : swap.requester;
+              return (
+                <div key={swap.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 dark:bg-slate-900/60 p-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {other ? `${other.first_name} ${other.last_name}` : 'Colleague'}
+                    </div>
+                    <div className="text-xs text-slate-500 capitalize">{swap.status.replaceAll('_', ' ')}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={cancellingSwapId === swap.id}
+                    onClick={() => void handleCancelMatch(swap)}
+                    className="btn-danger"
+                  >
+                    {cancellingSwapId === swap.id ? 'Cancelling…' : 'Cancel Match'}
+                  </button>
+                </div>
+              );
+            })}
+            {cancelError && <p role="alert" className="text-sm text-red-600">{cancelError}</p>}
+          </div>
         )}
 
         <div className="flex flex-wrap gap-2.5 pt-1">
