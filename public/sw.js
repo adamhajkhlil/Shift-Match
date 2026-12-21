@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'shiftmatch-v2.0.0';
+const CACHE_VERSION = 'shiftmatch-v2.1.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const APP_SHELL_URLS = [
   '/',
@@ -10,45 +10,29 @@ const APP_SHELL_URLS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll(APP_SHELL_URLS))
-  );
+  event.waitUntil(caches.open(APP_SHELL_CACHE).then((cache) => cache.addAll(APP_SHELL_URLS)));
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key.startsWith('shiftmatch-') && key !== APP_SHELL_CACHE)
-          .map((key) => caches.delete(key))
-      )
+      Promise.all(keys.filter((key) => key.startsWith('shiftmatch-') && key !== APP_SHELL_CACHE).map((key) => caches.delete(key)))
     )
   );
   self.clients.claim();
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  if (request.method !== 'GET' || url.origin !== self.location.origin) {
-    return;
-  }
-
-  // Always network-first for HTML pages and manifest so updates appear immediately
-  if (
-    request.mode === 'navigate' ||
-    url.pathname === '/manifest.json' ||
-    url.pathname === '/sw.js'
-  ) {
+  if (request.mode === 'navigate' || url.pathname === '/manifest.json' || url.pathname === '/sw.js') {
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then((response) => {
@@ -58,14 +42,11 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match('/index.html') || caches.match('/offline.html'))
-        )
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html') || caches.match('/offline.html')))
     );
     return;
   }
 
-  // Network-first for static assets so CSS/JS/icon changes always show up right away
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -85,33 +66,41 @@ self.addEventListener('push', (event) => {
     body: 'You have a new update.',
     url: '/notifications',
     tag: 'shiftmatch-update',
+    kind: 'update',
   };
-
   if (event.data) {
     try {
-      const parsed = event.data.json();
-      payload = { ...payload, ...parsed };
+      payload = { ...payload, ...event.data.json() };
     } catch {
       payload.body = event.data.text();
     }
   }
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icons/icon-192.png?v=2',
-      badge: '/icons/icon-192.png?v=2',
-      tag: payload.tag || 'shiftmatch-update',
-      renotify: true,
-      data: { url: payload.url || '/notifications' },
-    })
-  );
+  const isCall = payload.kind === 'incoming_call';
+  const options = {
+    body: payload.body,
+    icon: '/icons/icon-192.png?v=2',
+    badge: '/icons/icon-192.png?v=2',
+    tag: payload.tag || 'shiftmatch-update',
+    renotify: true,
+    requireInteraction: isCall,
+    silent: false,
+    vibrate: isCall ? [500, 200, 500, 200, 500] : [150, 100, 150],
+    data: {
+      url: payload.url || '/notifications',
+      kind: payload.kind || 'update',
+      callId: payload.callId || null,
+    },
+  };
+  if (isCall) options.actions = [{ action: 'open-call', title: 'Open call' }];
+
+  event.waitUntil(self.registration.showNotification(payload.title, options));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/notifications';
-
+  const data = event.notification.data || {};
+  const targetUrl = data.url || '/notifications';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
@@ -120,10 +109,7 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-      return undefined;
+      return self.clients.openWindow ? self.clients.openWindow(targetUrl) : undefined;
     })
   );
 });
