@@ -7,6 +7,7 @@ import type { Conversation, Profile } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
 import { EmptyState } from '../components/EmptyState';
 import { friendlyErrorMessage } from '../utils/errors';
+import { PersonAvatar } from '../components/PersonAvatar';
 
 export function MessagesPage() {
   const { user } = useAuth();
@@ -181,7 +182,7 @@ export function MessagesPage() {
             <Link key={c.id} to={`/messages/${c.id}`} className="card p-4 flex items-center justify-between gap-3 hover:border-brand-400 transition-colors">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm truncate">{getTitle(c)}</span>
+                  {c.type === "group" ? <PersonAvatar name={getTitle(c)} size="lg" /> : <PersonAvatar name={getTitle(c)} avatarUrl={c.members?.find((m) => m.user_id !== user?.id)?.profile?.avatar_url} size="lg" />}<span className="font-semibold text-sm truncate">{getTitle(c)}</span>
                   {c.is_management_channel && (
                     <span className="rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-bold uppercase">
                       Management
