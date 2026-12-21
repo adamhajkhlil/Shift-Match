@@ -11,24 +11,15 @@ export async function getOrCreatePrivateConversation(otherUserId: string): Promi
   return data as string;
 }
 
-export async function createGroupConversation(name: string, memberIds: string[], creatorId: string): Promise<string> {
+export async function createGroupConversation(name: string, memberIds: string[], _creatorId: string): Promise<string> {
   const sb = requireSupabase();
-  const { data: conv, error } = await sb
-    .from('conversations')
-    .insert({ type: 'group', name: name.trim(), created_by: creatorId, is_management_channel: false })
-    .select('id')
-    .single();
+  const { data, error } = await sb.rpc('create_group_conversation', {
+    p_name: name.trim(),
+    p_member_ids: Array.from(new Set(memberIds)),
+  });
   if (error) throw error;
-
-  const uniqueMembers = Array.from(new Set([creatorId, ...memberIds]));
-  const rows = uniqueMembers.map((uid) => ({
-    conversation_id: conv.id,
-    user_id: uid,
-    is_admin: uid === creatorId,
-  }));
-  const { error: memErr } = await sb.from('conversation_members').insert(rows);
-  if (memErr) throw memErr;
-  return conv.id as string;
+  if (!data) throw new Error('The group could not be created. Please try again.');
+  return data as string;
 }
 
 export async function fetchConversations(userId: string): Promise<Conversation[]> {
