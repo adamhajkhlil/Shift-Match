@@ -53,7 +53,7 @@ export function NotificationBanner() {
       )
       .subscribe();
     return () => { void supabase?.removeChannel(channel); };
-  }, [user, profile?.notification_preferences?.delivery_mode]);
+  }, [user, profile?.notification_preferences]);
 
   if (!notice) return null;
 
