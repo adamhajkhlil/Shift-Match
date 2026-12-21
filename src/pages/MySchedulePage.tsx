@@ -58,7 +58,7 @@ export function MySchedulePage() {
         <div>
           <h1 className="text-2xl font-bold">My Schedule</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Manage weekly offers (Monday–Sunday) and two shift preferences per week.
+            Manage your weekly offers, preferred shifts, and all swap requests in one place.
           </p>
         </div>
         <Link to="/schedule/new" className="btn-primary">+ Add Weekly Offer</Link>
