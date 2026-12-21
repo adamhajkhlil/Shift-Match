@@ -106,7 +106,7 @@ export async function fetchAllSwapsForManagement(): Promise<SwapRequest[]> {
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('swap_requests')
-    .select('*, requester:requester_id(id, first_name, last_name), target:target_id(id, first_name, last_name)')
+    .select('*, requester:requester_id(id, first_name, last_name, avatar_url), target:target_id(id, first_name, last_name, avatar_url)')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as SwapRequest[];
