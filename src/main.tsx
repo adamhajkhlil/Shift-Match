@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import { initializeNativeNotifications, requestNativeNotificationPermission } from './services/nativeNotifications';
 import { App as CapacitorApp } from '@capacitor/app';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './lib/supabase';
@@ -40,7 +41,7 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
       });
     }
   });
-  void CapacitorApp.addListener('notificationActionPerformed', (event) => {
+  void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     const url = event.notification.extra?.url;
     if (typeof url === 'string' && url.startsWith('/')) window.location.assign(url);
   });
