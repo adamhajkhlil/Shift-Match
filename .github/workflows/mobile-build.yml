@@ -51,6 +51,8 @@ jobs:
           """
           if 'android:scheme="shiftmatch"' not in source:
               source = source.replace("</activity>", intent_filter + "\n        </activity>", 1)
+          if 'android:scheme="shiftmatch"' not in source or 'android:launchMode="singleTask"' not in source:
+              raise SystemExit("Android OAuth deep-link intent filter was not configured")
           manifest.write_text(source)
           PY
       - name: Restore the existing ShiftMatch Android launcher icon
