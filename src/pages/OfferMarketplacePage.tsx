@@ -19,6 +19,7 @@ export function OfferMarketplacePage() {
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
   const [contactingOffer, setContactingOffer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [timeFilter, setTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'overnight'>('all');
 
   useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
 
@@ -70,6 +71,15 @@ export function OfferMarketplacePage() {
     }
   };
 
+  const filteredOffers = offers.filter((offer) => {
+    if (timeFilter === 'all') return true;
+    if (timeFilter === 'overnight') return offer.is_overnight;
+    const hour = Number(offer.start_time.slice(0, 2));
+    if (timeFilter === 'morning') return hour >= 5 && hour < 12 && !offer.is_overnight;
+    if (timeFilter === 'afternoon') return hour >= 12 && hour < 18 && !offer.is_overnight;
+    return (hour >= 18 || hour < 5) && !offer.is_overnight;
+  });
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -79,16 +89,19 @@ export function OfferMarketplacePage() {
         </div>
         <div className="w-full sm:w-72"><WeekSelector value={weekStart} onChange={setWeekStart} /></div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
         <Link to="/matches" className="btn-secondary">Matches</Link>
         <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
+        </div>
+        <select aria-label="Filter offers by shift time" className="input-field w-auto py-2" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as typeof timeFilter)}><option value="all">All shift times</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="overnight">Overnight</option></select>
       </div>
       {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
-      {loading ? <p className="text-sm text-slate-500">Loading published offers…</p> : offers.length === 0 ? (
+      {loading ? <p className="text-sm text-slate-500">Loading published offers…</p> : filteredOffers.length === 0 ? (
         <EmptyState title="No published offers for this week" description="Try another week, or publish your own schedule so colleagues can request a swap." action={<Link to="/schedule/new" className="btn-primary">Publish My Schedule</Link>} />
       ) : (
         <div className="space-y-3">
-          {offers.map((offer) => (
+          {filteredOffers.map((offer) => (
             <article key={offer.id} className="card p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
