@@ -4,7 +4,7 @@ import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 
 const EMBEDDED_BUILD = Number(import.meta.env.VITE_ANDROID_BUILD_NUMBER || 0);
-const LATEST_RELEASE_API = 'https://api.github.com/repos/adamhajkhlil/Shift-Match/releases/latest';
+const LATEST_RELEASE_MANIFEST = 'https://raw.githubusercontent.com/adamhajkhlil/Shift-Match/release-manifest/latest-version.json';
 
 type ReleaseInfo = { build: number; downloadUrl: string };
 const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -42,34 +42,24 @@ export function MandatoryUpdateGate() {
       const timeout = window.setTimeout(() => controller.abort(), 15000);
       let response: Response;
       try {
-        response = await fetch(`${LATEST_RELEASE_API}?cache=${Date.now()}`, {
+        response = await fetch(`${LATEST_RELEASE_MANIFEST}?v=${Date.now()}`, {
           method: 'GET',
           mode: 'cors',
           credentials: 'omit',
           cache: 'no-store',
-          // Do not send Cache-Control here: it is not a CORS-safelisted header
-          // and makes Android WebView issue a preflight OPTIONS request.
-          headers: { Accept: 'application/vnd.github+json' },
           signal: controller.signal,
         });
       } finally {
         window.clearTimeout(timeout);
       }
-      if (!response.ok) throw new Error(`Update service returned HTTP ${response.status}.`);
-      const data = await response.json();
-      const match = String(data.tag_name || '').match(/^android-(\d+)$/);
-      const asset = Array.isArray(data.assets)
-        ? data.assets.find((item: { name?: string; browser_download_url?: string }) =>
-            item.name === 'app-debug.apk' || item.name === 'ShiftMatch.apk')
-        : null;
-      if (!match || !asset?.browser_download_url) {
-        throw new Error('The latest Android release or its APK could not be found.');
+      if (!response.ok) throw new Error(`Update manifest returned HTTP ${response.status}.`);
+      const data = await response.json() as { build?: number; downloadUrl?: string };
+      const latestBuild = Number(data.build);
+      const downloadUrl = typeof data.downloadUrl === 'string' ? data.downloadUrl : '';
+      if (!Number.isSafeInteger(latestBuild) || latestBuild <= 0 || !downloadUrl.startsWith('https://github.com/adamhajkhlil/Shift-Match/releases/download/android-')) {
+        throw new Error('The latest Android release manifest is invalid.');
       }
-      const latestBuild = Number(match[1]);
-      if (!Number.isSafeInteger(latestBuild) || latestBuild <= 0) {
-        throw new Error('The latest Android release has an invalid version number.');
-      }
-      if (latestBuild > current) setRelease({ build: latestBuild, downloadUrl: asset.browser_download_url });
+      if (latestBuild > current) setRelease({ build: latestBuild, downloadUrl });
       else setRelease(null);
     } catch (error) {
       const message = error instanceof Error
