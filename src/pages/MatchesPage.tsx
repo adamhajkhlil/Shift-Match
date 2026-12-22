@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { WeekSelector } from '../components/WeekSelector';
-import { MatchBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
-import { fetchMyMatches, createSwapRequest } from '../services/matchService';
+import { fetchMyMatches, createSwapRequest, fetchMatchSwipes, saveMatchSwipe, resetMatchSwipes } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
 import type { EnrichedMatch } from '../types/database';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
@@ -16,21 +15,44 @@ export function MatchesPage() {
   const [params, setParams] = useSearchParams();
   const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
   const [matches, setMatches] = useState<EnrichedMatch[]>([]);
+  const [swipes, setSwipes] = useState<Record<string, 'liked' | 'passed'>>({});
   const [catFilter, setCatFilter] = useState<'all' | 'great' | 'good'>('all');
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [touchStart, setTouchStart] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setParams({ week: weekStart }, { replace: true });
   }, [weekStart, setParams]);
 
+  const load = async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const latest = await fetchMyMatches(user.id, weekStart);
+      const active = latest.filter((m) => !m.is_completed);
+      const decisions = await fetchMatchSwipes(user.id, active.map((m) => m.id));
+      setMatches(latest);
+      setSwipes(decisions);
+      setError(null);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!user) return;
     let active = true;
-    const load = async () => {
+    const run = async () => {
       try {
         const latest = await fetchMyMatches(user.id, weekStart);
-        if (active) { setMatches(latest); setError(null); }
+        const current = latest.filter((m) => !m.is_completed);
+        const decisions = await fetchMatchSwipes(user.id, current.map((m) => m.id));
+        if (active) { setMatches(latest); setSwipes(decisions); setError(null); }
       } catch (err) {
         if (active) setError(friendlyErrorMessage(err));
       } finally {
@@ -38,10 +60,9 @@ export function MatchesPage() {
       }
     };
     setLoading(true);
-    void load();
-    // Refresh when mobile browsers resume and periodically while the screen is open.
-    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20000);
-    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    void run();
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void run(); }, 20000);
+    const refresh = () => { if (document.visibilityState === 'visible') void run(); };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -52,6 +73,15 @@ export function MatchesPage() {
     };
   }, [user, weekStart]);
 
+  const completed = matches.filter((m) => m.is_completed);
+  const available = useMemo(
+    () => matches.filter((m) => !m.is_completed && (catFilter === 'all' || m.category === catFilter)),
+    [matches, catFilter],
+  );
+  const remaining = available.filter((m) => !swipes[m.id]);
+  const current = remaining[0];
+  const reviewed = available.length - remaining.length;
+
   const handleMessage = async (colleagueId: string) => {
     try {
       const convId = await getOrCreatePrivateConversation(colleagueId);
@@ -61,24 +91,66 @@ export function MatchesPage() {
     }
   };
 
-  const handleRequestSwap = async (matchId: string) => {
+  const swipe = async (decision: 'liked' | 'passed') => {
+    if (!user || !current || busy) return;
+    setBusy(true);
+    setError(null);
     try {
-      const swapId = await createSwapRequest(matchId);
-      navigate(`/swaps/${swapId}`);
+      if (decision === 'liked') {
+        const swapId = await createSwapRequest(current.id);
+        await saveMatchSwipe(user.id, current.id, 'liked');
+        setSwipes((old) => ({ ...old, [current.id]: 'liked' }));
+        setNotice(`Swap request sent to ${current.colleague.first_name}.`);
+        navigate(`/swaps/${swapId}`);
+      } else {
+        await saveMatchSwipe(user.id, current.id, 'passed');
+        setSwipes((old) => ({ ...old, [current.id]: 'passed' }));
+        setNotice('Match skipped. You can restart the deck whenever you want.');
+      }
     } catch (err) {
       setError(friendlyErrorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const filtered = matches.filter((m) => (catFilter === 'all' ? true : m.category === catFilter));
+  const restart = async () => {
+    if (!user || busy) return;
+    setBusy(true);
+    try {
+      await resetMatchSwipes(user.id, available.map((m) => m.id));
+      setSwipes((old) => {
+        const next = { ...old };
+        available.forEach((m) => delete next[m.id]);
+        return next;
+      });
+      setNotice('Your match deck has been refreshed. All available matches are back.');
+      setError(null);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTouchEnd = (endX: number) => {
+    if (touchStart === null) return;
+    const distance = endX - touchStart;
+    setTouchStart(null);
+    if (Math.abs(distance) < 65) return;
+    void swipe(distance > 0 ? 'liked' : 'passed');
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Find Matches</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Reciprocal matches computed by the backend for {formatWeekRange(weekStart)}.
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300">♥</span>
+            <h1 className="text-2xl font-bold">Discover Matches</h1>
+          </div>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Swipe through reciprocal shift matches for {formatWeekRange(weekStart)}.
           </p>
         </div>
         <div className="w-full sm:w-72">
@@ -86,93 +158,131 @@ export function MatchesPage() {
         </div>
       </div>
 
-      <div className="flex gap-2">
-        {(['all', 'great', 'good'] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setCatFilter(tab)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold capitalize ${
-              catFilter === tab
-                ? 'bg-brand-600 text-white'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {tab === 'all' ? `All (${matches.length})` : `${tab} Match`}
-          </button>
-        ))}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-center">
+          <div className="text-xl font-extrabold text-brand-600 dark:text-brand-300 tabular-nums">{remaining.length}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Available</div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-center">
+          <div className="text-xl font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">{available.length}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Possible matches</div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-center">
+          <div className="text-xl font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">{reviewed}</div>
+          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Reviewed</div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          {(['all', 'great', 'good'] as const).map((tab) => (
+            <button key={tab} onClick={() => setCatFilter(tab)}
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold capitalize ${catFilter === tab ? 'bg-brand-600 text-white' : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'}`}>
+              {tab === 'all' ? 'All' : tab}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => void restart()} disabled={busy || available.length === 0}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 disabled:opacity-40">
+          ↻ Refresh deck
+        </button>
       </div>
 
       {error && <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
+      {notice && <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 p-3 text-sm text-emerald-800 dark:text-emerald-200">{notice}</div>}
 
       {loading ? (
-        <p className="text-sm text-slate-500">Finding compatible colleagues…</p>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          title="No reciprocal matches yet for this week"
-          description="Matches appear automatically when a colleague's offer matches one of your preferences AND your offer matches theirs for the same week."
-          action={<Link to={`/schedule/new?week=${weekStart}`} className="btn-primary">Update My Schedule</Link>}
-        />
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((m) => (
-            <div key={m.id} className="card p-5 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <button type="button" onClick={() => void handleMessage(m.colleague.id)} aria-label={`Message ${m.colleague.first_name} ${m.colleague.last_name}`} className="w-11 h-11 shrink-0 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-brand-500">
-                    {m.colleague.avatar_url ? (
-                      <img src={m.colleague.avatar_url} alt={`${m.colleague.first_name} ${m.colleague.last_name}`} className="h-full w-full object-cover" />
-                    ) : (
-                      <>{m.colleague.first_name[0]}{m.colleague.last_name[0]}</>
-                    )}
-                  </button>
-                  <div className="min-w-0">
-                    <Link to={`/matches/${m.id}`} className="font-bold text-base hover:text-brand-600">
-                      {m.colleague.first_name} {m.colleague.last_name}
-                    </Link>
-                    <p className="text-xs text-slate-500">Week of {formatWeekRange(m.week_start)}</p>
-                  </div>
-                </div>
-                <MatchBadge category={m.category} />
+        <div className="card p-8 text-center text-sm text-slate-500">Finding compatible colleagues…</div>
+      ) : current ? (
+        <div className="mx-auto max-w-lg">
+          <div className="mb-2 flex items-center justify-between px-1 text-xs text-slate-500 dark:text-slate-400">
+            <span>Match {reviewed + 1} of {available.length}</span>
+            <span>{current.category === 'great' ? '★ Great match' : 'Good match'}</span>
+          </div>
+          <div
+            onTouchStart={(event) => setTouchStart(event.changedTouches[0]?.clientX ?? null)}
+            onTouchEnd={(event) => handleTouchEnd(event.changedTouches[0]?.clientX ?? 0)}
+            className="overflow-hidden rounded-[28px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl select-none"
+            style={{ touchAction: 'pan-y' }}
+          >
+            <div className="relative bg-gradient-to-br from-brand-700 via-brand-600 to-indigo-700 px-6 pb-7 pt-8 text-white">
+              <div className="absolute right-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider">
+                {current.match_score}/100 match
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-                  <div className="text-xs text-slate-500 font-semibold uppercase">Colleague Offers</div>
-                  <div className="font-bold mt-0.5">
-                    {formatTimeHHMM(m.colleague_offer.start_time)}–{formatTimeHHMM(m.colleague_offer.end_time)}
-                  </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-400">
-                    Days off: {formatShortDay(m.colleague_offer.day_off_1)}, {formatShortDay(m.colleague_offer.day_off_2)}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 space-y-1">
-                  <div className="text-xs font-semibold text-brand-700 dark:text-brand-300">
-                    {m.my_matched_pref === 1 ? 'Your first preference matched' : m.my_matched_pref === 2 ? 'Your second preference matched' : 'Your third preference matched'}
-                  </div>
-                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">Compatibility score: {m.match_score}/100</div>
-                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div className="h-full rounded-full bg-brand-600" style={{ width: `${m.match_score}%` }} /></div>
-                  <div className={`text-xs font-medium ${m.my_days_off_match ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                    {m.category === 'great'
-                      ? 'Both employees get their preferred days off.'
-                      : 'Working hours match reciprocally; days off do not fully match.'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button onClick={() => handleRequestSwap(m.id)} className="btn-primary">
-                  Request Swap
-                </button>
-                <button onClick={() => handleMessage(m.colleague.id)} className="btn-secondary">
-                  Open Conversation
-                </button>
-                <Link to={`/matches/${m.id}`} className="btn-secondary">
-                  Details
-                </Link>
+              <button type="button" onClick={() => void handleMessage(current.colleague.id)} className="mx-auto flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white/80 bg-white/20 text-3xl font-extrabold text-white shadow-lg">
+                {current.colleague.avatar_url
+                  ? <img src={current.colleague.avatar_url} alt="" className="h-full w-full object-cover" />
+                  : <>{current.colleague.first_name[0]}{current.colleague.last_name[0]}</>}
+              </button>
+              <h2 className="mt-3 text-center text-2xl font-extrabold">{current.colleague.first_name} {current.colleague.last_name}</h2>
+              <p className="mt-1 text-center text-sm text-white/80">Week of {formatWeekRange(current.week_start)}</p>
+              <div className="mt-4 flex justify-center gap-2">
+                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">{current.category === 'great' ? 'Great compatibility' : 'Good compatibility'}</span>
+                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">Preference {current.my_matched_pref}</span>
               </div>
             </div>
-          ))}
+
+            <div className="space-y-3 p-5">
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Their offered shift</div>
+                <div className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">{formatTimeHHMM(current.colleague_offer.start_time)}–{formatTimeHHMM(current.colleague_offer.end_time)}</div>
+                <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">Off: {formatShortDay(current.colleague_offer.day_off_1)}, {formatShortDay(current.colleague_offer.day_off_2)}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Your preference match</div>
+                <div className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{current.my_matched_pref === 1 ? 'First preference' : current.my_matched_pref === 2 ? 'Second preference' : 'Third preference'} matches their offer.</div>
+                <div className={`mt-1 text-xs font-medium ${current.my_days_off_match ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                  {current.my_days_off_match ? 'Your preferred days off also match.' : 'Shift hours match; days off are not an exact match.'}
+                </div>
+              </div>
+              <Link to={`/matches/${current.id}`} className="block text-center text-xs font-semibold text-brand-600 dark:text-brand-300">View full match details</Link>
+            </div>
+          </div>
+
+          <p className="mt-3 text-center text-xs text-slate-500 dark:text-slate-400">Swipe right to request this swap · Swipe left to skip</p>
+          <div className="mt-4 flex items-center justify-center gap-6">
+            <button onClick={() => void swipe('passed')} disabled={busy} aria-label="Skip match"
+              className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-900 text-rose-500 text-3xl shadow-md disabled:opacity-50">×</button>
+            <button onClick={() => void swipe('liked')} disabled={busy} aria-label="Request swap"
+              className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-brand-600 text-white text-3xl shadow-lg shadow-brand-600/25 disabled:opacity-50">♥</button>
+          </div>
         </div>
+      ) : available.length > 0 ? (
+        <div className="card mx-auto max-w-lg p-8 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-3xl text-emerald-600">✓</div>
+          <h2 className="mt-4 text-xl font-bold">You're all caught up</h2>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">You've reviewed all {available.length} possible matches for this week.</p>
+          <button onClick={() => void restart()} disabled={busy} className="btn-primary mt-5">↻ Refresh and start over</button>
+        </div>
+      ) : (
+        <EmptyState
+          title="No possible matches for this week"
+          description="Reciprocal matches appear when a colleague's offer fits your preferences and your offer fits theirs for the same week."
+          action={<Link to={`/schedule/new?week=${weekStart}`} className="btn-primary">Update My Schedule</Link>}
+        />
+      )}
+
+      {completed.length > 0 && (
+        <section className="space-y-3 pt-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Completed matches</h2>
+            <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">{completed.length} completed</span>
+          </div>
+          {completed.map((m) => (
+            <div key={m.id} className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/20 p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700 font-bold text-slate-700 dark:text-slate-200">
+                  {m.colleague.avatar_url ? <img src={m.colleague.avatar_url} alt="" className="h-full w-full object-cover" /> : <>{m.colleague.first_name[0]}{m.colleague.last_name[0]}</>}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{m.colleague.first_name} {m.colleague.last_name}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">{formatWeekRange(m.week_start)} · {formatTimeHHMM(m.colleague_offer.start_time)}–{formatTimeHHMM(m.colleague_offer.end_time)}</div>
+                </div>
+              </div>
+              <span className="shrink-0 text-xs font-bold text-emerald-700 dark:text-emerald-300">Completed</span>
+            </div>
+          ))}
+        </section>
       )}
     </div>
   );
