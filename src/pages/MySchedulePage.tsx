@@ -7,6 +7,7 @@ import { OfferStatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
+import { fetchPermanentSchedulePreferences, savePermanentSchedulePreferences, type PermanentSchedulePreferences } from '../services/scheduleService';
 
 export function MySchedulePage() {
   const { user } = useAuth();
@@ -15,6 +16,10 @@ export function MySchedulePage() {
   const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [permanent, setPermanent] = useState<PermanentSchedulePreferences | null>(null);
+  const [permanentDraft, setPermanentDraft] = useState({ pref1_start_time: '00:00', pref1_end_time: '09:00', pref2_start_time: '13:00', pref2_end_time: '22:00', pref3_start_time: '', pref3_end_time: '' });
+  const [savingPermanent, setSavingPermanent] = useState(false);
+  const [permanentMessage, setPermanentMessage] = useState<string | null>(null);
 
   const currentMonday = getMondayISO();
 
@@ -25,6 +30,9 @@ export function MySchedulePage() {
       const data = await fetchMyOffersAndPrefs(user.id);
       setOffers(data.offers);
       setPrefs(data.preferences);
+      const savedPermanent = await fetchPermanentSchedulePreferences(user.id);
+      setPermanent(savedPermanent);
+      if (savedPermanent) setPermanentDraft({ pref1_start_time: savedPermanent.pref1_start_time.slice(0,5), pref1_end_time: savedPermanent.pref1_end_time.slice(0,5), pref2_start_time: savedPermanent.pref2_start_time?.slice(0,5) || '', pref2_end_time: savedPermanent.pref2_end_time?.slice(0,5) || '', pref3_start_time: savedPermanent.pref3_start_time?.slice(0,5) || '', pref3_end_time: savedPermanent.pref3_end_time?.slice(0,5) || '' });
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -35,6 +43,17 @@ export function MySchedulePage() {
   useEffect(() => {
     load();
   }, [user]);
+
+  const savePermanent = async () => {
+    if (!user) return;
+    if (!permanentDraft.pref1_start_time || !permanentDraft.pref1_end_time) { setError('Add your first permanent preferred shift time.'); return; }
+    if (Boolean(permanentDraft.pref2_start_time) !== Boolean(permanentDraft.pref2_end_time) || Boolean(permanentDraft.pref3_start_time) !== Boolean(permanentDraft.pref3_end_time)) { setError('Complete both start and end times for each optional preference.'); return; }
+    setSavingPermanent(true); setError(null); setPermanentMessage(null);
+    try {
+      const payload: PermanentSchedulePreferences = { user_id: user.id, ...permanentDraft, pref2_start_time: permanentDraft.pref2_start_time || null, pref2_end_time: permanentDraft.pref2_end_time || null, pref3_start_time: permanentDraft.pref3_start_time || null, pref3_end_time: permanentDraft.pref3_end_time || null };
+      await savePermanentSchedulePreferences(payload); setPermanent(payload); setPermanentMessage('Permanent preferences saved. You will be alerted when a new published offer matches one of these shift start times.');
+    } catch (err) { setError(friendlyErrorMessage(err)); } finally { setSavingPermanent(false); }
+  };
 
   const handleWithdraw = async (offer: WeeklyOffer) => {
     if (!user || !window.confirm(`Withdraw your schedule offer for ${formatWeekRange(offer.week_start)}?`)) return;
@@ -63,6 +82,20 @@ export function MySchedulePage() {
         </div>
         <Link to="/schedule/new" className="btn-primary">+ Add Weekly Offer</Link>
       </div>
+
+      <section className="card p-5 space-y-4">
+        <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500 mt-1">Set the shift start-time ranges you always prefer. They stay saved across weeks. When a colleague publishes an offer matching one of these times, ShiftMatch adds an alert so you can open it and request a swap.</p></div>
+        {[1,2,3].map((n) => {
+          const startKey = `pref${n}_start_time` as keyof typeof permanentDraft;
+          const endKey = `pref${n}_end_time` as keyof typeof permanentDraft;
+          return <div key={n} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-sm"><span className="label-text">Preference {n} · Start</span><input type="time" className="input-field" value={permanentDraft[startKey]} onChange={(e) => setPermanentDraft((v) => ({ ...v, [startKey]: e.target.value }))} required={n === 1} /></label>
+            <label className="text-sm"><span className="label-text">Preference {n} · End</span><input type="time" className="input-field" value={permanentDraft[endKey]} onChange={(e) => setPermanentDraft((v) => ({ ...v, [endKey]: e.target.value }))} required={n === 1} /></label>
+          </div>;
+        })}
+        {permanentMessage && <p className="text-sm text-emerald-600">{permanentMessage}</p>}
+        <button type="button" onClick={() => void savePermanent()} disabled={savingPermanent} className="btn-primary">{savingPermanent ? 'Saving…' : 'Save Permanent Preferences'}</button>
+      </section>
 
       <div className="flex gap-2">
         {(['upcoming', 'past', 'all'] as const).map((tab) => (
