@@ -163,3 +163,30 @@ export async function withdrawOffer(offerId: string, userId: string): Promise<vo
     .eq('user_id', userId);
   if (error) throw error;
 }
+
+export interface PermanentSchedulePreferences {
+  user_id: string;
+  pref1_start_time: string;
+  pref1_end_time: string;
+  pref2_start_time: string | null;
+  pref2_end_time: string | null;
+  pref3_start_time: string | null;
+  pref3_end_time: string | null;
+}
+export async function fetchPermanentSchedulePreferences(userId: string): Promise<PermanentSchedulePreferences | null> {
+  const { data, error } = await requireSupabase().from('permanent_schedule_preferences').select('*').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return data as PermanentSchedulePreferences | null;
+}
+export async function savePermanentSchedulePreferences(input: PermanentSchedulePreferences): Promise<void> {
+  const { error } = await requireSupabase().from('permanent_schedule_preferences').upsert({
+    ...input,
+    pref1_start_time: formatTimeHHMM(input.pref1_start_time),
+    pref1_end_time: formatTimeHHMM(input.pref1_end_time),
+    pref2_start_time: input.pref2_start_time ? formatTimeHHMM(input.pref2_start_time) : null,
+    pref2_end_time: input.pref2_end_time ? formatTimeHHMM(input.pref2_end_time) : null,
+    pref3_start_time: input.pref3_start_time ? formatTimeHHMM(input.pref3_start_time) : null,
+    pref3_end_time: input.pref3_end_time ? formatTimeHHMM(input.pref3_end_time) : null,
+  }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
