@@ -73,12 +73,14 @@ export default function App() {
             <Route path="/swaps" element={<WithShell><SwapHistoryPage /></WithShell>} />
             <Route path="/attendance" element={<WithShell><AttendancePage /></WithShell>} />
             <Route path="/favorites" element={<WithShell><FavoritesPage /></WithShell>} />
+            <Route path="/teams" element={<WithShell><TeamManagementPage /></WithShell>} />
             <Route path="/swaps/:id" element={<WithShell><SwapDetailsPage /></WithShell>} />
             <Route path="/profile" element={<WithShell><ProfileSettingsPage /></WithShell>} />
             <Route path="/settings/notifications" element={<WithShell><NotificationSettingsPage /></WithShell>} />
             <Route path="/install" element={<WithShell><InstallAppPage /></WithShell>} />
 
             <Route path="/management" element={<WithShell requireManagement><ManagementDashboardPage /></WithShell>} />
+            <Route path="/management/teams" element={<WithShell requireManagement><TeamManagementPage /></WithShell>} />
             <Route path="/management/employees" element={<WithShell requireManagement><EmployeeManagementPage /></WithShell>} />
             <Route path="/management/schedules" element={<WithShell requireManagement><ScheduleOverviewPage /></WithShell>} />
             <Route path="/management/swaps" element={<WithShell requireManagement><SwapApprovalPage /></WithShell>} />
