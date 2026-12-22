@@ -53,6 +53,30 @@ jobs:
               raise SystemExit("Firebase google-services.json does not match com.shiftmatch.app")
           print("Firebase Android configuration validated")
           PY
+      - name: Configure Firebase Google Services Gradle plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root_gradle = Path('android/build.gradle')
+          root = root_gradle.read_text()
+          if 'com.google.gms:google-services' not in root:
+              marker = 'dependencies {'
+              if marker not in root:
+                  raise SystemExit('Could not find root Gradle dependencies block')
+              root = root.replace(marker, marker + "\n        classpath 'com.google.gms:google-services:4.4.2'", 1)
+              root_gradle.write_text(root)
+
+          app_gradle = Path('android/app/build.gradle')
+          app = app_gradle.read_text()
+          if 'com.google.gms.google-services' not in app:
+              marker = "apply plugin: 'com.android.application'"
+              if marker not in app:
+                  raise SystemExit('Could not find Android application plugin declaration')
+              app = app.replace(marker, marker + "\napply plugin: 'com.google.gms.google-services'", 1)
+              app_gradle.write_text(app)
+          print('Firebase Google Services Gradle plugin configured')
+          PY
       - name: Configure Android OAuth app link
         run: |
           python3 - <<'PY'
