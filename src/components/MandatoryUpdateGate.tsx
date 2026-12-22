@@ -33,7 +33,7 @@ export function MandatoryUpdateGate() {
       });
       if (!response.ok) throw new Error(`Update service returned HTTP ${response.status}.`);
       const data = await response.json();
-      const match = String(data.tag_name || '').match(/^android-(\\d+)$/);
+      const match = String(data.tag_name || '').match(/^android-(\d+)$/);
       const asset = Array.isArray(data.assets)
         ? data.assets.find((item: { name?: string }) => item.name === 'ShiftMatch.apk' || item.name === 'app-debug.apk')
         : null;
