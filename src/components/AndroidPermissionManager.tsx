@@ -44,7 +44,6 @@ const AndroidPermissions = registerPlugin<AndroidPermissionsBridge>('AndroidPerm
 
 
 export function AndroidPermissionSettings() {
-  const { user } = useAuth();
   const [status, setStatus] = useState<AndroidPermissionStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
