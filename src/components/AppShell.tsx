@@ -15,6 +15,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [swUpdate, setSwUpdate] = useState<ServiceWorkerRegistration | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
+  const [language, setLanguage] = useState<'en' | 'fr' | 'ar'>(() => {
+    const saved = localStorage.getItem('shiftmatch-language');
+    return saved === 'fr' || saved === 'ar' ? saved : 'en';
+  });
+
+  useEffect(() => {
+    const updateLanguage = () => {
+      const saved = localStorage.getItem('shiftmatch-language');
+      setLanguage(saved === 'fr' || saved === 'ar' ? saved : 'en');
+    };
+    window.addEventListener('shiftmatch:language-change', updateLanguage);
+    return () => window.removeEventListener('shiftmatch:language-change', updateLanguage);
+  }, []);
 
   const loadBadges = useCallback(async () => {
     if (!user || !supabase) return;
@@ -125,14 +138,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   };
 
+  const labels = language === 'fr'
+    ? { home: 'Accueil', schedule: 'Mon planning', matches: 'Correspondances', offers: 'Offres', messages: 'Messages', alerts: 'Alertes', profile: 'Profil', management: 'Gestion' }
+    : language === 'ar'
+    ? { home: 'الرئيسية', schedule: 'جدولي', matches: 'التطابقات', offers: 'عروض التبديل', messages: 'الرسائل', alerts: 'التنبيهات', profile: 'الملف الشخصي', management: 'الإدارة' }
+    : { home: 'Home', schedule: 'My Schedule', matches: 'Matches', offers: 'Swap Offers', messages: 'Messages', alerts: 'Alerts', profile: 'Profile', management: 'Management' };
+
   const navItems = [
-    { to: '/', label: 'Home', icon: HomeIcon, badge: 0 },
-    { to: '/schedule', label: 'My Schedule', icon: CalendarIcon, badge: 0 },
-    { to: '/matches', label: 'Matches', icon: MatchIcon, badge: 0 },
-    { to: '/offers', label: 'Swap Offers', icon: CalendarIcon, badge: 0 },
-    { to: '/messages', label: 'Messages', icon: ChatIcon, badge: unreadMessages },
-    { to: '/notifications', label: 'Alerts', icon: BellIcon, badge: unreadAlerts },
-    { to: '/profile', label: 'Profile', icon: UserIcon, badge: 0 },
+    { to: '/', label: labels.home, icon: HomeIcon, badge: 0 },
+    { to: '/schedule', label: labels.schedule, icon: CalendarIcon, badge: 0 },
+    { to: '/matches', label: labels.matches, icon: MatchIcon, badge: 0 },
+    { to: '/offers', label: labels.offers, icon: CalendarIcon, badge: 0 },
+    { to: '/messages', label: labels.messages, icon: ChatIcon, badge: unreadMessages },
+    { to: '/notifications', label: labels.alerts, icon: BellIcon, badge: unreadAlerts },
+    { to: '/profile', label: labels.profile, icon: UserIcon, badge: 0 },
   ];
 
   const renderBadge = (count: number) =>
@@ -197,7 +216,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
             >
               <ShieldIcon className="w-5 h-5" />
-              Management
+              {labels.management}
             </NavLink>
           )}
         </nav>
