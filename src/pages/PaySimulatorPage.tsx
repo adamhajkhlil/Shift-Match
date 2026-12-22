@@ -42,7 +42,6 @@ function annualTax(income: number) {
   return tax;
 }
 function dateLabel(date: string) { return new Intl.DateTimeFormat('fr-TN', { weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(date + 'T12:00:00Z')); }
-function num(v: number) { return Number.isFinite(v) ? v : 0; }
 function Field({ label, value, onChange, suffix, step = '0.01', min = '0' }: { label: string; value: number; onChange: (v:number)=>void; suffix?:string; step?:string; min?:string }) {
   return <label className="block min-w-0"><span className="label-text">{label}</span><div className="flex items-center gap-2"><input className="input-field" type="number" min={min} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}/>{suffix && <span className="text-xs text-slate-500 whitespace-nowrap">{suffix}</span>}</div></label>;
 }
