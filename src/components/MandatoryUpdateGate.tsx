@@ -78,16 +78,13 @@ export function MandatoryUpdateGate() {
     await Browser.open({ url: release.downloadUrl, presentationStyle: 'fullscreen' });
   };
 
-  if (checking) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 text-white"><div className="text-center p-8"><div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-white/30 border-t-white" /><h1 className="text-xl font-bold">Checking for updates</h1><p className="mt-2 text-sm text-slate-300">Please wait while ShiftMatch verifies this version.</p></div></div>;
-  }
+  // Keep the existing app visible during background update checks to avoid a startup flash.
+  if (checking) return null;
 
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div><h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1><p className="mt-3 text-sm text-slate-600">You must install version {release.build} before continuing. This update includes the latest fixes and features.</p><button className="btn-primary mt-6 w-full justify-center" onClick={install}>Download and install update</button><p className="mt-3 text-xs text-slate-500">Android may ask you to allow installs from this source and confirm installation. Return to ShiftMatch after installing.</p></div></div>;
   }
 
-  if (error) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><h1 className="text-xl font-bold">Update check required</h1><p className="mt-3 text-sm text-slate-600">{error}</p><button className="btn-primary mt-6 w-full justify-center" onClick={check}>Retry</button></div></div>;
-  }
+  // A transient GitHub/API outage must not blank the app; retry on the next resume or interval.
   return null;
 }
