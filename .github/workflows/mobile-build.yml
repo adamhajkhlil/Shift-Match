@@ -298,11 +298,11 @@ jobs:
               source = activity.read_text()
               if "AndroidPermissionsPlugin.class" not in source:
                   if "import android.os.Bundle;" not in source:
-                      source = source.replace("package com.shiftmatch.app;", "package com.shiftmatch.app;\\n\\nimport android.os.Bundle;")
+                      source = source.replace("package com.shiftmatch.app;", "package com.shiftmatch.app;\n\nimport android.os.Bundle;")
                   if "void onCreate(" in source:
-                      source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(AndroidPermissionsPlugin.class);\\n        super.onCreate(savedInstanceState);")
+                      source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(AndroidPermissionsPlugin.class);\n        super.onCreate(savedInstanceState);")
                   else:
-                      source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(Bundle savedInstanceState) {\\n        registerPlugin(AndroidPermissionsPlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }")
+                      source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(AndroidPermissionsPlugin.class);\n        super.onCreate(savedInstanceState);\n    }")
                   activity.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
