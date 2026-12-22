@@ -313,20 +313,15 @@ export function NotificationSettingsPage() {
         <div className="border-t border-slate-200 dark:border-slate-700 pt-3 space-y-3">
           <h3 className="font-semibold text-sm">Urgent notification behavior</h3>
           <label className="flex items-center justify-between gap-3 text-sm">
-            <span>Urgent full-screen style for incoming calls</span>
-            <input type="checkbox" checked={prefs.urgent_call_alerts !== false} onChange={(e) => void saveToggles({ ...prefs, urgent_call_alerts: e.target.checked })} className="w-4 h-4 accent-brand-600" />
-          </label>
-          <label className="flex items-center justify-between gap-3 text-sm">
             <span>Urgent / high-priority alerts for other events</span>
             <input type="checkbox" checked={prefs.urgent_alerts !== false} onChange={(e) => void saveToggles({ ...prefs, urgent_alerts: e.target.checked })} className="w-4 h-4 accent-brand-600" />
           </label>
           {isNativeAndroid() && (
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void testNativeNotification(false).then(ok => setStatus(ok ? 'Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test selected sound</button>
-              <button type="button" onClick={() => void testNativeNotification(true).then(ok => setStatus(ok ? 'Urgent Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test urgent alert</button>
             </div>
           )}
-          <p className="text-xs text-slate-500 dark:text-slate-400">Urgent Android alerts use a separate high-importance notification channel. You can still change sound, pop-up display and lock-screen visibility in Android notification settings.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Call alerts now use the same notification channel as other ShiftMatch alerts. Android controls sound, pop-up display and lock-screen visibility in system settings.</p>
         </div>
       </div>
     </div>
