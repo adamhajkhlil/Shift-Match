@@ -30,6 +30,7 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { TeamManagementPage } from './pages/management/TeamManagementPage';
 import { InstallAppPage } from './pages/InstallAppPage';
 import { AppPermissionsPage } from './pages/AppPermissionsPage';
+import { PaySimulatorPage } from './pages/PaySimulatorPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
 import { ManagementDashboardPage } from './pages/management/ManagementDashboardPage';
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="/setup-owner" element={<OwnerSetupPage />} />
 
             <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />
+            <Route path="/pay-simulator" element={<WithShell><PaySimulatorPage /></WithShell>} />
             <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
             <Route path="/schedule/new" element={<WithShell><ScheduleOfferFormPage /></WithShell>} />
             <Route path="/matches" element={<WithShell><MatchesPage /></WithShell>} />
