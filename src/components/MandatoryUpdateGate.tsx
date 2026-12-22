@@ -14,13 +14,11 @@ export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [checking, setChecking] = useState(true);
   const [hasCompletedInitialCheck, setHasCompletedInitialCheck] = useState(false);
-  const [checkError, setCheckError] = useState<string | null>(null);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
 
   const check = useCallback(async () => {
     if (!isAndroidApp()) return;
     setChecking(true);
-    setCheckError(null);
     try {
       // The embedded number is injected by the APK workflow and matches its
       // android-N release tag. Capacitor's AppInfo.build can report the package
@@ -64,11 +62,7 @@ export function MandatoryUpdateGate() {
       if (latestBuild > current) setRelease({ build: latestBuild, downloadUrl });
       else setRelease(null);
     } catch (error) {
-      const message = error instanceof Error
-        ? (error.name === 'AbortError' ? 'The update check timed out. Check your internet connection and retry.' : error.message)
-        : 'Unknown update-check error.';
-      console.error('ShiftMatch mandatory update check failed:', error);
-      setCheckError(message);
+      console.error('ShiftMatch mandatory update check failed:', error instanceof Error && error.name === 'AbortError' ? 'The update check timed out.' : error);
       setRelease(null);
     } finally {
       setChecking(false);
