@@ -50,6 +50,7 @@ export function NotificationSettingsPage() {
     setPrefs({ reaction_alerts: true, call_alerts: true, urgent_call_alerts: true, urgent_alerts: true, ...saved });
     setMode(saved.delivery_mode || (saved.push_enabled ? 'both' : 'banner'));
     setNotificationSound(saved.notification_sound || 'default');
+    if (nativeAndroid) void Preferences.set({ key: 'shiftmatch.notification-sound', value: saved.notification_sound || 'default' });
   }, [profile?.notification_preferences]);
 
   useEffect(() => {
@@ -319,7 +320,7 @@ export function NotificationSettingsPage() {
           </label>
           {isNativeAndroid() && (
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => void testNativeNotification(false).then(ok => setStatus(ok ? 'Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test Android notification</button>
+              <button type="button" onClick={() => void testNativeNotification(false).then(ok => setStatus(ok ? 'Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test selected sound</button>
               <button type="button" onClick={() => void testNativeNotification(true).then(ok => setStatus(ok ? 'Urgent Android notification test scheduled.' : 'Android notification permission is not enabled.'))} className="btn-secondary text-sm">Test urgent alert</button>
             </div>
           )}
