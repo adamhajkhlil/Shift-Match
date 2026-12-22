@@ -231,11 +231,11 @@ Deno.serve(async (req: Request) => {
       subs = data || [];
     }
 
-    let fcmDevices: Array<{ id: string; token: string }> = [];
+    let fcmDevices: Array<{ id: string; token: string; user_id: string }> = [];
     if (hasFcm) {
       const { data, error } = await admin
         .from('device_push_tokens')
-        .select('id, token')
+        .select('id, token, user_id')
         .in('user_id', enabledIds);
       if (error) {
         console.error('send-push: Android FCM token lookup failed', error.message);
@@ -293,6 +293,9 @@ Deno.serve(async (req: Request) => {
           : route === '/registration' ? '/management/employees?tab=pending' : route;
         await Promise.all(fcmDevices.map(async (device) => {
           try {
+            const recipientPrefs = (profiles || []).find((p: { id: string }) => p.id === device.user_id)?.notification_preferences || {};
+            const selectedSound = recipientPrefs.notification_sound;
+            const normalChannel = selectedSound === 'chime' ? 'shiftmatch_alerts_chime' : selectedSound === 'soft' ? 'shiftmatch_alerts_soft' : 'shiftmatch_alerts';
             const response = await fetch(
               `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
               {
@@ -317,7 +320,7 @@ Deno.serve(async (req: Request) => {
                     android: {
                       priority: 'HIGH',
                       notification: {
-                        channel_id: isCall ? 'shiftmatch_urgent' : 'shiftmatch_alerts',
+                        channel_id: isCall ? 'shiftmatch_urgent' : normalChannel,
                         sound: 'default',
                         visibility: 'PUBLIC',
                         tag: String(tag || 'shiftmatch-update'),
