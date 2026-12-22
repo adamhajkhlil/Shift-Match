@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
-import { getOrCreatePrivateConversation } from '../services/messageService';
 import type { AppRole, Profile } from '../types/database';
 import { RoleBadge } from '../components/StatusBadge';
 import { friendlyErrorMessage } from '../utils/errors';
@@ -48,14 +47,7 @@ export function DirectoryPage() {
     load();
   }, []);
 
-  const handleMessage = async (otherId: string) => {
-    try {
-      const convId = await getOrCreatePrivateConversation(otherId);
-      navigate(`/messages/${convId}`);
-    } catch (err) {
-      setError(friendlyErrorMessage(err));
-    }
-  };
+
 
   const filtered = entries.filter((e) =>
     `${e.first_name} ${e.last_name}`.toLowerCase().includes(search.trim().toLowerCase())
