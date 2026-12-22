@@ -136,6 +136,8 @@ export interface MatchRecord {
   user_b_matched_pref: 1 | 2 | 3;
   days_off_match_a: boolean;
   days_off_match_b: boolean;
+  match_score: number;
+  match_reasons: string[];
   is_active: boolean;
   created_at: string;
   updated_at: string;
