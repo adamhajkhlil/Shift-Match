@@ -204,14 +204,13 @@ jobs:
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
           import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
           
           @CapacitorPlugin(
               name = "AndroidPermissions",
               permissions = {
-                  @Permission(alias = "callMedia", strings = {
-                      Manifest.permission.RECORD_AUDIO,
-                      Manifest.permission.CAMERA
-                  })
+                  @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO }),
+                  @Permission(alias = "camera", strings = { Manifest.permission.CAMERA })
               }
           )
           public class AndroidPermissionsPlugin extends Plugin {
@@ -258,14 +257,25 @@ jobs:
           
               @PluginMethod
               public void requestCallMedia(PluginCall call) {
-                  requestPermissionForAlias("callMedia", call, "callMediaResult");
+                  requestPermissionForAlias("microphone", call, "microphoneResult");
               }
           
               @PermissionCallback
-              private void callMediaResult(PluginCall call) {
+              private void microphoneResult(PluginCall call) {
                   JSObject result = new JSObject();
-                  result.put("microphone", getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
-                  result.put("camera", getContext().checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
+                  result.put("granted", getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+                  call.resolve(result);
+              }
+
+              @PluginMethod
+              public void requestCamera(PluginCall call) {
+                  requestPermissionForAlias("camera", call, "cameraResult");
+              }
+
+              @PermissionCallback
+              private void cameraResult(PluginCall call) {
+                  JSObject result = new JSObject();
+                  result.put("granted", getContext().checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
                   call.resolve(result);
               }
           }
@@ -287,7 +297,12 @@ jobs:
           else:
               source = activity.read_text()
               if "AndroidPermissionsPlugin.class" not in source:
-                  source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(AndroidPermissionsPlugin.class);\n        super.onCreate(savedInstanceState);")
+                  if "import android.os.Bundle;" not in source:
+                      source = source.replace("package com.shiftmatch.app;", "package com.shiftmatch.app;\\n\\nimport android.os.Bundle;")
+                  if "void onCreate(" in source:
+                      source = source.replace("super.onCreate(savedInstanceState);", "registerPlugin(AndroidPermissionsPlugin.class);\\n        super.onCreate(savedInstanceState);")
+                  else:
+                      source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(Bundle savedInstanceState) {\\n        registerPlugin(AndroidPermissionsPlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }")
                   activity.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
