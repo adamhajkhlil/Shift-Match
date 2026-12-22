@@ -16,6 +16,17 @@ export function SwapDetailsPage() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
+
+  const shareSwap = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) await navigator.share({ title: 'ShiftMatch swap details', text: 'View this ShiftMatch swap request', url });
+      else { await navigator.clipboard.writeText(url); setShareMessage('Share link copied.'); }
+    } catch (shareError) {
+      if (shareError instanceof Error && shareError.name !== 'AbortError') setShareMessage('Could not share this link from this browser.');
+    }
+  };
 
   const load = async () => {
     if (!id) return;
@@ -82,7 +93,8 @@ export function SwapDetailsPage() {
 
   return (
     <div className="space-y-5 max-w-2xl">
-      <Link to="/swaps" className="text-sm font-semibold text-brand-600 hover:underline">← Back to swap history</Link>
+      <div className="flex items-center justify-between gap-3"><Link to="/swaps" className="text-sm font-semibold text-brand-600 hover:underline">← Back to swap history</Link><button type="button" onClick={() => void shareSwap()} className="btn-secondary text-xs">Share swap</button></div>
+      {shareMessage && <p className="text-xs text-emerald-600">{shareMessage}</p>}
 
       <div className="card p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
