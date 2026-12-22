@@ -48,7 +48,7 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
 
   if (supabase) {
     supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) void registerNativePushIfEnabled(session.user.id);
+      if (session?.user) window.setTimeout(() => void registerNativePushIfEnabled(session.user.id), 0);
     });
     void supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) void registerNativePushIfEnabled(data.session.user.id);
