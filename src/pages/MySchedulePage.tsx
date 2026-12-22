@@ -156,13 +156,13 @@ export function MySchedulePage() {
                   </div>
 
                   {pref && (
-                    <div className="rounded-xl bg-brand-50/60 dark:bg-brand-950/30 p-3">
-                      <div className="text-xs font-semibold uppercase text-brand-700 dark:text-brand-300 mb-1">Wanting</div>
-                      <div>Pref 1: <span className="font-semibold">{formatTimeHHMM(pref.pref1_start_time)}–{formatTimeHHMM(pref.pref1_end_time)}</span></div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800 p-3 text-slate-900 dark:text-white">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-brand-800 dark:text-brand-100 mb-1">Wanting</div>
+                      <div className="text-sm text-slate-900 dark:text-white">Pref 1: <span className="font-semibold">{formatTimeHHMM(pref.pref1_start_time)}–{formatTimeHHMM(pref.pref1_end_time)}</span></div>
                       {pref.pref2_start_time && pref.pref2_end_time && (
-                        <div>Pref 2: <span className="font-semibold">{formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}</span></div>
+                        <div className="text-sm text-slate-700 dark:text-slate-100">Pref 2: <span className="font-semibold">{formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}</span></div>
                       )}
-                      <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                      <div className="text-xs text-slate-600 dark:text-slate-200 mt-0.5">
                         Off: {formatShortDay(pref.pref_day_off_1)}, {formatShortDay(pref.pref_day_off_2)}
                       </div>
                     </div>
