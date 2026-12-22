@@ -16,7 +16,6 @@ export function MySchedulePage() {
   const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [permanent, setPermanent] = useState<PermanentSchedulePreferences | null>(null);
   const [permanentDraft, setPermanentDraft] = useState({ pref1_start_time: '00:00', pref1_end_time: '09:00', pref2_start_time: '13:00', pref2_end_time: '22:00', pref3_start_time: '', pref3_end_time: '' });
   const [savingPermanent, setSavingPermanent] = useState(false);
   const [permanentMessage, setPermanentMessage] = useState<string | null>(null);
@@ -31,7 +30,6 @@ export function MySchedulePage() {
       setOffers(data.offers);
       setPrefs(data.preferences);
       const savedPermanent = await fetchPermanentSchedulePreferences(user.id);
-      setPermanent(savedPermanent);
       if (savedPermanent) setPermanentDraft({ pref1_start_time: savedPermanent.pref1_start_time.slice(0,5), pref1_end_time: savedPermanent.pref1_end_time.slice(0,5), pref2_start_time: savedPermanent.pref2_start_time?.slice(0,5) || '', pref2_end_time: savedPermanent.pref2_end_time?.slice(0,5) || '', pref3_start_time: savedPermanent.pref3_start_time?.slice(0,5) || '', pref3_end_time: savedPermanent.pref3_end_time?.slice(0,5) || '' });
     } catch (err) {
       setError(friendlyErrorMessage(err));
@@ -51,7 +49,7 @@ export function MySchedulePage() {
     setSavingPermanent(true); setError(null); setPermanentMessage(null);
     try {
       const payload: PermanentSchedulePreferences = { user_id: user.id, ...permanentDraft, pref2_start_time: permanentDraft.pref2_start_time || null, pref2_end_time: permanentDraft.pref2_end_time || null, pref3_start_time: permanentDraft.pref3_start_time || null, pref3_end_time: permanentDraft.pref3_end_time || null };
-      await savePermanentSchedulePreferences(payload); setPermanent(payload); setPermanentMessage('Permanent preferences saved. You will be alerted when a new published offer matches one of these shift start times.');
+      await savePermanentSchedulePreferences(payload); setPermanentMessage('Permanent preferences saved. You will be alerted when a new published offer matches one of these shift start times.');
     } catch (err) { setError(friendlyErrorMessage(err)); } finally { setSavingPermanent(false); }
   };
 
