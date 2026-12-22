@@ -5,6 +5,7 @@ import { requireSupabase } from '../lib/supabase';
 import type { AppRole, Profile } from '../types/database';
 import { RoleBadge } from '../components/StatusBadge';
 import { friendlyErrorMessage } from '../utils/errors';
+import { getOrCreatePrivateConversation } from '../services/messageService';
 
 interface DirectoryEntry extends Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'availability_note' | 'show_phone_to_colleagues' | 'phone'> {
   role: AppRole;
@@ -48,6 +49,15 @@ export function DirectoryPage() {
   }, []);
 
 
+
+  const handleMessage = async (personId: string) => {
+    try {
+      const conversationId = await getOrCreatePrivateConversation(personId);
+      navigate(`/messages/${conversationId}`);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    }
+  };
 
   const filtered = entries.filter((e) =>
     `${e.first_name} ${e.last_name}`.toLowerCase().includes(search.trim().toLowerCase())
