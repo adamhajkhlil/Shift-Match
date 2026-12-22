@@ -73,7 +73,6 @@ export async function showNativeNotification(input: {
   const allowed = await requestNativeNotificationPermission();
   if (!allowed) return false;
   await initializeNativeNotifications();
-  const urgent = Boolean(input.urgent);
   const savedSound = await Preferences.get({ key: 'shiftmatch.notification-sound' });
   const normalChannel = savedSound.value === 'chime' ? CHIME_CHANNEL : savedSound.value === 'soft' ? SOFT_CHANNEL : NORMAL_CHANNEL;
   await LocalNotifications.schedule({
