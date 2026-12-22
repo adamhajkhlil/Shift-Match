@@ -29,7 +29,6 @@ import { AttendancePage } from './pages/AttendancePage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { TeamManagementPage } from './pages/management/TeamManagementPage';
 import { InstallAppPage } from './pages/InstallAppPage';
-import { AndroidPermissionManager } from './components/AndroidPermissionManager';
 import { AppPermissionsPage } from './pages/AppPermissionsPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
@@ -53,7 +52,6 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <AndroidPermissionManager />
         <MandatoryUpdateGate />
         <BrowserRouter>
           <Routes>
