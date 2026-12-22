@@ -13,6 +13,7 @@ const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform
 export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [checking, setChecking] = useState(true);
+  const [hasCompletedInitialCheck, setHasCompletedInitialCheck] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
 
@@ -71,6 +72,7 @@ export function MandatoryUpdateGate() {
       setRelease(null);
     } finally {
       setChecking(false);
+      setHasCompletedInitialCheck(true);
     }
   }, []);
 
@@ -105,7 +107,7 @@ export function MandatoryUpdateGate() {
 
   // Do not hold the entire app hostage while the version service responds.
   // If a newer build is confirmed, the required-update screen below still blocks access.
-  if (checking) return null;
+  if (checking) return hasCompletedInitialCheck ? <AndroidPermissionManager /> : null;
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div><h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1><p className="mt-3 text-sm text-slate-600">Installed build: {installedBuild}. Required version: {release.build}. You must install this update before using ShiftMatch.</p><button className="btn-primary mt-6 w-full justify-center" onClick={install}>Download and install update</button><p className="mt-3 text-xs text-slate-500">After downloading, open the APK and confirm installation. Return to ShiftMatch when installation finishes.</p></div></div>;
   }
