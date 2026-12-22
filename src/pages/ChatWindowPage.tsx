@@ -243,7 +243,35 @@ export function ChatWindowPage() {
       const pc = await createPeer(type);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await callChRef.current.send({ type: 'broadcast', event: 'call-offer', payload: { fromId: user.id, fromName: profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Colleague', type, sdp: offer } });
+      const callerName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Colleague';
+      await callChRef.current.send({ type: 'broadcast', event: 'call-offer', payload: { fromId: user.id, fromName: callerName, type, sdp: offer } });
+      // Realtime broadcasts only reach connected clients. Send a high-priority
+      // remote push as well so an offline/closed Android recipient is alerted.
+      void (async () => {
+        try {
+          const { data: members, error: membersError } = await requireSupabase()
+            .from('conversation_members')
+            .select('user_id')
+            .eq('conversation_id', conversationId!)
+            .neq('user_id', user.id);
+          if (membersError) throw membersError;
+          const recipientIds = (members || []).map((member: { user_id: string }) => member.user_id);
+          if (recipientIds.length === 0) return;
+          await requireSupabase().functions.invoke('send-push', {
+            body: {
+              userIds: recipientIds,
+              title: `${callerName} is calling`,
+              body: `Incoming ${type} call`,
+              url: `/messages/${conversationId}`,
+              tag: `call-${conversationId}`,
+              kind: 'incoming_call',
+              callId: crypto.randomUUID(),
+            },
+          });
+        } catch (pushError) {
+          console.warn('Could not send incoming call push notification', pushError);
+        }
+      })();
     } catch (err) { cleanupCall(); setError(friendlyErrorMessage(err)); }
   };
 
