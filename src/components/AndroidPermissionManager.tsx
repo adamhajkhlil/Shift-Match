@@ -71,11 +71,17 @@ export function AndroidPermissionSettings() {
     { key: 'fullscreen', title: 'Full-screen incoming calls', ok: status?.fullScreenIntent !== false, why: 'Allows Android to display the incoming-call screen over the lock screen. Android 14+ requires this special access.', action: () => run('fullscreen', async () => { await AndroidPermissions.openFullScreenSettings(); }) },
   ];
   return <section className="card p-5 space-y-4">
-    <div><h2 className="font-bold text-base">App permissions</h2><p className="text-xs text-slate-500 mt-1">Check and manage the Android access ShiftMatch needs. Android controls the final permission state.</p></div>
+    <div><h2 className="font-bold text-base">Notifications & App Permissions</h2><p className="text-xs text-slate-500 mt-1">Check and manage the Android access ShiftMatch needs. Android controls the final permission state.</p></div>
     {rows.map((row) => <div key={row.key} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
       <div className="flex items-center justify-between gap-3"><span className="font-semibold text-sm">{row.title}</span><span className={row.ok ? 'text-xs font-semibold text-emerald-600' : 'text-xs font-semibold text-amber-600'}>{status ? (row.ok ? 'Allowed' : 'Not allowed') : 'Checking…'}</span></div>
       <p className="text-xs text-slate-500">{row.why}</p>
-      <div className="flex gap-2"><button type="button" disabled={busy !== null} onClick={() => void row.action()} className="btn-secondary text-sm">{busy === row.key ? 'Opening…' : row.ok ? 'Manage in Android settings' : 'Enable permission'}</button></div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs text-slate-500">{row.ok ? "Currently enabled" : "Currently disabled"}</span>
+        <button type="button" role="switch" aria-checked={Boolean(row.ok)} aria-label={"Open Android settings to " + (row.ok ? "disable " : "enable ") + row.title} disabled={busy !== null} onClick={() => void row.action()} className={"relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 " + (row.ok ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-600")}>
+          <span className={"inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform " + (row.ok ? "translate-x-6" : "translate-x-1")} />
+        </button>
+      </div>
+      <p className="text-[11px] text-slate-400">The switch opens Android permission controls. Android does not allow apps to flip protected permissions themselves.</p>
     </div>)}
     <button type="button" onClick={() => void run('refresh', refresh)} disabled={busy !== null} className="text-sm text-brand-600 font-semibold">Refresh permission status</button>
     <p className="text-xs text-slate-500">To disable an allowed permission, open its Android settings and switch it off. Apps cannot revoke Android permissions on your behalf.</p>
