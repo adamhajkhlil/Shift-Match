@@ -12,6 +12,7 @@ export function TeamManagementPage() {
   const { user, isManagement } = useAuth();
   const [teams,setTeams] = useState<Team[]>([]);
   const [canManageTeams,setCanManageTeams] = useState(isManagement);
+  const [canViewTeams,setCanViewTeams] = useState(isManagement);
   const [employees,setEmployees] = useState<Employee[]>([]);
   const [name,setName] = useState('');
   const [description,setDescription] = useState('');
@@ -20,12 +21,11 @@ export function TeamManagementPage() {
   const [error,setError] = useState<string|null>(null);
   const [message,setMessage] = useState<string|null>(null);
 
-  const load = async () => {
+  const load = async (manage = isManagement) => {
     const sb=requireSupabase();
-    const [{data:teamData,error:teamError},{data:employeeData,error:employeeError}]=await Promise.all([
-      sb.from('teams').select('id,name,description,team_members(user_id,member_role,profile:profiles!team_members_user_id_fkey(id,first_name,last_name,avatar_url))').order('name'),
-      sb.from('profiles').select('id,first_name,last_name,avatar_url').eq('status','approved').order('first_name'),
-    ]);
+    const teamPromise=sb.from('teams').select('id,name,description,team_members(user_id,member_role,profile:profiles!team_members_user_id_fkey(id,first_name,last_name,avatar_url))').order('name');
+    const employeePromise=manage ? sb.from('profiles').select('id,first_name,last_name,avatar_url').eq('status','approved').order('first_name') : Promise.resolve({data:[],error:null});
+    const [{data:teamData,error:teamError},{data:employeeData,error:employeeError}]=await Promise.all([teamPromise,employeePromise]);
     if(teamError)throw teamError;if(employeeError)throw employeeError;
     setTeams((teamData||[]) as Team[]);setEmployees((employeeData||[]) as Employee[]);
   };
@@ -39,8 +39,11 @@ export function TeamManagementPage() {
         if(err)throw err;
         allowed=Boolean(data?.length);
       }
-      if(active)setCanManageTeams(allowed);
-      if(allowed)await load();
+      const {data:memberships,error:membershipError}=isManagement ? {data:[],error:null} : await requireSupabase().from('team_members').select('team_id,member_role').eq('user_id',user.id);
+      if(membershipError)throw membershipError;
+      const canView=isManagement||Boolean(memberships?.length);
+      if(active){setCanManageTeams(allowed||Boolean(memberships?.some((m:any)=>m.member_role==='manager')));setCanViewTeams(canView);}
+      if(canView)await load(allowed||Boolean(memberships?.some((m:any)=>m.member_role==='manager')));
     };
     void initialize().catch(e=>active&&setError(friendlyErrorMessage(e)));
     return()=>{active=false;};
@@ -66,7 +69,7 @@ export function TeamManagementPage() {
     catch(e){setError(friendlyErrorMessage(e));}finally{setBusy(false);}
   };
 
-  if(!canManageTeams)return <div className="card p-5 text-sm text-slate-500">Team manager permission is required to manage teams.</div>;
+  if(!canViewTeams)return <div className="card p-5 text-sm text-slate-500">You are not assigned to a team yet.</div>;
   return <div className="space-y-5">
     <div><h1 className="text-2xl font-bold">Team Management</h1><p className="text-sm text-slate-600 dark:text-slate-400">Create teams, assign approved employees, and appoint team managers.</p></div>
     {error&&<div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
@@ -87,10 +90,10 @@ export function TeamManagementPage() {
             const person=member.profile;
             return <div key={member.user_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-2">
               <div className="flex items-center gap-2 min-w-0">{person&&<PersonAvatar name={person.first_name+' '+person.last_name} avatarUrl={person.avatar_url}/>}<span className="text-sm font-medium truncate">{person?person.first_name+' '+person.last_name:'Employee'}</span></div>
-              <div className="flex items-center gap-2"><select aria-label="Team role" className="input-field w-auto py-1.5 text-xs" value={member.member_role} onChange={e=>void setRole(team.id,member.user_id,e.target.value as 'member'|'manager')} disabled={busy}><option value="member">Member</option><option value="manager">Team manager</option></select><button type="button" className="text-xs font-semibold text-red-600" disabled={busy} onClick={()=>void removeMember(team.id,member.user_id)}>Remove</button></div>
+              {canManageTeams && <div className="flex items-center gap-2"><select aria-label="Team role" className="input-field w-auto py-1.5 text-xs" value={member.member_role} onChange={e=>void setRole(team.id,member.user_id,e.target.value as 'member'|'manager')} disabled={busy}><option value="member">Member</option><option value="manager">Team manager</option></select><button type="button" className="text-xs font-semibold text-red-600" disabled={busy} onClick={()=>void removeMember(team.id,member.user_id)}>Remove</button></div>}
             </div>;
           })}</div>
-          <div className="flex gap-2 border-t border-slate-200 dark:border-slate-800 pt-3"><select className="input-field flex-1 py-2" aria-label={'Add member to '+team.name} value={memberChoice[team.id]||''} onChange={e=>setMemberChoice(v=>({...v,[team.id]:e.target.value}))}><option value="">Choose an approved employee…</option>{available.map(e=><option key={e.id} value={e.id}>{e.first_name} {e.last_name}</option>)}</select><button type="button" className="btn-primary text-xs" disabled={busy||!memberChoice[team.id]} onClick={()=>void addMember(team.id)}>Add</button></div>
+          {canManageTeams && <div className="flex gap-2 border-t border-slate-200 dark:border-slate-800 pt-3"><select className="input-field flex-1 py-2" aria-label={'Add member to '+team.name} value={memberChoice[team.id]||''} onChange={e=>setMemberChoice(v=>({...v,[team.id]:e.target.value}))}><option value="">Choose an approved employee…</option>{available.map(e=><option key={e.id} value={e.id}>{e.first_name} {e.last_name}</option>)}</select><button type="button" className="btn-primary text-xs" disabled={busy||!memberChoice[team.id]} onClick={()=>void addMember(team.id)}>Add</button></div>}
         </article>;
       })}
     </section>
