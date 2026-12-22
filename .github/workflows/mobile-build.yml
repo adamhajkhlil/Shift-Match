@@ -175,11 +175,16 @@ jobs:
               raise SystemExit("Could not set Android versionCode/versionName")
           path.write_text(content)
           PY
-      - name: Restore persistent Android app signing key
-        uses: actions/cache@v5
+      - name: Restore original Android signing key used by installed builds
+        uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: shiftmatch-android-debug-signing-key-v1
+      - name: Preserve original signing key in current cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: shiftmatch-android-debug-signing-key-v2
       - name: Prepare Android SDK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
