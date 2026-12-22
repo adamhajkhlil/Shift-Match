@@ -490,6 +490,34 @@ jobs:
             --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
             --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
             --latest
+      - name: Publish update manifest on an independent static endpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          WORKDIR="$(mktemp -d)"
+          if git clone --quiet --depth 1 --branch release-manifest "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$WORKDIR"; then
+            cd "$WORKDIR"
+          else
+            mkdir -p "$WORKDIR"
+            cd "$WORKDIR"
+            git init --quiet
+            git checkout -b release-manifest
+            git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          cat > latest-version.json <<EOF
+          {
+            "build": ${GITHUB_RUN_NUMBER},
+            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/app-debug.apk"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest-version.json
+          if ! git diff --cached --quiet; then
+            git commit --quiet -m "Publish Android build ${GITHUB_RUN_NUMBER} update manifest"
+            git push --quiet origin HEAD:release-manifest
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: ShiftMatch-Android-APK
