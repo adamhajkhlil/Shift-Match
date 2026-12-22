@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useAuth } from '../hooks/useAuth';
 import { requestNativeNotificationPermission } from '../services/nativeNotifications';
@@ -38,6 +38,7 @@ export function AndroidPermissionManager() {
   const [status, setStatus] = useState<AndroidPermissionStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const mediaPromptStarted = useRef(false);
   const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
   const refresh = async () => {
@@ -47,6 +48,22 @@ export function AndroidPermissionManager() {
   };
 
   useEffect(() => { void refresh(); }, [nativeAndroid]);
+
+  // Request both media permissions on first app launch, before the user starts a call.
+  useEffect(() => {
+    if (!nativeAndroid || !status || mediaPromptStarted.current) return;
+    if (status.microphone && status.camera) return;
+    mediaPromptStarted.current = true;
+    void (async () => {
+      try {
+        if (!status.microphone) await AndroidPermissions.requestMicrophone();
+        if (!status.camera) await AndroidPermissions.requestCamera();
+        await refresh();
+      } catch (error) {
+        console.warn('Android call-media permission request was not completed', error);
+      }
+    })();
+  }, [nativeAndroid, status]);
 
   if (!nativeAndroid || !status || (status.notifications && dismissed)) return null;
   if (status.notifications) return null;
