@@ -9,10 +9,13 @@ type AndroidPermissionStatus = {
   microphone: boolean;
   camera: boolean;
   sdk: number;
+  fullScreenIntent?: boolean;
+  supportsFullScreenSetting?: boolean;
 };
 type AndroidPermissionsBridge = {
   getStatus(): Promise<AndroidPermissionStatus>;
   openAppSettings(): Promise<void>;
+  openFullScreenSettings(): Promise<void>;
   requestMicrophone(): Promise<{ granted: boolean }>;
   requestCamera(): Promise<{ granted: boolean }>;
 };
@@ -65,8 +68,8 @@ export function AndroidPermissionManager() {
     })();
   }, [nativeAndroid, status]);
 
-  if (!nativeAndroid || !status || (status.notifications && dismissed)) return null;
-  if (status.notifications) return null;
+  if (!nativeAndroid || !status || (status.notifications && dismissed && status.fullScreenIntent !== false)) return null;
+  if (status.notifications && status.fullScreenIntent !== false) return null;
 
   const enableNotifications = async () => {
     setBusy(true);
@@ -98,9 +101,14 @@ export function AndroidPermissionManager() {
           </div>
           <p className="mt-1 text-xs text-slate-400">This permission is needed for push alerts and call notifications.</p>
         </div>
-        <button type="button" disabled={busy} onClick={() => void enableNotifications()} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold disabled:opacity-50">
+        {!status.notifications && <button type="button" disabled={busy} onClick={() => void enableNotifications()} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold disabled:opacity-50">
           {busy ? 'Checking permission…' : 'Allow notifications'}
-        </button>
+        </button>}
+        {status.fullScreenIntent === false && <div className="rounded-xl bg-slate-900 p-3 text-sm space-y-2">
+          <div className="font-medium">Full-screen incoming calls are not allowed</div>
+          <p className="text-xs text-slate-400">Android 14 and newer require separate special access before an app can show a full-screen incoming-call screen while locked.</p>
+          <button type="button" onClick={() => void AndroidPermissions.openFullScreenSettings()} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold">Allow full-screen calls in Android settings</button>
+        </div>}
         <button type="button" onClick={() => setDismissed(true)} className="mt-2 w-full rounded-xl px-4 py-3 text-sm text-slate-400">
           Not now
         </button>
