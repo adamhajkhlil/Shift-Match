@@ -4,7 +4,7 @@ import { requireSupabase } from '../../lib/supabase';
 import { PersonAvatar } from '../../components/PersonAvatar';
 import { friendlyErrorMessage } from '../../utils/errors';
 
-type TeamMember = { user_id:string; member_role:'member'|'manager'; profile?:{id:string;first_name:string;last_name:string;avatar_url:string|null}|null };
+type TeamMember = { user_id:string; member_role:'member'|'manager'; profile?:{id:string;first_name:string;last_name:string;avatar_url:string|null}|{id:string;first_name:string;last_name:string;avatar_url:string|null}[]|null };
 type Team = { id:string; name:string; description:string|null; team_members:TeamMember[] };
 type Employee = { id:string; first_name:string; last_name:string; avatar_url:string|null };
 
@@ -87,7 +87,7 @@ export function TeamManagementPage() {
         return <article key={team.id} className="card p-5 space-y-4">
           <div><h3 className="font-bold text-lg">{team.name}</h3>{team.description&&<p className="text-sm text-slate-500">{team.description}</p>}<p className="text-xs text-slate-500 mt-1">{team.team_members.length} member(s)</p></div>
           <div className="space-y-2">{team.team_members.map(member=>{
-            const person=member.profile;
+            const person=Array.isArray(member.profile)?member.profile[0]:member.profile;
             return <div key={member.user_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-2">
               <div className="flex items-center gap-2 min-w-0">{person&&<PersonAvatar name={person.first_name+' '+person.last_name} avatarUrl={person.avatar_url}/>}<span className="text-sm font-medium truncate">{person?person.first_name+' '+person.last_name:'Employee'}</span></div>
               {canManageTeams && <div className="flex items-center gap-2"><select aria-label="Team role" className="input-field w-auto py-1.5 text-xs" value={member.member_role} onChange={e=>void setRole(team.id,member.user_id,e.target.value as 'member'|'manager')} disabled={busy}><option value="member">Member</option><option value="manager">Team manager</option></select><button type="button" className="text-xs font-semibold text-red-600" disabled={busy} onClick={()=>void removeMember(team.id,member.user_id)}>Remove</button></div>}
