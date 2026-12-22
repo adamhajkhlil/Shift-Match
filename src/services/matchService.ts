@@ -121,6 +121,7 @@ export async function fetchSwapById(swapId: string): Promise<SwapRequest | null>
 export interface MarketplaceOffer extends WeeklyOffer {
   profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
   is_own_offer: boolean;
+  publisher_prefers_this_time: boolean;
 }
 
 export async function fetchPublishedOffers(weekStart: string, excludeUserId: string): Promise<MarketplaceOffer[]> {
@@ -132,10 +133,27 @@ export async function fetchPublishedOffers(weekStart: string, excludeUserId: str
     .eq('status', 'published')
     .order('start_time', { ascending: true });
   if (error) throw error;
-  return (data || []).map((offer) => ({
-    ...(offer as WeeklyOffer & { profile: MarketplaceOffer['profile'] }),
-    is_own_offer: offer.user_id === excludeUserId,
-  }));
+  const rows = data || [];
+  const ownerIds = [...new Set(rows.map((offer) => offer.user_id))];
+  const { data: permanentPrefs, error: prefError } = ownerIds.length
+    ? await sb.from('permanent_schedule_preferences').select('user_id,pref1_start_time,pref1_end_time,pref2_start_time,pref2_end_time,pref3_start_time,pref3_end_time').in('user_id', ownerIds)
+    : { data: [], error: null };
+  if (prefError) throw prefError;
+  const prefMap = new Map((permanentPrefs || []).map((p: any) => [p.user_id, p]));
+  return rows.map((offer) => {
+    const pref: any = prefMap.get(offer.user_id);
+    const start = String(offer.start_time);
+    const matches = Boolean(pref && [
+      [pref.pref1_start_time, pref.pref1_end_time],
+      [pref.pref2_start_time, pref.pref2_end_time],
+      [pref.pref3_start_time, pref.pref3_end_time],
+    ].some(([from, to]) => from && to && String(from) <= start && String(to) > start));
+    return {
+      ...(offer as WeeklyOffer & { profile: MarketplaceOffer['profile'] }),
+      is_own_offer: offer.user_id === excludeUserId,
+      publisher_prefers_this_time: matches,
+    };
+  });
 }
 
 export async function createSwapRequestFromOffer(offerId: string, note?: string): Promise<string> {
