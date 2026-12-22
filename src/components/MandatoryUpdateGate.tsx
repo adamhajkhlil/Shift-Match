@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
+import { AndroidPermissionManager } from './AndroidPermissionManager';
 
 const EMBEDDED_BUILD = Number(import.meta.env.VITE_ANDROID_BUILD_NUMBER || 0);
 const LATEST_RELEASE_MANIFEST = 'https://raw.githubusercontent.com/adamhajkhlil/Shift-Match/release-manifest/latest-version.json';
@@ -111,6 +112,6 @@ export function MandatoryUpdateGate() {
   // A failed/blocked update endpoint is not evidence that the installed APK is unsafe
   // or obsolete. Fail open and retry in the background; only a confirmed newer build
   // is allowed to display the mandatory update lock screen.
-  if (checkError) return null;
-  return null;
+  // Permission review runs only after the update check has finished and no mandatory update is pending.
+  return <AndroidPermissionManager />;
 }
