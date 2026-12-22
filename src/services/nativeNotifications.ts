@@ -5,7 +5,6 @@ import { Preferences } from '@capacitor/preferences';
 const NORMAL_CHANNEL = 'shiftmatch_alerts';
 const CHIME_CHANNEL = 'shiftmatch_alerts_chime';
 const SOFT_CHANNEL = 'shiftmatch_alerts_soft';
-const URGENT_CHANNEL = 'shiftmatch_urgent';
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -14,6 +13,8 @@ export function isNativeAndroid(): boolean {
 export async function initializeNativeNotifications(): Promise<void> {
   if (!isNativeAndroid()) return;
   try {
+    // Remove the obsolete urgent-call channel left by earlier app versions.
+    await LocalNotifications.deleteChannel({ id: 'shiftmatch_urgent' }).catch(() => undefined);
     await LocalNotifications.createChannel({
       id: NORMAL_CHANNEL,
       name: 'ShiftMatch alerts',
@@ -41,15 +42,7 @@ export async function initializeNativeNotifications(): Promise<void> {
       vibration: true,
       visibility: 1,
     });
-    await LocalNotifications.createChannel({
-      id: URGENT_CHANNEL,
-      name: 'Urgent ShiftMatch calls',
-      description: 'Incoming audio and video call alerts',
-      importance: 5,
-      sound: 'default',
-      vibration: true,
-      visibility: 1,
-    });
+
   } catch (error) {
     console.warn('Could not initialize Android notification channels', error);
   }
@@ -88,7 +81,7 @@ export async function showNativeNotification(input: {
       id: input.id ?? Math.floor(Date.now() % 2147483000),
       title: input.title,
       body: input.body,
-      channelId: urgent ? URGENT_CHANNEL : normalChannel,
+      channelId: normalChannel,
       smallIcon: 'ic_stat_icon_config_sample',
       schedule: { at: new Date(Date.now() + 250) },
       extra: input.extra || {},
