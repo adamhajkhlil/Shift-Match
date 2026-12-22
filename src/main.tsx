@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
-import { initializeNativeNotifications, requestNativeNotificationPermission } from './services/nativeNotifications';
+import { initializeNativeNotifications } from './services/nativeNotifications';
 import { App as CapacitorApp } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
@@ -65,7 +65,7 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
 }
 
 // Android asks for notification permission on first launch; channel setup is native-only.
-void initializeNativeNotifications().then(() => requestNativeNotificationPermission());
+void initializeNativeNotifications();
 
 // Register Service Worker for PWA offline shell, updates, and Web Push
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
