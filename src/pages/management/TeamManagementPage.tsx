@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { requireSupabase } from '../../lib/supabase';
 import { PersonAvatar } from '../../components/PersonAvatar';
@@ -46,7 +46,7 @@ export function TeamManagementPage() {
     return()=>{active=false;};
   },[user?.id,isManagement]);
 
-  const createTeam=async(e:React.FormEvent)=>{
+  const createTeam=async(e:FormEvent)=>{
     e.preventDefault();if(!user)return;setBusy(true);setError(null);setMessage(null);
     try{const {error:err}=await requireSupabase().from('teams').insert({name:name.trim(),description:description.trim()||null,created_by:user.id});if(err)throw err;setName('');setDescription('');setMessage('Team created.');await load();}
     catch(e){setError(friendlyErrorMessage(e));}finally{setBusy(false);}
