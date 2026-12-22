@@ -88,7 +88,8 @@ export function NotificationSettingsPage() {
     try {
       if (nextMode === 'push' || nextMode === 'both') {
         if (!pushSupported) {
-          setStatus('Push is not supported in this browser. Choose In-app banner instead.');
+          await persistMode(nextMode, false);
+          setStatus('Your preference was saved, but this browser cannot register background push. In-app alerts remain available; background delivery requires a supported push-capable browser/device.');
           return;
         }
         let hasPush = pushOn;
@@ -194,8 +195,8 @@ export function NotificationSettingsPage() {
         <div className="space-y-2">
           {([
             ['banner', 'In-app banner', 'Shows a banner inside ShiftMatch while the app is open.'],
-            ['push', 'Push notifications', 'Background push covers private/group messages, swap alerts, and new join requests. Match and announcement alerts remain in the Alerts feed.'],
-            ['both', 'Both', 'Shows in-app banners for alerts and sends background push for messages and swap alerts.'],
+            ['push', 'Push notifications', 'Background notifications when this device supports push. Includes messages, matches, swap activity, join requests and announcements when the event is configured for delivery.'],
+            ['both', 'Both', 'Shows in-app banners and requests background push for supported alert events.'],
           ] as [DeliveryMode, string, string][]).map(([value, label, description]) => (
             <label key={value} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${mode === value ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30' : 'border-slate-200 dark:border-slate-700'} `}>
               <input
@@ -203,7 +204,7 @@ export function NotificationSettingsPage() {
                 name="notification-delivery"
                 value={value}
                 checked={mode === value}
-                disabled={busy || checkingPush || ((value === 'push' || value === 'both') && !pushSupported)}
+                disabled={busy || checkingPush}
                 onChange={() => void handleModeChange(value)}
                 className="mt-1 accent-brand-600"
               />
@@ -217,7 +218,7 @@ export function NotificationSettingsPage() {
 
         <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300 space-y-1">
           <p className="font-semibold">Device push status: {pushStatus}</p>
-          <p>Push subscription status confirms registration only. The test below checks whether the push service accepts delivery; Android controls sound and heads-up banners separately.</p>
+          <p>Push subscription status confirms registration only. If this browser reports unsupported, you can still save your preference, but background delivery will not work on this device until push support is available. Android controls sound and heads-up banners separately.</p>
           {pushOn && (
             <p>For Android pop-up banners, open Android Settings → Apps → ShiftMatch (or Chrome) → Notifications, then allow alerting/pop-up notifications and sound. Menu names vary by Android version.</p>
           )}
