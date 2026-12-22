@@ -17,15 +17,15 @@ export function MandatoryUpdateGate() {
     setChecking(true);
     setError('');
     try {
+      // Keep this as a simple cross-origin GET. Custom request headers trigger a
+      // CORS preflight in Android WebView, which can fail as "Failed to fetch".
       const response = await fetch(`${LATEST_RELEASE_API}?_=${Date.now()}`, {
+        method: 'GET',
+        mode: 'cors',
+        credentials: 'omit',
         cache: 'no-store',
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'Cache-Control': 'no-cache',
-          Pragma: 'no-cache',
-        },
       });
-      if (!response.ok) throw new Error('Could not check the latest ShiftMatch release.');
+      if (!response.ok) throw new Error(`Update service returned HTTP ${response.status}. Please check your connection and retry.`);
       const data = await response.json();
       const match = String(data.tag_name || '').match(/^android-(\d+)$/);
       const asset = Array.isArray(data.assets)
@@ -41,7 +41,7 @@ export function MandatoryUpdateGate() {
         setRelease(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Update check failed.');
+      setError(err instanceof Error ? (err.message === 'Failed to fetch' ? 'Could not reach the update service. Check your internet connection, then retry.' : err.message) : 'Update check failed.');
     } finally {
       setChecking(false);
     }
