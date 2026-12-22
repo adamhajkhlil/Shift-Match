@@ -13,7 +13,17 @@ type AndroidPermissionStatus = {
 type AndroidPermissionsBridge = {
   getStatus(): Promise<AndroidPermissionStatus>;
   openAppSettings(): Promise<void>;
+  requestCallMedia(): Promise<{ microphone: boolean; camera: boolean }>;
 };
+
+export async function ensureCallMediaPermissions(video: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  const media = await AndroidPermissions.requestCallMedia();
+  if (!media.microphone || (video && !media.camera)) {
+    await AndroidPermissions.openAppSettings();
+    throw new Error('Allow microphone' + (video ? ' and camera' : '') + ' for ShiftMatch in Android Settings, then return and retry the call.');
+  }
+}
 const AndroidPermissions = registerPlugin<AndroidPermissionsBridge>('AndroidPermissions');
 
 export function AndroidPermissionManager() {
