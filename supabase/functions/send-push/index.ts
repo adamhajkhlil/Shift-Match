@@ -94,6 +94,7 @@ Deno.serve(async (req: Request) => {
         skipped: true,
         reason: 'Neither Web Push (VAPID) nor Android FCM is configured on the server.',
         delivered: 0,
+        fcmConfigured: hasFcm,
       });
     }
     if (hasWebPush) webpush.setVapidDetails(vapidSubject, vapidPublic!, vapidPrivate!);
@@ -245,7 +246,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (subs.length === 0 && fcmDevices.length === 0) {
-      return jsonResponse({ ok: true, delivered: 0, attempted: 0, cleaned: 0, reason: 'No registered push device for eligible recipients.' });
+      return jsonResponse({ ok: true, delivered: 0, attempted: 0, cleaned: 0, fcmConfigured: hasFcm, reason: 'No registered push device for eligible recipients.' });
     }
 
     const isCall = kind === 'incoming_call';
