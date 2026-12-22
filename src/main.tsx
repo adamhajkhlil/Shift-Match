@@ -9,7 +9,6 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './lib/supabase';
 import { notifyUnreadNativeAlerts } from './services/nativeNotificationSync';
-import { registerNativePushIfEnabled } from './services/fcmNotifications';
 
 // Receive the OAuth code forwarded from the browser. Handle both a warm app
 // (appUrlOpen) and a cold app launch (getLaunchUrl), because Android may kill
@@ -45,15 +44,6 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
       }));
     }
   };
-
-  if (supabase) {
-    supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) window.setTimeout(() => void registerNativePushIfEnabled(session.user.id), 0);
-    });
-    void supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) void registerNativePushIfEnabled(data.session.user.id);
-    });
-  }
 
   void CapacitorApp.addListener('appUrlOpen', ({ url }) => handleOAuthCallback(url));
   void CapacitorApp.getLaunchUrl().then((launch) => {
