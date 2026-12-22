@@ -10,6 +10,7 @@ import { formatTimestampLocal } from '../utils/schedule';
 import { loadCache, loadMessageDrafts, removeMessageDraft, saveCache, saveMessageDraft } from '../utils/offlineCache';
 import { friendlyErrorMessage } from '../utils/errors';
 import { PersonAvatar } from '../components/PersonAvatar';
+import { ensureCallMediaPermissions } from '../components/AndroidPermissionManager';
 
 const QUICK_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 const RTC_CONFIG: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
@@ -247,6 +248,7 @@ export function ChatWindowPage() {
 
   const createPeer = useCallback(async (type: CallType) => {
     if (!user) throw new Error('Not signed in');
+    await ensureCallMediaPermissions(type === 'video');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
     streamRef.current = stream;
     if (localVidRef.current) localVidRef.current.srcObject = stream;
