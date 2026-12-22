@@ -5,7 +5,6 @@ import { App } from '@capacitor/app';
 
 const EMBEDDED_BUILD = Number(import.meta.env.VITE_ANDROID_BUILD_NUMBER || 0);
 const LATEST_RELEASE_API = 'https://api.github.com/repos/adamhajkhlil/Shift-Match/releases/latest';
-const LATEST_RELEASE_PAGE = 'https://github.com/adamhajkhlil/Shift-Match/releases/latest';
 
 type ReleaseInfo = { build: number; downloadUrl: string };
 const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -109,9 +108,6 @@ export function MandatoryUpdateGate() {
 
   if (!isAndroidApp()) return null;
 
-  const openLatestRelease = async () => {
-    await Browser.open({ url: LATEST_RELEASE_PAGE, presentationStyle: 'fullscreen' });
-  };
   const install = async () => {
     if (release) await Browser.open({ url: release.downloadUrl, presentationStyle: 'fullscreen' });
   };
