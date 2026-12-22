@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { requireSupabase } from '../lib/supabase';
 import { getOrCreatePrivateConversation } from '../services/messageService';
 import { RoleBadge } from '../components/StatusBadge';
+import { PersonAvatar } from '../components/PersonAvatar';
 import type { AppRole } from '../types/database';
 import { friendlyErrorMessage } from '../utils/errors';
 import { formatTimeHHMM } from '../utils/schedule';
@@ -35,7 +36,7 @@ export function ColleagueProfilePage() {
     <section className="card overflow-hidden">
       <div className="h-24 bg-gradient-to-r from-brand-700 to-indigo-600"/>
       <div className="px-5 pb-5 -mt-12">
-        <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white dark:border-slate-900 bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-3xl font-bold text-slate-600">{person.avatar_url?<img src={person.avatar_url} alt={fullName} className="w-full h-full object-cover"/>:<span>{person.first_name[0]}{person.last_name[0]}</span>}</div>
+        <PersonAvatar name={fullName} avatarUrl={person.avatar_url} size="xl" className="border-4 border-white dark:border-slate-900 text-slate-700 dark:text-slate-100" />
         <div className="mt-3 flex items-center justify-between gap-2 flex-wrap"><div><h1 className="text-2xl font-bold">{fullName}</h1><div className="mt-1"><RoleBadge role={role}/></div></div><span className="text-xs text-emerald-600 font-semibold">Approved colleague</span></div>
         {permanentPrefs&&<div className="mt-4 rounded-xl border border-brand-200 dark:border-brand-900 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-brand-600 mb-2">Permanent preferred shift times</p><div className="flex flex-wrap gap-2">{[1,2,3].map(n=>{const start=permanentPrefs[`pref${n}_start_time` as keyof typeof permanentPrefs] as string|null;const end=permanentPrefs[`pref${n}_end_time` as keyof typeof permanentPrefs] as string|null;return start&&end?<span key={n} className="rounded-lg bg-brand-50 dark:bg-brand-950/40 px-3 py-2 text-sm font-semibold">{formatTimeHHMM(start)}–{formatTimeHHMM(end)}</span>:null;})}</div></div>}{person.availability_note&&<div className="mt-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">About / availability</p><p className="text-sm">{person.availability_note}</p></div>}
         <div className="mt-4 space-y-2 text-sm">
