@@ -11,6 +11,7 @@ type Employee = { id:string; first_name:string; last_name:string; avatar_url:str
 export function TeamManagementPage() {
   const { user, isManagement } = useAuth();
   const [teams,setTeams] = useState<Team[]>([]);
+  const [canManageTeams,setCanManageTeams] = useState(isManagement);
   const [employees,setEmployees] = useState<Employee[]>([]);
   const [name,setName] = useState('');
   const [description,setDescription] = useState('');
@@ -28,7 +29,22 @@ export function TeamManagementPage() {
     if(teamError)throw teamError;if(employeeError)throw employeeError;
     setTeams((teamData||[]) as Team[]);setEmployees((employeeData||[]) as Employee[]);
   };
-  useEffect(()=>{if(!user||!isManagement)return;let active=true;void load().catch(e=>active&&setError(friendlyErrorMessage(e)));return()=>{active=false;};},[user?.id,isManagement]);
+  useEffect(()=>{
+    if(!user)return;
+    let active=true;
+    const initialize=async()=>{
+      let allowed=isManagement;
+      if(!allowed){
+        const {data,error:err}=await requireSupabase().from('team_members').select('team_id').eq('user_id',user.id).eq('member_role','manager').limit(1);
+        if(err)throw err;
+        allowed=Boolean(data?.length);
+      }
+      if(active)setCanManageTeams(allowed);
+      if(allowed)await load();
+    };
+    void initialize().catch(e=>active&&setError(friendlyErrorMessage(e)));
+    return()=>{active=false;};
+  },[user?.id,isManagement]);
 
   const createTeam=async(e:React.FormEvent)=>{
     e.preventDefault();if(!user)return;setBusy(true);setError(null);setMessage(null);
@@ -50,17 +66,17 @@ export function TeamManagementPage() {
     catch(e){setError(friendlyErrorMessage(e));}finally{setBusy(false);}
   };
 
-  if(!isManagement)return <div className="card p-5 text-sm text-slate-500">Management permission is required to manage teams.</div>;
+  if(!canManageTeams)return <div className="card p-5 text-sm text-slate-500">Team manager permission is required to manage teams.</div>;
   return <div className="space-y-5">
     <div><h1 className="text-2xl font-bold">Team Management</h1><p className="text-sm text-slate-600 dark:text-slate-400">Create teams, assign approved employees, and appoint team managers.</p></div>
     {error&&<div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
     {message&&<div role="status" className="text-sm text-emerald-600">{message}</div>}
-    <form onSubmit={createTeam} className="card p-5 space-y-3">
+    {isManagement && <form onSubmit={createTeam} className="card p-5 space-y-3">
       <h2 className="font-bold">Create a team</h2>
       <input className="input-field" value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={80} required placeholder="Team name" />
       <textarea className="input-field min-h-20" value={description} onChange={e=>setDescription(e.target.value)} maxLength={500} placeholder="Description (optional)" />
       <button className="btn-primary" disabled={busy||name.trim().length<2}>{busy?'Saving…':'Create team'}</button>
-    </form>
+    </form>}
     <section className="space-y-3"><h2 className="font-bold">Teams ({teams.length})</h2>
       {teams.length===0?<div className="card p-5 text-sm text-slate-500">No teams have been created yet.</div>:teams.map(team=>{
         const memberIds=new Set(team.team_members.map(m=>m.user_id));
