@@ -78,6 +78,8 @@ export function ChatWindowPage() {
   const typingTimerRef = useRef<number | null>(null);
   const callOfferTimerRef = useRef<number | null>(null);
   const callStateRef = useRef<CallState>('idle');
+  const ringbackTimerRef = useRef<number | null>(null);
+  const ringbackContextRef = useRef<AudioContext | null>(null);
   useEffect(() => { callStateRef.current = callState; }, [callState]);
   useEffect(() => {
     if (!conversationId || !user || !supabase) return;
@@ -229,6 +231,9 @@ export function ChatWindowPage() {
   }, [mediaPreview]);
 
   const cleanupCall = useCallback(() => {
+    if (ringbackTimerRef.current !== null) window.clearInterval(ringbackTimerRef.current);
+    ringbackTimerRef.current = null;
+    if (ringbackContextRef.current) { void ringbackContextRef.current.close().catch(() => {}); ringbackContextRef.current = null; }
     if (callOfferTimerRef.current !== null) window.clearInterval(callOfferTimerRef.current);
     callOfferTimerRef.current = null;
     pcRef.current?.close(); pcRef.current = null;
@@ -254,7 +259,7 @@ export function ChatWindowPage() {
     });
     ch.on('broadcast', { event: 'call-ringing' }, ({ payload }) => {
       if (payload?.fromId === user.id) return;
-      if (callStateRef.current === 'calling') setCallPhase('ringing');
+      if (callStateRef.current === 'calling') { setCallPhase('ringing'); if (ringbackTimerRef.current !== null) window.clearInterval(ringbackTimerRef.current); ringbackTimerRef.current = null; if (ringbackContextRef.current) { void ringbackContextRef.current.close().catch(() => {}); ringbackContextRef.current = null; } }
     });
     ch.on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
       if (payload?.fromId === user.id || !pcRef.current) return;
@@ -292,7 +297,7 @@ export function ChatWindowPage() {
       if (remoteAudRef.current) remoteAudRef.current.srcObject = s;
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected') { setCallState('connected'); setCallPhase('connected'); setCallConnectedAt(Date.now()); }
+      if (pc.connectionState === 'connected') { if (ringbackTimerRef.current !== null) window.clearInterval(ringbackTimerRef.current); ringbackTimerRef.current = null; if (ringbackContextRef.current) { void ringbackContextRef.current.close().catch(() => {}); ringbackContextRef.current = null; } setCallState('connected'); setCallPhase('connected'); setCallConnectedAt(Date.now()); }
       if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) cleanupCall();
     };
     return pc;
@@ -300,8 +305,16 @@ export function ChatWindowPage() {
 
   const startCall = async (type: CallType) => {
     if (!user || !callChRef.current) return;
-    setError(null); setCallType(type); setCallState('calling');
+    setError(null); setCallType(type); setCallState('calling'); setCallPhase('dialing');
+    // Audible ring-back while waiting; stop immediately on answer, decline or hang-up.
     try {
+      const AudioContextCtor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioContextCtor) {
+        const ctx = new AudioContextCtor(); ringbackContextRef.current = ctx;
+        const ring = () => { if (ctx.state !== 'running') void ctx.resume(); const osc = ctx.createOscillator(); const gain = ctx.createGain(); osc.type = 'sine'; osc.frequency.value = 425; gain.gain.value = 0.0001; osc.connect(gain); gain.connect(ctx.destination); const now = ctx.currentTime; gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(0.12, now + 0.04); gain.gain.setValueAtTime(0.12, now + 0.85); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95); osc.start(now); osc.stop(now + 1); };
+        ring(); ringbackTimerRef.current = window.setInterval(ring, 3000);
+      }
+
       const pc = await createPeer(type);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
