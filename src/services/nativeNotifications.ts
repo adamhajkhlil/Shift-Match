@@ -89,7 +89,6 @@ export async function showNativeNotification(input: {
       title: input.title,
       body: input.body,
       channelId: urgent ? URGENT_CHANNEL : normalChannel,
-      sound: 'default',
       smallIcon: 'ic_stat_icon_config_sample',
       schedule: { at: new Date(Date.now() + 250) },
       extra: input.extra || {},
