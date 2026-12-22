@@ -27,23 +27,6 @@ export function MatchesPage() {
     setParams({ week: weekStart }, { replace: true });
   }, [weekStart, setParams]);
 
-  const load = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const latest = await fetchMyMatches(user.id, weekStart);
-      const active = latest.filter((m) => !m.is_completed);
-      const decisions = await fetchMatchSwipes(user.id, active.map((m) => m.id));
-      setMatches(latest);
-      setSwipes(decisions);
-      setError(null);
-    } catch (err) {
-      setError(friendlyErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (!user) return;
     let active = true;
