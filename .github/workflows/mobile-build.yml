@@ -308,7 +308,7 @@ jobs:
                   activity.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
-          for permission in ["android.permission.RECORD_AUDIO", "android.permission.CAMERA"]:
+          for permission in ["android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.MODIFY_AUDIO_SETTINGS"]:
               tag = f'<uses-permission android:name="{permission}" />'
               if tag not in text:
                   text = text.replace("<application", tag + "\n    <application", 1)
