@@ -26,6 +26,7 @@ import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { NotificationSettingsPage } from './pages/NotificationSettingsPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { FavoritesPage } from './pages/FavoritesPage';
+import { TeamManagementPage } from './pages/management/TeamManagementPage';
 import { InstallAppPage } from './pages/InstallAppPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
