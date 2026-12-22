@@ -97,6 +97,7 @@ export function ProfileSettingsPage() {
         <div className="flex flex-wrap gap-2">
           <Link to="/settings/notifications" className="btn-secondary">Notification & Push Settings</Link>
           <Link to="/swaps" className="btn-secondary">Swap History</Link>
+          <Link to="/attendance" className="btn-secondary">Attendance & History</Link>
           <button type="button" onClick={toggleTheme} className="btn-secondary">
             Theme: {theme === 'dark' ? 'Dark' : 'Light'}
           </button>
