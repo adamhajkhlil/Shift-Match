@@ -265,8 +265,20 @@ jobs:
                   if (audio != null) {
                       if (active) {
                           audio.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
-                          audio.setSpeakerphoneOn(speaker);
+                          if (Build.VERSION.SDK_INT >= 31) {
+                              android.media.AudioDeviceInfo wanted = null;
+                              for (android.media.AudioDeviceInfo device : audio.getAvailableCommunicationDevices()) {
+                                  int deviceType = device.getType();
+                                  if (speaker && deviceType == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { wanted = device; break; }
+                                  if (!speaker && deviceType == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) { wanted = device; }
+                              }
+                              if (wanted != null) audio.setCommunicationDevice(wanted);
+                              else audio.clearCommunicationDevice();
+                          } else {
+                              audio.setSpeakerphoneOn(speaker);
+                          }
                       } else {
+                          if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice();
                           audio.setSpeakerphoneOn(false);
                           audio.setMode(android.media.AudioManager.MODE_NORMAL);
                       }
