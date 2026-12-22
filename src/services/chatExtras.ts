@@ -138,3 +138,18 @@ export async function searchTenorGifs(query: string): Promise<TenorGifResult[]> 
     }))
     .filter((g: TenorGifResult) => Boolean(g.fullUrl));
 }
+
+
+export async function fetchPinnedMessageIds(conversationId: string): Promise<string[]> {
+  const { data, error } = await requireSupabase().from('message_pins').select('message_id').eq('conversation_id', conversationId).order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map((row) => row.message_id as string);
+}
+
+export async function toggleMessagePin(conversationId: string, messageId: string, userId: string, currentlyPinned: boolean): Promise<void> {
+  const sb = requireSupabase();
+  const result = currentlyPinned
+    ? await sb.from('message_pins').delete().eq('conversation_id', conversationId).eq('message_id', messageId)
+    : await sb.from('message_pins').insert({ conversation_id: conversationId, message_id: messageId, pinned_by: userId });
+  if (result.error) throw result.error;
+}
