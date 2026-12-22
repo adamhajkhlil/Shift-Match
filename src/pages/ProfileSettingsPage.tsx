@@ -6,6 +6,7 @@ import { updateOwnProfile, uploadProfileAvatar } from '../services/scheduleServi
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { RoleBadge } from '../components/StatusBadge';
 import { friendlyErrorMessage } from '../utils/errors';
+import { AndroidPermissionSettings } from '../components/AndroidPermissionManager';
 
 export function ProfileSettingsPage() {
   const { user, profile, role, signOut, refreshAuth } = useAuth();
@@ -102,6 +103,8 @@ export function ProfileSettingsPage() {
           {saving ? 'Saving…' : 'Save Changes'}
         </button>
       </form>
+
+      <AndroidPermissionSettings />
 
       <div className="card p-5 space-y-3">
         <h2 className="font-bold text-base">Quick Links & Preferences</h2>
