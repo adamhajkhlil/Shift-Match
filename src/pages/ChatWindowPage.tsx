@@ -23,6 +23,7 @@ export function ChatWindowPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [messageFilter, setMessageFilter] = useState<'all' | 'text' | 'media' | 'pinned'>('all');
   const [pinnedMessageIds, setPinnedMessageIds] = useState<string[]>([]);
   const [typingName, setTypingName] = useState<string | null>(null);
   const [onlineCount, setOnlineCount] = useState(0);
@@ -425,7 +426,11 @@ export function ChatWindowPage() {
     await toggleReaction(id, user.id, emoji, mine);
   };
 
-  const visibleMessages = messages.filter((m) => !searchTerm.trim() || (m.body || '').toLowerCase().includes(searchTerm.trim().toLowerCase()));
+  const visibleMessages = messages.filter((m) => {
+    const matchesSearch = !searchTerm.trim() || (m.body || '').toLowerCase().includes(searchTerm.trim().toLowerCase());
+    const matchesFilter = messageFilter === 'all' || (messageFilter === 'text' && !m.media_url) || (messageFilter === 'media' && Boolean(m.media_url)) || (messageFilter === 'pinned' && pinnedMessageIds.includes(m.id));
+    return matchesSearch && matchesFilter;
+  });
 
   return (
     <div className="flex flex-col h-[calc(100vh-11rem)] md:h-[calc(100vh-5rem)] relative">
@@ -494,7 +499,7 @@ export function ChatWindowPage() {
         </div>
       )}
       <div className="px-1 py-2 space-y-1">
-        <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search messages in this conversation…" className="input-field text-xs py-2" />
+        <div className="flex gap-2"><input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search messages in this conversation…" className="input-field text-xs py-2 flex-1 min-w-0" /><select aria-label="Filter messages" className="input-field w-auto py-2 text-xs" value={messageFilter} onChange={(e) => setMessageFilter(e.target.value as typeof messageFilter)}><option value="all">All</option><option value="text">Text</option><option value="media">Media</option><option value="pinned">Pinned</option></select></div>
         {pinnedMessageIds.length > 0 && <div className="text-[11px] text-brand-600 dark:text-brand-300">📌 {pinnedMessageIds.length} pinned message(s) · {pinnedMessageIds.slice(0,3).map((id) => <button key={id} type="button" className="underline mr-2" onClick={() => document.getElementById('message-'+id)?.scrollIntoView({behavior:'smooth',block:'center'})}>Jump to pin</button>)}</div>}
         {typingName && <div className="text-[11px] text-slate-500">{typingName} is typing…</div>}
       </div>
