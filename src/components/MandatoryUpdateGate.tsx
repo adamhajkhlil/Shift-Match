@@ -11,11 +11,9 @@ type ReleaseInfo = { build: number; downloadUrl: string; name: string };
 export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [checking, setChecking] = useState(true);
-  const [error, setError] = useState('');
 
   const check = async () => {
     setChecking(true);
-    setError('');
     try {
       // Keep this as a simple cross-origin GET. Custom request headers trigger a
       // CORS preflight in Android WebView, which can fail as "Failed to fetch".
@@ -41,7 +39,7 @@ export function MandatoryUpdateGate() {
         setRelease(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? (err.message === 'Failed to fetch' ? 'Could not reach the update service. Check your internet connection, then retry.' : err.message) : 'Update check failed.');
+      console.warn('ShiftMatch update check failed; the app will remain available and retry later.', err);
     } finally {
       setChecking(false);
     }
