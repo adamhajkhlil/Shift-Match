@@ -29,6 +29,8 @@ jobs:
           VITE_ANDROID_BUILD_NUMBER: ${{ github.run_number }}
         run: npm run build
       - run: npx cap add android
+      - name: Generate selectable Android notification sounds
+        run: node scripts/generate-android-notification-sounds.mjs
       - name: Install Firebase Android configuration
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
