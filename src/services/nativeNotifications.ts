@@ -92,8 +92,8 @@ export async function showNativeNotification(input: {
       smallIcon: 'ic_stat_icon_config_sample',
       schedule: { at: new Date(Date.now() + 250) },
       extra: input.extra || {},
-      autoCancel: !urgent,
-      ongoing: urgent,
+      autoCancel: true,
+      ongoing: false,
     }],
   });
   return true;
