@@ -11,6 +11,7 @@ type AndroidPermissionStatus = {
   camera: boolean;
   sdk: number;
   fullScreenIntent?: boolean;
+  overlay?: boolean;
   supportsFullScreenSetting?: boolean;
 };
 type AndroidPermissionsBridge = {
@@ -18,6 +19,9 @@ type AndroidPermissionsBridge = {
   setCallAudioRoute(options: { active: boolean; speaker: boolean }): Promise<void>;
   openAppSettings(): Promise<void>;
   openFullScreenSettings(): Promise<void>;
+  openOverlaySettings(): Promise<void>;
+  openNotificationSettings(): Promise<void>;
+  openMediaPermissionSettings(): Promise<void>;
   requestMicrophone(): Promise<{ granted: boolean }>;
   requestCamera(): Promise<{ granted: boolean }>;
 };
@@ -65,26 +69,25 @@ export function AndroidPermissionSettings() {
   };
   if (!nativeAndroid) return <div className="card p-5"><h2 className="font-bold">Android app permissions</h2><p className="mt-2 text-sm text-slate-500">Install and open the Android app to manage microphone, camera, notification and full-screen call permissions here.</p></div>;
   const rows = [
-    { key: 'notifications', title: 'Notifications', ok: status?.notifications, why: 'Allows messages, swap updates and incoming-call alerts to reach this phone when ShiftMatch is closed.', action: () => run('notifications', async () => { if (status?.notifications) { await AndroidPermissions.openAppSettings(); } else { await requestNativeNotificationPermission(); if (user?.id) await registerNativePush(user.id); } }) },
-    { key: 'microphone', title: 'Microphone', ok: status?.microphone, why: 'Required to send your voice during audio and video calls.', action: () => run('microphone', async () => { if (status?.microphone) await AndroidPermissions.openAppSettings(); else { const result = await AndroidPermissions.requestMicrophone(); if (!result.granted) await AndroidPermissions.openAppSettings(); } }) },
-    { key: 'camera', title: 'Camera', ok: status?.camera, why: 'Required only when you start or answer a video call.', action: () => run('camera', async () => { if (status?.camera) await AndroidPermissions.openAppSettings(); else { const result = await AndroidPermissions.requestCamera(); if (!result.granted) await AndroidPermissions.openAppSettings(); } }) },
-    { key: 'fullscreen', title: 'Full-screen incoming calls', ok: status?.fullScreenIntent !== false, why: 'Allows Android to display the incoming-call screen over the lock screen. Android 14+ requires this special access.', action: () => run('fullscreen', async () => { await AndroidPermissions.openFullScreenSettings(); }) },
+    { key: 'notifications', title: 'Notifications', ok: status?.notifications, why: 'Allows messages, swap updates and incoming-call alerts to reach this phone when ShiftMatch is closed.', action: () => run('notifications', () => AndroidPermissions.openNotificationSettings()) },
+    { key: 'microphone', title: 'Microphone', ok: status?.microphone, why: 'Required to send your voice during audio and video calls.', action: () => run('microphone', () => AndroidPermissions.openMediaPermissionSettings()) },
+    { key: 'camera', title: 'Camera', ok: status?.camera, why: 'Required only when you start or answer a video call.', action: () => run('camera', () => AndroidPermissions.openMediaPermissionSettings()) },
+    { key: 'overlay', title: 'Display over other apps', ok: status?.overlay, why: 'Android special access for drawing a call overlay above other apps. ShiftMatch must declare this permission in its installed Android manifest before it appears in this list.', action: () => run('overlay', () => AndroidPermissions.openOverlaySettings()) },
+    ...(status?.supportsFullScreenSetting ? [{ key: 'fullscreen', title: 'Full-screen call access', ok: status?.fullScreenIntent, why: 'Separate Android 14+ access that allows eligible incoming-call notifications to launch full screen over the lock screen.', action: () => run('fullscreen', () => AndroidPermissions.openFullScreenSettings()) }] : []),
   ];
   return <section className="card p-5 space-y-4">
-    <div><h2 className="font-bold text-base">Notifications & App Permissions</h2><p className="text-xs text-slate-500 mt-1">Check and manage the Android access ShiftMatch needs. Android controls the final permission state.</p></div>
+    <div><h2 className="font-bold text-base">Android App Permissions</h2><p className="text-xs text-slate-500 mt-1">Check and manage the Android access ShiftMatch needs. Android controls the final permission state.</p></div>
     {rows.map((row) => <div key={row.key} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
       <div className="flex items-center justify-between gap-3"><span className="font-semibold text-sm">{row.title}</span><span className={row.ok ? 'text-xs font-semibold text-emerald-600' : 'text-xs font-semibold text-amber-600'}>{status ? (row.ok ? 'Allowed' : 'Not allowed') : 'Checking…'}</span></div>
       <p className="text-xs text-slate-500">{row.why}</p>
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-slate-500">{row.ok ? "Currently enabled" : "Currently disabled"}</span>
-        <button type="button" role="switch" aria-checked={Boolean(row.ok)} aria-label={"Open Android settings to " + (row.ok ? "disable " : "enable ") + row.title} disabled={busy !== null} onClick={() => void row.action()} className={"relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 " + (row.ok ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-600")}>
-          <span className={"inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform " + (row.ok ? "translate-x-6" : "translate-x-1")} />
-        </button>
+        <button type="button" disabled={busy !== null} onClick={() => void row.action()} className="btn-secondary shrink-0 text-xs disabled:opacity-50">{busy === row.key ? 'Opening…' : 'Open Android settings'}</button>
       </div>
-      <p className="text-[11px] text-slate-400">The switch opens Android permission controls. Android does not allow apps to flip protected permissions themselves.</p>
+      <p className="text-[11px] text-slate-400">These buttons open the real Android settings screens. Change the permission there, then return here; the displayed status refreshes automatically.</p>
     </div>)}
     <button type="button" onClick={() => void run('refresh', refresh)} disabled={busy !== null} className="text-sm text-brand-600 font-semibold">Refresh permission status</button>
-    <p className="text-xs text-slate-500">To disable an allowed permission, open its Android settings and switch it off. Apps cannot revoke Android permissions on your behalf.</p>
+    <p className="text-xs text-slate-500">Android decides and stores every permission. ShiftMatch cannot silently grant or revoke protected access.</p>
   </section>;
 }
 
