@@ -5,7 +5,7 @@ import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRe
 import { clearUserCache } from '../utils/offlineCache';
 import { Capacitor } from '@capacitor/core';
 import { notifyUnreadNativeAlerts } from '../services/nativeNotificationSync';
-import { unregisterNativePush } from '../services/fcmNotifications';
+import { registerNativePushIfEnabled, unregisterNativePush } from '../services/fcmNotifications';
 import { Browser } from '@capacitor/browser';
 import { App as CapacitorApp } from '@capacitor/app';
 
@@ -66,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (data.session?.user) {
       await loadUserData(data.session.user.id);
       void notifyUnreadNativeAlerts(data.session.user.id);
+      void registerNativePushIfEnabled(data.session.user.id);
     } else {
       setProfile(null);
       setRoleRecord(null);
@@ -85,7 +86,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // it can contend with the Auth client's internal lock during refresh.
         queueMicrotask(() => {
           void loadUserData(nextSession.user.id)
-            .then(() => notifyUnreadNativeAlerts(nextSession.user.id))
+            .then(() => {
+              void notifyUnreadNativeAlerts(nextSession.user.id);
+              void registerNativePushIfEnabled(nextSession.user.id);
+            })
             .catch((error) => console.warn('Could not restore ShiftMatch profile data', error))
             .finally(() => setLoading(false));
         });
