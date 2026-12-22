@@ -61,6 +61,9 @@ export function notifyUnreadNativeAlerts(userId: string): Promise<void> {
   syncInFlight = (async () => {
     try {
       const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+      // Android FCM already delivers background alerts. Replaying unread rows as
+      // local notifications on app resume duplicates those same alerts.
+      if (nativeAndroid) return;
       const { data: ownProfile, error: profileError } = await requireSupabase()
         .from('profiles')
         .select('notification_preferences')
