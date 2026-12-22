@@ -87,7 +87,7 @@ export function DirectoryPage() {
           {filtered.map((person) => (
             <div key={person.id} className="card p-4 flex flex-col justify-between gap-3">
               <div className="flex items-start gap-3">
-                <button type="button" onClick={() => person.id !== user?.id && void handleMessage(person.id)} aria-label={`Message ${person.first_name} ${person.last_name}`} className="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center shrink-0 overflow-hidden focus:outline-none focus:ring-2 focus:ring-brand-500">
+                <button type="button" onClick={() => navigate(`/colleagues/${person.id}`)} aria-label={`View ${person.first_name} ${person.last_name} profile`} className="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center shrink-0 overflow-hidden focus:outline-none focus:ring-2 focus:ring-brand-500">
                   {person.avatar_url ? (
                     <img src={person.avatar_url} alt={`${person.first_name} ${person.last_name}`} className="h-full w-full object-cover" />
                   ) : (
@@ -95,7 +95,7 @@ export function DirectoryPage() {
                   )}
                 </button>
                 <div className="min-w-0">
-                  <button type="button" onClick={() => person.id !== user?.id && void handleMessage(person.id)} className="font-semibold text-sm truncate text-left hover:text-brand-600">{person.first_name} {person.last_name}</button>
+                  <button type="button" onClick={() => navigate(`/colleagues/${person.id}`)} className="font-semibold text-sm truncate text-left hover:text-brand-600">{person.first_name} {person.last_name}</button>
                   <div className="mt-0.5"><RoleBadge role={person.role} /></div>
                   {person.availability_note && (
                     <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{person.availability_note}</p>
