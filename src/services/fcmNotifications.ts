@@ -138,8 +138,12 @@ export async function registerNativePushIfEnabled(userId: string): Promise<void>
     if (error) throw error;
     const prefs = data?.notification_preferences || {};
     const mode = prefs.delivery_mode || (prefs.push_enabled ? 'both' : 'banner');
-    if ((mode === 'push' || mode === 'both') && prefs.push_enabled !== false) {
-      await registerNativePush(userId);
+    // Retry native registration whenever the user selected push delivery.
+    // push_enabled can remain false after an earlier permission/network failure;
+    // using it as a gate here would prevent recovery on the next app launch.
+    if (mode === 'push' || mode === 'both') {
+      const alreadyRegistered = await hasNativePushRegistration(userId);
+      if (!alreadyRegistered) await registerNativePush(userId);
     }
   } catch (error) {
     console.warn('Could not restore Android FCM registration', error);
