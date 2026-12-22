@@ -9,6 +9,8 @@ interface PersonAvatarProps {
 }
 
 export function PersonAvatar({ name, avatarUrl, size = 'md', onClick, className = '' }: PersonAvatarProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [avatarUrl]);
   const initials = (name || '?').trim().split(/\\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
   const sizeClass = size === 'xs' ? 'w-6 h-6 text-[9px]' : size === 'sm' ? 'w-8 h-8 text-[10px]' : size === 'lg' ? 'w-12 h-12 text-sm' : 'w-10 h-10 text-xs';
   const content = avatarUrl && !imageFailed
