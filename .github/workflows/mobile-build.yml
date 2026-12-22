@@ -208,7 +208,7 @@ jobs:
 
           path = Path("app/build.gradle")
           content = path.read_text()
-          if "storeFile new File(System.getProperty(\"user.home\"), \".android/debug.keystore\")" not in content:
+          if 'storeFile new File(System.getProperty("user.home"), ".android/debug.keystore")' not in content:
               content, count = re.subn(
                   r"(android\\s*\\{)",
                   r'''\\1
