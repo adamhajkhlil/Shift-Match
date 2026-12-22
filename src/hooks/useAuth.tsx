@@ -5,6 +5,7 @@ import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRe
 import { clearUserCache } from '../utils/offlineCache';
 import { Capacitor } from '@capacitor/core';
 import { notifyUnreadNativeAlerts } from '../services/nativeNotificationSync';
+import { unregisterNativePush } from '../services/fcmNotifications';
 import { Browser } from '@capacitor/browser';
 import { App as CapacitorApp } from '@capacitor/app';
 
@@ -126,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     if (!supabase) return;
-    if (user?.id) await unregisterNativePush(user.id);
+    if (session?.user.id) await unregisterNativePush(session.user.id);
     await supabase.auth.signOut();
     clearUserCache();
     setSession(null);
