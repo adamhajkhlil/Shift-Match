@@ -176,7 +176,7 @@ jobs:
           path.write_text(content)
           PY
       - name: Restore persistent Android app signing key
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.android/debug.keystore
           key: shiftmatch-android-debug-signing-key-v1
