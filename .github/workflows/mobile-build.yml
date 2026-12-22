@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 @capacitor/preferences@6 @capacitor/app@6 @capacitor/browser@6
+      - run: npm install --no-save --package-lock=false @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6 @capacitor/preferences@6 @capacitor/app@6 @capacitor/browser@6 @capacitor/push-notifications@6
       - name: Build configured web app
         env:
           VITE_SUPABASE_URL: https://awqhagiomozwajseaifu.supabase.co
@@ -32,6 +32,24 @@ jobs:
           VITE_ANDROID_BUILD_NUMBER: ${{ github.run_number }}
         run: npm run build
       - run: npx cap add android
+      - name: Install Firebase Android configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "Missing GOOGLE_SERVICES_JSON_BASE64 GitHub Actions secret; Firebase push cannot be built."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          clients = config.get("client", [])
+          if not clients or clients[0].get("client_info", {}).get("android_client_info", {}).get("package_name") != "com.shiftmatch.app":
+              raise SystemExit("Firebase google-services.json does not match com.shiftmatch.app")
+          print("Firebase Android configuration validated")
+          PY
       - name: Configure Android OAuth app link
         run: |
           python3 - <<'PY'
@@ -52,6 +70,12 @@ jobs:
               raise SystemExit("Capacitor MainActivity was not found in AndroidManifest.xml")
 
           activity.set(ns + "launchMode", "singleTask")
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Android application manifest node was not found")
+          channel_meta = "com.google.firebase.messaging.default_notification_channel_id"
+          if not any(node.tag == "meta-data" and node.get(ns + "name") == channel_meta for node in application):
+              ET.SubElement(application, "meta-data", {ns + "name": channel_meta, ns + "value": "shiftmatch_alerts"})
           if not any(
               child.tag == "intent-filter"
               and any(
