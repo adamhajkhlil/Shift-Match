@@ -125,6 +125,8 @@ Deno.serve(async (req: Request) => {
     const body = String(row.body || 'You have a new update.').slice(0, 240);
     const url = typeof row.action_url === 'string' && row.action_url.startsWith('/') ? row.action_url : '/notifications';
     const tag = `shiftmatch-${row.id}`;
+    const selectedSound = prefs.notification_sound;
+    const normalChannel = selectedSound === 'chime' ? 'shiftmatch_alerts_chime' : selectedSound === 'soft' ? 'shiftmatch_alerts_soft' : 'shiftmatch_alerts';
     const { data: serviceAccountRaw, error: fcmSecretError } = await admin.rpc('get_shiftmatch_fcm_service_account');
     if (fcmSecretError) throw fcmSecretError;
     let delivered = 0;
@@ -148,7 +150,7 @@ Deno.serve(async (req: Request) => {
               android: {
                 priority: 'HIGH',
                 notification: {
-                  channel_id: isCall ? 'shiftmatch_urgent' : 'shiftmatch_alerts',
+                  channel_id: isCall ? 'shiftmatch_urgent' : normalChannel,
                   sound: 'default',
                   visibility: 'PUBLIC',
                   tag,
