@@ -29,6 +29,7 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { TeamManagementPage } from './pages/management/TeamManagementPage';
 import { InstallAppPage } from './pages/InstallAppPage';
 import { AndroidPermissionManager } from './components/AndroidPermissionManager';
+import { AppPermissionsPage } from './pages/AppPermissionsPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
 import { ManagementDashboardPage } from './pages/management/ManagementDashboardPage';
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="/swaps/:id" element={<WithShell><SwapDetailsPage /></WithShell>} />
             <Route path="/profile" element={<WithShell><ProfileSettingsPage /></WithShell>} />
             <Route path="/settings/notifications" element={<WithShell><NotificationSettingsPage /></WithShell>} />
+            <Route path="/settings/permissions" element={<WithShell><AppPermissionsPage /></WithShell>} />
             <Route path="/install" element={<WithShell><InstallAppPage /></WithShell>} />
 
             <Route path="/management" element={<WithShell requireManagement><ManagementDashboardPage /></WithShell>} />
