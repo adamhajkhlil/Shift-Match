@@ -223,7 +223,7 @@ Deno.serve(async (req: Request) => {
     if (hasWebPush) {
       const { data, error } = await admin
         .from('push_subscriptions')
-        .select('id, endpoint, p256dh, auth')
+        .select('id, endpoint, p256dh, auth, user_id')
         .in('user_id', enabledIds);
       if (error) {
         console.error('send-push: Web Push subscription lookup failed', error.message);
@@ -243,6 +243,10 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'Could not load registered Android push devices.' }, 500);
       }
       fcmDevices = data || [];
+      // An Android app may also have an old Chrome/PWA subscription on the same phone.
+      // Prefer its native FCM token to avoid sending the same alert twice.
+      const nativeRecipientIds = new Set(fcmDevices.map((device) => device.user_id));
+      subs = subs.filter((sub) => !nativeRecipientIds.has((sub as { user_id?: string }).user_id || ''));
     }
 
     if (subs.length === 0 && fcmDevices.length === 0) {
