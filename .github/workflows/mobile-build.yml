@@ -258,6 +258,23 @@ jobs:
               }
           
               @PluginMethod
+              public void setCallAudioRoute(PluginCall call) {
+                  boolean active = call.getBoolean("active", false);
+                  boolean speaker = call.getBoolean("speaker", false);
+                  android.media.AudioManager audio = (android.media.AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+                  if (audio != null) {
+                      if (active) {
+                          audio.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+                          audio.setSpeakerphoneOn(speaker);
+                      } else {
+                          audio.setSpeakerphoneOn(false);
+                          audio.setMode(android.media.AudioManager.MODE_NORMAL);
+                      }
+                  }
+                  call.resolve();
+              }
+
+              @PluginMethod
               public void requestMicrophone(PluginCall call) {
                   requestPermissionForAlias("microphone", call, "microphoneResult");
               }
