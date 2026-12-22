@@ -21,6 +21,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  }, [language]);
+
+  useEffect(() => {
     const updateLanguage = () => {
       const saved = localStorage.getItem('shiftmatch-language');
       setLanguage(saved === 'fr' || saved === 'ar' ? saved : 'en');
