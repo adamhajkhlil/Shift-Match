@@ -48,7 +48,8 @@ export async function fetchMyMatches(userId: string, weekStart?: string): Promis
         my_days_off_match: isA ? m.days_off_match_a : m.days_off_match_b,
       } satisfies EnrichedMatch;
     })
-    .filter((x): x is EnrichedMatch => x !== null);
+    .filter((x): x is EnrichedMatch => x !== null)
+    .sort((a, b) => (b.match_score || 0) - (a.match_score || 0));
 }
 
 
