@@ -24,6 +24,7 @@ import { SwapDetailsPage } from './pages/SwapDetailsPage';
 import { SwapHistoryPage } from './pages/SwapHistoryPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { NotificationSettingsPage } from './pages/NotificationSettingsPage';
+import { AttendancePage } from './pages/AttendancePage';
 import { InstallAppPage } from './pages/InstallAppPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="/announcements" element={<WithShell><AnnouncementsPage /></WithShell>} />
             <Route path="/notifications" element={<WithShell><NotificationsPage /></WithShell>} />
             <Route path="/swaps" element={<WithShell><SwapHistoryPage /></WithShell>} />
+            <Route path="/attendance" element={<WithShell><AttendancePage /></WithShell>} />
             <Route path="/swaps/:id" element={<WithShell><SwapDetailsPage /></WithShell>} />
             <Route path="/profile" element={<WithShell><ProfileSettingsPage /></WithShell>} />
             <Route path="/settings/notifications" element={<WithShell><NotificationSettingsPage /></WithShell>} />
