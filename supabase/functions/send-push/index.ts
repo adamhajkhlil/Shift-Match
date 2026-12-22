@@ -321,7 +321,6 @@ Deno.serve(async (req: Request) => {
                       priority: 'HIGH',
                       notification: {
                         channel_id: isCall ? 'shiftmatch_urgent' : normalChannel,
-                        sound: 'default',
                         visibility: 'PUBLIC',
                         tag: String(tag || 'shiftmatch-update'),
                         notification_priority: isCall ? 'PRIORITY_MAX' : 'PRIORITY_HIGH',
