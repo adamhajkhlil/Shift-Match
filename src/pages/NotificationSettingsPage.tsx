@@ -9,7 +9,8 @@ import {
 } from '../services/messageService';
 import { updateOwnProfile } from '../services/scheduleService';
 import { friendlyErrorMessage } from '../utils/errors';
-import { isNativeAndroid, testNativeNotification } from '../services/nativeNotifications';
+import { isNativeAndroid, requestNativeNotificationPermission, testNativeNotification } from '../services/nativeNotifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 
 type DeliveryMode = 'banner' | 'push' | 'both';
 
@@ -37,7 +38,8 @@ export function NotificationSettingsPage() {
   const [busy, setBusy] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
 
-  const pushSupported = isWebPushSupported();
+  const nativeAndroid = isNativeAndroid();
+  const pushSupported = nativeAndroid || isWebPushSupported();
   const iosNotInstalled = isIOSBrowserNotInstalled();
 
   useEffect(() => {
@@ -50,6 +52,17 @@ export function NotificationSettingsPage() {
   useEffect(() => {
     let active = true;
     const checkActualPushState = async () => {
+      if (nativeAndroid) {
+        try {
+          const permission = await LocalNotifications.checkPermissions();
+          if (active) setPushOn(permission.display === 'granted');
+        } catch {
+          if (active) setPushOn(false);
+        } finally {
+          if (active) setCheckingPush(false);
+        }
+        return;
+      }
       if (!pushSupported) {
         if (active) { setPushOn(false); setCheckingPush(false); }
         return;
@@ -70,7 +83,7 @@ export function NotificationSettingsPage() {
     };
     void checkActualPushState();
     return () => { active = false; };
-  }, [pushSupported]);
+  }, [pushSupported, nativeAndroid]);
 
   const persistMode = async (nextMode: DeliveryMode, hasPush: boolean) => {
     if (!user) return;
@@ -87,6 +100,15 @@ export function NotificationSettingsPage() {
     setStatus(null);
     try {
       if (nextMode === 'push' || nextMode === 'both') {
+        if (nativeAndroid) {
+          const granted = await requestNativeNotificationPermission();
+          setPushOn(granted);
+          await persistMode(nextMode, false);
+          setStatus(granted
+            ? 'Android notification permission is enabled. This APK still needs Firebase Cloud Messaging setup before it can receive new alerts while the app is closed or the phone is locked. Local catch-up alerts can appear when the app is opened.'
+            : 'Android notification permission was not granted. Enable notifications for ShiftMatch in Android settings.');
+          return;
+        }
         if (!pushSupported) {
           await persistMode(nextMode, false);
           setStatus('Your preference was saved, but this browser cannot register background push. In-app alerts remain available; background delivery requires a supported push-capable browser/device.');
@@ -132,6 +154,13 @@ export function NotificationSettingsPage() {
     setTestingPush(true);
     setStatus(null);
     try {
+      if (nativeAndroid) {
+        const ok = await testNativeNotification(false);
+        setStatus(ok
+          ? 'Android local notification test scheduled. This confirms permission and notification display only; it does not test background remote push.'
+          : 'Android notification permission is not enabled.');
+        return;
+      }
       const { data, error } = await requireSupabase().functions.invoke('send-push', {
         body: {
           userIds: [user.id],
@@ -163,10 +192,12 @@ export function NotificationSettingsPage() {
   };
 
   const permissionDenied =
-    pushSupported && typeof Notification !== 'undefined' && Notification.permission === 'denied';
+    !nativeAndroid && pushSupported && typeof Notification !== 'undefined' && Notification.permission === 'denied';
 
   const pushStatus = checkingPush
     ? 'Checking device subscription…'
+    : nativeAndroid
+    ? pushOn ? 'Android notification permission granted; remote push not configured' : 'Android notification permission not enabled'
     : !pushSupported
     ? 'Not supported in this browser'
     : permissionDenied
@@ -218,7 +249,7 @@ export function NotificationSettingsPage() {
 
         <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300 space-y-1">
           <p className="font-semibold">Device push status: {pushStatus}</p>
-          <p>Push subscription status confirms registration only. If this browser reports unsupported, you can still save your preference, but background delivery will not work on this device until push support is available. Android controls sound and heads-up banners separately.</p>
+          <p>{nativeAndroid ? 'Android notification permission allows ShiftMatch to display local alerts. Background delivery after the app is closed requires Firebase Cloud Messaging, which is not yet configured in this APK. Android controls sound, heads-up banners and lock-screen visibility separately.' : 'Push subscription status confirms registration only. If this browser reports unsupported, you can still save your preference, but background delivery will not work on this device until push support is available. Android controls sound and heads-up banners separately.'}</p>
           {pushOn && (
             <p>For Android pop-up banners, open Android Settings → Apps → ShiftMatch (or Chrome) → Notifications, then allow alerting/pop-up notifications and sound. Menu names vary by Android version.</p>
           )}
