@@ -227,6 +227,7 @@ jobs:
                   }
                   result.put("fullScreenIntent", fullScreen);
                   result.put("supportsFullScreenSetting", Build.VERSION.SDK_INT >= 34);
+                  result.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getContext()));
                   result.put("microphone", getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
                   result.put("camera", getContext().checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
                   result.put("sdk", Build.VERSION.SDK_INT);
@@ -253,6 +254,48 @@ jobs:
                           Uri.parse("package:" + getContext().getPackageName()));
                   }
                   intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  getContext().startActivity(intent);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void openOverlaySettings(PluginCall call) {
+                  Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                      Uri.parse("package:" + getContext().getPackageName()));
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                      intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                          Uri.parse("package:" + getContext().getPackageName()));
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  }
+                  getContext().startActivity(intent);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void openNotificationSettings(PluginCall call) {
+                  Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                  intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                      intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                          Uri.parse("package:" + getContext().getPackageName()));
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  }
+                  getContext().startActivity(intent);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void openMediaPermissionSettings(PluginCall call) {
+                  Intent intent = new Intent("android.intent.action.MANAGE_APP_PERMISSIONS");
+                  intent.putExtra("android.intent.extra.PACKAGE_NAME", getContext().getPackageName());
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                      intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                          Uri.parse("package:" + getContext().getPackageName()));
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  }
                   getContext().startActivity(intent);
                   call.resolve();
               }
@@ -337,7 +380,7 @@ jobs:
                   activity.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
-          for permission in ["android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.USE_FULL_SCREEN_INTENT"]:
+          for permission in ["android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.MODIFY_AUDIO_SETTINGS", "android.permission.USE_FULL_SCREEN_INTENT", "android.permission.SYSTEM_ALERT_WINDOW"]:
               tag = f'<uses-permission android:name="{permission}" />'
               if tag not in text:
                   text = text.replace("<application", tag + "\n    <application", 1)
