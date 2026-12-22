@@ -189,3 +189,13 @@ export async function createSwapRequestFromOffer(offerId: string, note?: string)
   if (error) throw error;
   return data as string;
 }
+
+export async function resetMatchSwipes(userId: string, matchIds: string[]): Promise<void> {
+  if (!matchIds.length) return;
+  const { error } = await requireSupabase()
+    .from('match_swipes')
+    .delete()
+    .eq('user_id', userId)
+    .in('match_id', matchIds);
+  if (error) throw error;
+}
