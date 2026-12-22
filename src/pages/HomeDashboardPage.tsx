@@ -157,24 +157,24 @@ export function HomeDashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl bg-brand-50/70 dark:bg-brand-950/30 p-4 space-y-1">
-              <div className="text-xs font-semibold uppercase text-brand-700 dark:text-brand-300">What I Want</div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1 dark:border-slate-700 dark:bg-slate-800">
+              <div className="text-xs font-semibold uppercase tracking-wide text-brand-800 dark:text-brand-100">What I Want</div>
               {pref ? (
                 <>
                   <div className="text-sm font-semibold text-slate-900 dark:text-white">
                     1st choice: {formatTimeHHMM(pref.pref1_start_time)}–{formatTimeHHMM(pref.pref1_end_time)}
                   </div>
                   {pref.pref2_start_time && pref.pref2_end_time && (
-                    <div className="text-sm text-slate-700 dark:text-slate-300">
+                    <div className="text-sm text-slate-700 dark:text-slate-100">
                       2nd choice: {formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}
                     </div>
                   )}
-                  <div className="text-xs text-slate-600 dark:text-slate-400 pt-1">
+                  <div className="text-xs text-slate-600 dark:text-slate-200 pt-1">
                     Preferred days off: {formatShortDay(pref.pref_day_off_1)}, {formatShortDay(pref.pref_day_off_2)}
                   </div>
                 </>
               ) : (
-                <p className="text-sm text-slate-600 dark:text-slate-400">No preferences added yet.</p>
+                <p className="text-sm text-slate-600 dark:text-slate-200">No preferences added yet.</p>
               )}
             </div>
           </div>
@@ -267,9 +267,9 @@ export function HomeDashboardPage() {
           </div>
           <div className="space-y-2.5">
             {announcements.map((a) => (
-              <div key={a.id} className="rounded-xl bg-brand-50/60 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900 p-3.5">
+              <div key={a.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-800">
                 <div className="font-semibold text-sm text-slate-900 dark:text-white">{a.title}</div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">{a.body}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-200 mt-0.5 line-clamp-2">{a.body}</p>
               </div>
             ))}
           </div>
