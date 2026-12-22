@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import { useAuth } from '../hooks/useAuth';
 import { requestNativeNotificationPermission } from '../services/nativeNotifications';
 import { registerNativePush } from '../services/fcmNotifications';
@@ -51,7 +52,22 @@ export function AndroidPermissionManager() {
     catch (error) { console.warn('Could not inspect Android permissions', error); }
   };
 
-  useEffect(() => { void refresh(); }, [nativeAndroid]);
+  useEffect(() => {
+    if (!nativeAndroid) return;
+    void refresh();
+    let listener: { remove: () => Promise<void> } | undefined;
+    let disposed = false;
+    void App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) void refresh();
+    }).then((handle) => {
+      if (disposed) void handle.remove();
+      else listener = handle;
+    });
+    return () => {
+      disposed = true;
+      if (listener) void listener.remove();
+    };
+  }, [nativeAndroid]);
 
   // Request both media permissions on first app launch, before the user starts a call.
   useEffect(() => {
@@ -69,7 +85,7 @@ export function AndroidPermissionManager() {
     })();
   }, [nativeAndroid, status]);
 
-  if (!nativeAndroid || !status || (status.notifications && dismissed && status.fullScreenIntent !== false)) return null;
+  if (!nativeAndroid || !status || dismissed) return null;
   if (status.notifications && status.fullScreenIntent !== false) return null;
 
   const enableNotifications = async () => {
@@ -95,13 +111,13 @@ export function AndroidPermissionManager() {
         <p className="mb-4 text-sm leading-6 text-slate-300">
           Allow notifications so ShiftMatch can alert you about messages, swap updates, and incoming calls while the app is in the background or your screen is locked. Android may still apply your notification, battery, and lock-screen settings.
         </p>
-        <div className="mb-4 rounded-xl bg-slate-900 p-3 text-sm">
+        {!status.notifications && <div className="mb-4 rounded-xl bg-slate-900 p-3 text-sm">
           <div className="flex items-center justify-between">
             <span>App notifications</span>
             <span className="font-medium text-amber-300">Not allowed</span>
           </div>
           <p className="mt-1 text-xs text-slate-400">This permission is needed for push alerts and call notifications.</p>
-        </div>
+        </div>}
         {!status.notifications && <button type="button" disabled={busy} onClick={() => void enableNotifications()} className="w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold disabled:opacity-50">
           {busy ? 'Checking permission…' : 'Allow notifications'}
         </button>}
@@ -113,7 +129,7 @@ export function AndroidPermissionManager() {
         <button type="button" onClick={() => setDismissed(true)} className="mt-2 w-full rounded-xl px-4 py-3 text-sm text-slate-400">
           Not now
         </button>
-        <p className="mt-2 text-center text-[11px] text-slate-500">You can enable this later in Android Settings → Apps → ShiftMatch → Notifications.</p>
+        <p className="mt-2 text-center text-[11px] text-slate-500">You can enable these permissions later in Android Settings → Apps → ShiftMatch → Notifications.</p>
       </section>
     </div>
   );
