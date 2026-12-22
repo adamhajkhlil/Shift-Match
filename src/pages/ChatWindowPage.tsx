@@ -63,6 +63,9 @@ export function ChatWindowPage() {
   const remoteVidRef = useRef<HTMLVideoElement>(null);
   const remoteAudRef = useRef<HTMLAudioElement>(null);
   const callChRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const callOfferTimerRef = useRef<number | null>(null);
+  const callStateRef = useRef<CallState>('idle');
+  useEffect(() => { callStateRef.current = callState; }, [callState]);
 
   const msgMap = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const rxMap = useMemo(() => {
@@ -182,6 +185,8 @@ export function ChatWindowPage() {
   }, [mediaPreview]);
 
   const cleanupCall = useCallback(() => {
+    if (callOfferTimerRef.current !== null) window.clearInterval(callOfferTimerRef.current);
+    callOfferTimerRef.current = null;
     pcRef.current?.close(); pcRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null;
     if (localVidRef.current) localVidRef.current.srcObject = null;
@@ -196,13 +201,18 @@ export function ChatWindowPage() {
     const ch = supabase.channel(`call:${conversationId}`, { config: { broadcast: { self: false } } });
     callChRef.current = ch;
     ch.on('broadcast', { event: 'call-offer' }, ({ payload }) => {
-      if (payload?.fromId === user.id) return;
+      if (payload?.fromId === user.id || (callStateRef.current !== 'idle' && callStateRef.current !== 'incoming')) return;
       setIncomingOffer({ sdp: payload.sdp, type: payload.type || 'audio', fromName: payload.fromName || 'Colleague' });
       setCallType(payload.type || 'audio'); setCallState('incoming');
     });
     ch.on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
       if (payload?.fromId === user.id || !pcRef.current) return;
-      try { await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.sdp)); setCallState('connected'); } catch { cleanupCall(); }
+      try {
+        await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+        if (callOfferTimerRef.current !== null) window.clearInterval(callOfferTimerRef.current);
+        callOfferTimerRef.current = null;
+        setCallState('connected');
+      } catch { cleanupCall(); }
     });
     ch.on('broadcast', { event: 'ice-candidate' }, async ({ payload }) => {
       if (payload?.fromId === user.id || !pcRef.current || !payload?.candidate) return;
@@ -244,7 +254,26 @@ export function ChatWindowPage() {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       const callerName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Colleague';
-      await callChRef.current.send({ type: 'broadcast', event: 'call-offer', payload: { fromId: user.id, fromName: callerName, type, sdp: offer } });
+      const offerPayload = () => ({
+        fromId: user.id,
+        fromName: callerName,
+        type,
+        sdp: pc.localDescription || offer,
+      });
+      await callChRef.current.send({ type: 'broadcast', event: 'call-offer', payload: offerPayload() });
+      // Repeat the offer briefly so a recipient who opens the app from a push
+      // alert can still receive the live WebRTC offer after reconnecting.
+      if (callOfferTimerRef.current !== null) window.clearInterval(callOfferTimerRef.current);
+      let offerAttempts = 0;
+      callOfferTimerRef.current = window.setInterval(() => {
+        offerAttempts += 1;
+        if (offerAttempts > 20 || !callChRef.current) {
+          if (callOfferTimerRef.current !== null) window.clearInterval(callOfferTimerRef.current);
+          callOfferTimerRef.current = null;
+          return;
+        }
+        void callChRef.current.send({ type: 'broadcast', event: 'call-offer', payload: offerPayload() });
+      }, 3000);
       // Realtime broadcasts only reach connected clients. Send a high-priority
       // remote push as well so an offline/closed Android recipient is alerted.
       void (async () => {
