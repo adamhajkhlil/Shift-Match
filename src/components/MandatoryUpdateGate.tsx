@@ -13,22 +13,17 @@ export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [checking, setChecking] = useState(true);
   const [checkError, setCheckError] = useState<string | null>(null);
-  const [installedBuild, setInstalledBuild] = useState(CURRENT_BUILD);
 
   const check = useCallback(async () => {
     setChecking(true);
     setCheckError(null);
     try {
-      // Android's native versionCode is the authoritative installed build number.
-      let installed = CURRENT_BUILD;
-      try {
-        const info = await App.getInfo();
-        const nativeBuild = Number(info.build);
-        if (Number.isFinite(nativeBuild) && nativeBuild > 0) installed = nativeBuild;
-      } catch {
-        // Fall back to the build number embedded during compilation.
+      // Compare against the build number embedded by the APK workflow.
+      // Do not use App.getInfo().build here: native version metadata can be
+      // stale/mismatched on devices and must not suppress a required update.
+      if (!Number.isFinite(CURRENT_BUILD) || CURRENT_BUILD <= 0) {
+        throw new Error('This installation has no valid build number. Please install the latest APK.');
       }
-      setInstalledBuild(installed);
 
       const response = await fetch(`${LATEST_RELEASE_API}?_=${Date.now()}`, {
         method: 'GET',
@@ -47,7 +42,7 @@ export function MandatoryUpdateGate() {
       }
 
       const latest = Number(match[1]);
-      if (latest > installed) {
+      if (latest > CURRENT_BUILD) {
         setRelease({ build: latest, downloadUrl: asset.browser_download_url, name: String(data.name || 'ShiftMatch update') });
       } else {
         setRelease(null);
@@ -100,11 +95,11 @@ export function MandatoryUpdateGate() {
   }
 
   if (release) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div><h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1><p className="mt-3 text-sm text-slate-600">Installed version: {installedBuild}. Required version: {release.build}. You must install the update before continuing.</p><button className="btn-primary mt-6 w-full justify-center" onClick={install}>Download and install update</button><p className="mt-3 text-xs text-slate-500">Android may ask you to allow installs from this source and confirm installation. Return to ShiftMatch after installing.</p></div></div>;
+    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div><h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1><p className="mt-3 text-sm text-slate-600">Installed build: {CURRENT_BUILD}. Required version: {release.build}. You must install the update before continuing.</p><button className="btn-primary mt-6 w-full justify-center" onClick={install}>Download and install update</button><p className="mt-3 text-xs text-slate-500">Android may ask you to allow installs from this source and confirm installation. Return to ShiftMatch after installing.</p></div></div>;
   }
 
   if (checkError) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">Update check failed</div><h1 className="text-2xl font-bold">ShiftMatch can't verify this app version</h1><p className="mt-3 text-sm text-slate-600">Installed build: {installedBuild}. Automatic update verification failed: {checkError}</p><button className="btn-primary mt-6 w-full justify-center" onClick={() => void check()}>Retry update check</button><button className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold" onClick={openLatestRelease}>Open latest APK release</button><p className="mt-3 text-xs text-slate-500">You cannot continue until the update check succeeds or the latest required APK is installed.</p></div></div>;
+    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">Update check failed</div><h1 className="text-2xl font-bold">ShiftMatch can't verify this app version</h1><p className="mt-3 text-sm text-slate-600">Installed build: {CURRENT_BUILD}. Automatic update verification failed: {checkError}</p><button className="btn-primary mt-6 w-full justify-center" onClick={() => void check()}>Retry update check</button><button className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold" onClick={openLatestRelease}>Open latest APK release</button><p className="mt-3 text-xs text-slate-500">You cannot continue until the update check succeeds or the latest required APK is installed.</p></div></div>;
   }
 
   return null;
