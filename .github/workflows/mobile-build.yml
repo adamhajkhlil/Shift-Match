@@ -175,16 +175,65 @@ jobs:
               raise SystemExit("Could not set Android versionCode/versionName")
           path.write_text(content)
           PY
-      - name: Restore original Android signing key used by installed builds
-        uses: actions/cache@v4
+      - name: Restore stable Android signing key
+        uses: actions/cache/restore@v5
         with:
           path: ~/.android/debug.keystore
-          key: shiftmatch-android-debug-signing-key-v1
-      - name: Preserve original signing key in current cache
-        uses: actions/cache@v5
+          key: shiftmatch-android-stable-signing-key-v1
+      - name: Create stable Android signing key when cache is empty
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storetype JKS \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+      - name: Save stable Android signing key
+        uses: actions/cache/save@v5
         with:
           path: ~/.android/debug.keystore
-          key: shiftmatch-android-debug-signing-key-v2
+          key: shiftmatch-android-stable-signing-key-v1
+      - name: Explicitly use the stable Android signing key
+        working-directory: android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("app/build.gradle")
+          content = path.read_text()
+          if "storeFile new File(System.getProperty(\"user.home\"), \".android/debug.keystore\")" not in content:
+              content, count = re.subn(
+                  r"(android\\s*\\{)",
+                  r'''\\1
+              signingConfigs {
+                  debug {
+                      storeFile new File(System.getProperty("user.home"), ".android/debug.keystore")
+                      storeType "JKS"
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }''',
+                  content,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit("Could not add stable Android signing configuration")
+          match = re.search(r"buildTypes\\s*\\{", content)
+          if not match:
+              raise SystemExit("Android buildTypes block was not found")
+          if not re.search(r"buildTypes\\s*\\{\\s*debug\\s*\\{", content):
+              content = content[:match.end()] + '\\n        debug { signingConfig signingConfigs.debug }' + content[match.end():]
+          path.write_text(content)
+          print("Debug APK is explicitly configured to use the persistent signing key")
+          PY
       - name: Prepare Android SDK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
