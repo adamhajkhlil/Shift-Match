@@ -150,6 +150,7 @@ export interface EnrichedMatch extends MatchRecord {
   my_offer: WeeklyOffer;
   my_matched_pref: 1 | 2 | 3;
   my_days_off_match: boolean;
+  is_completed?: boolean;
 }
 
 export interface SwapRequest {
