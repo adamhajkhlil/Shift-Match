@@ -24,14 +24,19 @@ export function MandatoryUpdateGate() {
       // Android versionCode is generated from the same GitHub run number as the
       // release tag. Prefer the actual installed APK metadata; use the embedded
       // value only as a fallback for older Capacitor runtimes.
-      let current = EMBEDDED_BUILD;
+      let nativeBuild = 0;
       try {
         const info = await App.getInfo();
-        const nativeBuild = Number(info.build);
-        if (Number.isSafeInteger(nativeBuild) && nativeBuild > 0) current = nativeBuild;
+        nativeBuild = Number(info.build);
       } catch (error) {
         console.warn('Could not read native ShiftMatch build number; using embedded build.', error);
       }
+      // Fail safely: if either build source reports an older valid number,
+      // use the lower value so a stale/misreported native version can never
+      // hide a mandatory update.
+      const validBuilds = [EMBEDDED_BUILD, nativeBuild]
+        .filter((value) => Number.isSafeInteger(value) && value > 0);
+      const current = validBuilds.length ? Math.min(...validBuilds) : 0;
       if (!Number.isSafeInteger(current) || current <= 0) {
         throw new Error('The installed APK has no readable version number. Install the latest APK from the release page.');
       }
