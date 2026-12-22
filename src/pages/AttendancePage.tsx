@@ -40,7 +40,7 @@ export function AttendancePage() {
     const sb = requireSupabase();
     const start = new Date(); start.setDate(start.getDate() - 45);
     const { data, error: loadError } = await sb.from('attendance_records')
-      .select('*, profile:user_id(first_name,last_name,avatar_url)')
+      .select('*, profile:profiles!attendance_records_user_id_fkey(first_name,last_name,avatar_url)')
       .gte('shift_date', start.toISOString().slice(0,10))
       .order('shift_date', { ascending: false }).limit(500);
     if (loadError) throw loadError;
