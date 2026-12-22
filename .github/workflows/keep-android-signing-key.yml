@@ -1,0 +1,23 @@
+name: Keep Android signing key cache alive
+
+on:
+  schedule:
+    - cron: "0 0 */5 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  refresh-signing-key-cache:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore the persistent Android signing key
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: shiftmatch-android-stable-signing-key-v1
+      - name: Verify signing key was retained
+        run: |
+          test -s "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
