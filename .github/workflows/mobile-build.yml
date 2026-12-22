@@ -210,8 +210,8 @@ jobs:
           content = path.read_text()
           if 'storeFile new File(System.getProperty("user.home"), ".android/debug.keystore")' not in content:
               content, count = re.subn(
-                  r"(android\\s*\\{)",
-                  r'''\\1
+                  r"(android\s*\{)",
+                  r'''\1
               signingConfigs {
                   debug {
                       storeFile new File(System.getProperty("user.home"), ".android/debug.keystore")
@@ -226,11 +226,11 @@ jobs:
               )
               if count != 1:
                   raise SystemExit("Could not add stable Android signing configuration")
-          match = re.search(r"buildTypes\\s*\\{", content)
+          match = re.search(r"buildTypes\s*\{", content)
           if not match:
               raise SystemExit("Android buildTypes block was not found")
-          if not re.search(r"buildTypes\\s*\\{\\s*debug\\s*\\{", content):
-              content = content[:match.end()] + '\\n        debug { signingConfig signingConfigs.debug }' + content[match.end():]
+          if not re.search(r"buildTypes\s*\{\s*debug\s*\{", content):
+              content = content[:match.end()] + '\n        debug { signingConfig signingConfigs.debug }' + content[match.end():]
           path.write_text(content)
           print("Debug APK is explicitly configured to use the persistent signing key")
           PY
