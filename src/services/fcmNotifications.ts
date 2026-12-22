@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications, type PushNotificationSchema } from '@capacitor/push-notifications';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { Preferences } from '@capacitor/preferences';
 import { requireSupabase } from '../lib/supabase';
 import { showNativeNotification } from './nativeNotifications';
 
@@ -30,6 +31,7 @@ async function saveToken(token: string): Promise<boolean> {
     console.error('Could not save Android FCM token', error);
     return false;
   }
+  await Preferences.set({ key: 'shiftmatch.fcm-token', value: token });
   return true;
 }
 
@@ -141,5 +143,24 @@ export async function registerNativePushIfEnabled(userId: string): Promise<void>
     }
   } catch (error) {
     console.warn('Could not restore Android FCM registration', error);
+  }
+}
+
+export async function unregisterNativePush(userId: string): Promise<void> {
+  if (!isAndroid() || !userId) return;
+  try {
+    const stored = await Preferences.get({ key: 'shiftmatch.fcm-token' });
+    if (stored.value) {
+      await requireSupabase()
+        .from('device_push_tokens')
+        .delete()
+        .eq('user_id', userId)
+        .eq('token', stored.value);
+    }
+    await PushNotifications.unregister().catch(() => undefined);
+    await Preferences.remove({ key: 'shiftmatch.fcm-token' });
+    activeUserId = null;
+  } catch (error) {
+    console.warn('Could not unregister Android push device', error);
   }
 }
