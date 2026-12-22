@@ -145,7 +145,5 @@ export async function createSwapRequestFromOffer(offerId: string, note?: string)
   });
   if (error) throw error;
   const swapId = data as string;
-  const swap = await fetchSwapById(swapId);
-  if (swap) await pushSwapUpdate(swap.target_id, 'New swap request', 'A colleague selected your published offer.', swapId);
   return swapId;
 }
