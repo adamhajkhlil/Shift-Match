@@ -14,6 +14,7 @@ type AndroidPermissionStatus = {
 };
 type AndroidPermissionsBridge = {
   getStatus(): Promise<AndroidPermissionStatus>;
+  setCallAudioRoute(options: { active: boolean; speaker: boolean }): Promise<void>;
   openAppSettings(): Promise<void>;
   openFullScreenSettings(): Promise<void>;
   requestMicrophone(): Promise<{ granted: boolean }>;
