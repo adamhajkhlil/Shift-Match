@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+
+type DayStatus = 'Présent' | 'Absent' | 'Congé payé' | 'Congé maladie' | 'Repos';
+type DayEntry = { date: string; status: DayStatus; worked: string; delay: string; night: string; overtime125: string; overtime200: string };
+type Settings = {
+  hourlyRate: number; baseMonthlyHours: number; presence: number; transport: number; attendance: number;
+  flexibility: number; interpretationCap: number; cnss: number; css: number; sundayRate: number;
+  ticketValue: number; ticketMode: 'auto' | 'manual'; manualTickets: number; minutesKpi: number;
+  qualityKpi: number; interpretationPercent: number; plannedLlsHours: number; llsHoursAuto: boolean;
+  exceptionalBonus: number; otherDeductions: number; paidLeaveHours: number; sickLeaveHours: number;
+  irppMode: 'estimate' | 'manual'; manualIrpp: number; familyDeduction: number;
+};
+type SavedState = { days: DayEntry[]; settings: Settings; period: string };
+const KEY = 'shiftmatch-pay-simulator-v1';
+const defaults: Settings = {
+  hourlyRate: 4.902, baseMonthlyHours: 173.333, presence: 2.08, transport: 10, attendance: 25,
+  flexibility: 45, interpretationCap: 1000, cnss: 9.68, css: 0.45, sundayRate: 1,
+  ticketValue: 7.5, ticketMode: 'auto', manualTickets: 22, minutesKpi: 93, qualityKpi: 100,
+  interpretationPercent: 100, plannedLlsHours: 160, llsHoursAuto: true, exceptionalBonus: 0,
+  otherDeductions: 0, paidLeaveHours: 0, sickLeaveHours: 0, irppMode: 'estimate', manualIrpp: 0, familyDeduction: 0,
+};
+const money = (n: number) => new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(Number.isFinite(n) ? n : 0);
+const hours = (v: string) => { const [h, m] = (v || '0:0').split(':').map(Number); return (h || 0) + (m || 0) / 60; };
+const mins = (v: string) => Math.round(hours(v) * 60);
+const timeFromMins = (n: number) => { const x = Math.max(0, Math.round(n)); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+function makeDays(): DayEntry[] {
+  const result: DayEntry[] = [];
+  for (let d = new Date(Date.UTC(2026, 10, 1)); d <= new Date(Date.UTC(2026, 11, 22)); d.setUTCDate(d.getUTCDate() + 1)) {
+    const date = iso(d); const dow = d.getUTCDay(); const sunday = dow === 0; const saturday = dow === 6;
+    result.push({ date, status: sunday || saturday ? 'Repos' : 'Présent', worked: sunday || saturday ? '00:00' : '08:00', delay: '00:00', night: '00:00', overtime125: '00:00', overtime200: '00:00' });
+  }
+  return result;
+}
+const defaultState: SavedState = { days: makeDays(), settings: defaults, period: '2026-12' };
+const taxBrackets = [{limit:5000,rate:0},{limit:10000,rate:.15},{limit:20000,rate:.25},{limit:30000,rate:.30},{limit:40000,rate:.33},{limit:50000,rate:.36},{limit:70000,rate:.38},{limit:Infinity,rate:.40}];
+function annualTax(income: number) {
+  let remaining = Math.max(0, income); let lower = 0; let tax = 0;
+  for (const b of taxBrackets) { const slice = Math.max(0, Math.min(remaining, b.limit - lower)); tax += slice * b.rate; remaining -= slice; lower = b.limit; if (remaining <= 0) break; }
+  return tax;
+}
+function dateLabel(date: string) { return new Intl.DateTimeFormat('fr-TN', { weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(date + 'T12:00:00Z')); }
+function num(v: number) { return Number.isFinite(v) ? v : 0; }
+function Field({ label, value, onChange, suffix, step = '0.01', min = '0' }: { label: string; value: number; onChange: (v:number)=>void; suffix?:string; step?:string; min?:string }) {
+  return <label className="block min-w-0"><span className="label-text">{label}</span><div className="flex items-center gap-2"><input className="input-field" type="number" min={min} step={step} value={value} onChange={e=>onChange(Number(e.target.value))}/>{suffix && <span className="text-xs text-slate-500 whitespace-nowrap">{suffix}</span>}</div></label>;
+}
+function Stat({ label, value, accent = 'text-slate-900 dark:text-white', hint }: {label:string;value:string;accent?:string;hint?:string}) {
+  return <div className="card p-4"><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div><div className={'mt-2 text-xl sm:text-2xl font-bold tabular-nums '+accent}>{value}</div>{hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}</div>;
+}
+export function PaySimulatorPage() {
+  const { user, profile } = useAuth();
+  const [tab, setTab] = useState<'dashboard'|'pointage'|'settings'>('dashboard');
+  const [state, setState] = useState<SavedState>(() => {
+    try { const raw = localStorage.getItem(KEY + ':' + (user?.id || 'device')); return raw ? { ...defaultState, ...JSON.parse(raw) } : defaultState; } catch { return defaultState; }
+  });
+  const [filter, setFilter] = useState<'all'|'tp'|'lls'|'late'|'sunday'>('all');
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [saved, setSaved] = useState(true);
+  useEffect(() => {
+    try { localStorage.setItem(KEY + ':' + (user?.id || 'device'), JSON.stringify(state)); setSaved(true); }
+    catch { setSaved(false); }
+  }, [state, user?.id]);
+  const updateSettings = (patch: Partial<Settings>) => setState(s => ({ ...s, settings: { ...s.settings, ...patch } }));
+  const updateDay = (date: string, patch: Partial<DayEntry>) => setState(s => ({ ...s, days: s.days.map(d => d.date === date ? { ...d, ...patch } : d) }));
+  const totals = useMemo(() => {
+    const s = state.settings;
+    const tpDays = state.days.filter(d => d.date >= '2026-11-23' && d.date <= '2026-12-22');
+    const llsDays = state.days.filter(d => d.date >= '2026-11-01' && d.date <= '2026-11-30');
+    const sum = (arr: DayEntry[], key: keyof DayEntry) => arr.reduce((a,d) => a + hours(String(d[key])), 0);
+    const worked = sum(tpDays, 'worked'); const night = sum(tpDays, 'night'); const hs125 = sum(tpDays, 'overtime125'); const hs200 = sum(tpDays, 'overtime200');
+    const delayMins = tpDays.reduce((a,d)=>a+mins(d.delay),0);
+    const absences = tpDays.filter(d=>d.status==='Absent').length;
+    const llsWorked = s.llsHoursAuto ? sum(llsDays, 'worked') : s.plannedLlsHours;
+    const sundayHours = tpDays.filter(d=>new Date(d.date+'T12:00:00Z').getUTCDay()===0).reduce((a,d)=>a+hours(d.worked),0);
+    const base = worked * s.hourlyRate;
+    const flexWeeks = Array.from({length:4},(_,i)=>tpDays.filter(d=>{const dt=new Date(d.date+'T12:00:00Z'); const week=Math.floor((dt.getTime()-new Date('2026-11-23T12:00:00Z').getTime())/(7*86400000)); return week===i;})).filter(week=>week.reduce((a,d)=>a+mins(d.delay),0)<=30 && !week.some(d=>d.status==='Absent')).length;
+    const flex = flexWeeks * s.flexibility;
+    const presence = tpDays.some(d=>d.status==='Présent') ? s.presence : 0;
+    const transport = tpDays.some(d=>d.status==='Présent') ? s.transport : 0;
+    const attendance = absences >= 4 ? 0 : s.attendance;
+    const goalBase = base * .25;
+    const minutesBonus = s.minutesKpi > 91 ? goalBase * .5 : 0;
+    const qualityBonus = goalBase * Math.max(0,Math.min(100,s.qualityKpi)) / 100 * .5;
+    const interpretation = Math.min(s.interpretationCap, s.interpretationCap * Math.max(0,Math.min(100,s.interpretationPercent))/100 * (llsWorked > 0 ? 1 : 0));
+    const nightBonus = night * s.hourlyRate * .5;
+    const overtime = hs125 * s.hourlyRate * 1.25 + hs200 * s.hourlyRate * 2;
+    const paidLeave = s.paidLeaveHours * s.hourlyRate; const sickLeave = s.sickLeaveHours * s.hourlyRate;
+    const sunday = sundayHours * s.sundayRate;
+    const gross = base + presence + transport + attendance + flex + minutesBonus + qualityBonus + interpretation + nightBonus + overtime + paidLeave + sickLeave + sunday + s.exceptionalBonus;
+    const cnss = gross * s.cnss / 100;
+    const tickets = (s.ticketMode === 'auto' ? Math.floor(worked / 8) : Math.max(0,Math.floor(s.manualTickets))) * s.ticketValue;
+    const taxable = Math.max(0, gross - cnss + tickets);
+    const annualTaxable = Math.max(0, taxable * 12 - Math.min(2000, taxable * 12 * .10) - s.familyDeduction);
+    const irpp = s.irppMode === 'manual' ? Math.max(0,s.manualIrpp) : annualTax(annualTaxable) / 12;
+    const css = taxable * s.css / 100;
+    const net = gross - cnss - irpp - css - s.otherDeductions;
+    return { worked,night,hs125,hs200,delayMins,absences,flexWeeks,flex,base,presence,transport,attendance,minutesBonus,qualityBonus,interpretation,nightBonus,overtime,paidLeave,sickLeave,sunday,gross,cnss,tickets,taxable,irpp,css,net,totalCompensation:net+tickets,llsWorked,llsDays:llsDays.length,tpDays:tpDays.length };
+  }, [state]);
+  const filteredDays = state.days.filter(d => {
+    if (filter==='tp') return d.date>='2026-11-23';
+    if (filter==='lls') return d.date<='2026-11-30';
+    if (filter==='late') return mins(d.delay)>0;
+    if (filter==='sunday') return new Date(d.date+'T12:00:00Z').getUTCDay()===0;
+    return true;
+  });
+  const setTabButton = (key: typeof tab, label: string) => <button type="button" onClick={()=>setTab(key)} className={'rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors '+(tab===key?'bg-amber-400 text-slate-950 shadow':'bg-slate-800 text-slate-300 hover:bg-slate-700')}>{label}</button>;
+  const restore = () => { if (window.confirm('Restore all simulator settings and pointage to defaults?')) setState(defaultState); };
+  const resetPointage = () => { if (window.confirm('Reset all daily pointage entries?')) setState(s=>({...s,days:makeDays()})); };
+  const fillHours = () => setState(s=>({...s,days:s.days.map(d=>d.status==='Repos'||d.status==='Absent'?{...d,worked:'00:00'}:{...d,worked:'08:00'})}));
+  const fmt = (n:number) => money(n)+' DT';
+  const headerName = profile ? [profile.first_name,profile.last_name].filter(Boolean).join(' ') : 'Payroll';
+  return <div className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><Link to="/" className="text-xs text-amber-300 hover:underline">← Back to ShiftMatch</Link><p className="mt-2 text-xs uppercase tracking-[.22em] text-amber-400">ShiftMatch · Personal finance tool</p><h1 className="text-2xl sm:text-3xl font-bold text-white">Pay Simulator</h1><p className="mt-1 text-sm text-slate-400">{headerName} · Estimation in Tunisian dinars (DT)</p></div><div className="rounded-full border border-emerald-700/60 bg-emerald-950/50 px-3 py-1.5 text-xs text-emerald-300">{saved?'Saved on this device':'Could not save locally'}</div></div>
+    <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-slate-900 to-amber-950/30 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-xs uppercase tracking-widest text-amber-300">Payroll period</div><div className="mt-1 font-semibold text-white">TP · 23 Nov – 22 Dec 2026 <span className="text-slate-500">|</span> LLS · 1–30 Nov 2026</div><p className="mt-1 text-xs text-slate-400">52 daily entries · Africa/Tunis</p></div><div className="text-right"><div className="text-xs text-slate-400">Estimated bank transfer</div><div className="text-2xl font-bold text-amber-300 tabular-nums">{fmt(totals.net)}</div></div></div></div>
+    <div className="flex flex-wrap gap-2">{setTabButton('dashboard','▦ Dashboard')}{setTabButton('pointage','◷ Pointage')}{setTabButton('settings','⚙ KPI & Paramètres')}</div>
+    {tab==='dashboard' && <div className="space-y-5">
+      <div className="grid grid-cols-2 xl:grid-cols-3 gap-3"><Stat label="Net à payer · virement" value={fmt(totals.net)} accent="text-amber-300" hint="After estimated deductions"/><Stat label="Rémunération totale" value={fmt(totals.totalCompensation)} accent="text-emerald-300" hint="Net + restaurant tickets"/><Stat label="Total brut" value={fmt(totals.gross)} /><Stat label="Primes LLS" value={fmt(totals.interpretation+totals.minutesBonus+totals.qualityBonus)} accent="text-violet-300"/><Stat label="Flexibilité TP" value={fmt(totals.flex)} accent="text-sky-300" hint={totals.flexWeeks+'/4 qualifying weeks'}/><Stat label="Tickets restaurant" value={fmt(totals.tickets)} accent="text-emerald-300" hint={Math.floor(totals.tickets/state.settings.ticketValue)+' tickets'}/></div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3"><h2 className="font-bold text-white">Bulletin de paie simulé</h2><p className="text-xs text-slate-500">Gains calculés à partir du pointage et des paramètres.</p>
+          {[['Salaire de base TP',totals.base],['Prime de présence',totals.presence],['Prime de transport',totals.transport],["Prime d’assiduité",totals.attendance],['Prime de flexibilité TP',totals.flex],['Prime objectif LLS · minutes',totals.minutesBonus],['Prime objectif LLS · qualité',totals.qualityBonus],['Prime interprétariat LLS',totals.interpretation],['Majoration de nuit (50%)',totals.nightBonus],['Heures supplémentaires',totals.overtime],['Congés payés',totals.paidLeave],['Congés maladie payés',totals.sickLeave],['Prime dimanche',totals.sunday],['Autres primes',state.settings.exceptionalBonus]].map(([label,value])=><div key={String(label)} className="flex justify-between gap-3 border-b border-slate-800 pb-2 text-sm"><span className="text-slate-400">{label}</span><b className="tabular-nums text-slate-100">{fmt(Number(value))}</b></div>)}
+          <div className="flex justify-between pt-1 font-bold"><span>TOTAL BRUT</span><span className="text-amber-300">{fmt(totals.gross)}</span></div>
+        </section>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3"><h2 className="font-bold text-white">Retenues & net</h2>
+          {[['Retenue C.N.S.S.',-totals.cnss],['Tickets restaurant · avantage',totals.tickets],['Salaire imposable estimé',totals.taxable],['IRPP mensuel estimé',-totals.irpp],['CSS / contribution',-totals.css],['Autres retenues',-state.settings.otherDeductions]].map(([label,value])=><div key={String(label)} className="flex justify-between gap-3 border-b border-slate-800 pb-2 text-sm"><span className="text-slate-400">{label}</span><b className="tabular-nums">{fmt(Number(value))}</b></div>)}
+          <div className="flex justify-between pt-2 font-bold"><span>NET À PAYER (VIREMENT)</span><span className="text-amber-300">{fmt(totals.net)}</span></div><div className="rounded-xl bg-amber-400/10 p-3 text-xs text-amber-100">Rémunération globale avec tickets restaurant : <b>{fmt(totals.totalCompensation)}</b></div>
+          <p className="text-xs leading-relaxed text-slate-500">IRPP uses the progressive Tunisian annual scale, annualised monthly taxable income, a 10% professional-expense deduction capped at 2,000 DT, and any family deduction entered in settings. Actual payroll withholding can differ.</p>
+        </section>
+      </div>
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><h2 className="font-bold">Pointage overview</h2><div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm"><div><div className="text-slate-500">TP worked</div><b>{totals.worked.toFixed(2)} h</b></div><div><div className="text-slate-500">Night hours</div><b>{totals.night.toFixed(2)} h</b></div><div><div className="text-slate-500">Cumulative delay</div><b className={totals.delayMins>30?'text-red-400':'text-emerald-300'}>{timeFromMins(totals.delayMins)}</b></div><div><div className="text-slate-500">Absences</div><b>{totals.absences}</b></div></div><button className="mt-4 btn-secondary border-slate-700 bg-slate-800 text-slate-200" onClick={()=>setTab('pointage')}>Edit pointage</button></div>
+    </div>}
+    {tab==='pointage' && <div className="space-y-4">
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Daily pointage · 52 days</h2><p className="text-xs text-slate-500 mt-1">Enter worked, delay, night and overtime hours as HH:MM.</p></div><div className="flex flex-wrap gap-2"><button className="btn-secondary border-slate-700 bg-slate-800 text-slate-200" onClick={fillHours}>Fill 08:00 (working days)</button><button className="btn-secondary border-red-900 bg-red-950/40 text-red-300" onClick={resetPointage}>Reset</button></div></div>
+      <div className="mt-4 flex flex-wrap gap-2">{([['all','All (52d)'],['tp','TP'],['lls','LLS'],['late','Delays'],['sunday','Sundays']] as const).map(([key,label])=><button key={key} onClick={()=>setFilter(key)} className={'rounded-full px-3 py-1.5 text-xs font-semibold '+(filter===key?'bg-amber-400 text-slate-950':'bg-slate-800 text-slate-300')}>{label}</button>)}</div></div>
+      <div className="space-y-2">{filteredDays.map(d=>{const dow=new Date(d.date+'T12:00:00Z').getUTCDay();const isSunday=dow===0;const tag=d.date>='2026-11-23'?'TP':d.date>='2026-11-01'?'LLS':'';const isOpen=expanded.includes(d.date);return <div key={d.date} className={'rounded-xl border p-3 '+(isSunday?'border-amber-500/40 bg-amber-950/20':'border-slate-800 bg-slate-900')}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 min-w-[135px]"><b className="text-sm">{dateLabel(d.date)}</b><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{d.date>='2026-11-23'&&d.date<='2026-11-30'?'LLS+TP':tag||'—'}</span>{isSunday&&<span className="rounded-md bg-amber-400/20 px-2 py-1 text-[10px] text-amber-300">DIM</span>}</div><select className="input-field max-w-[155px] py-2" value={d.status} onChange={e=>updateDay(d.date,{status:e.target.value as DayStatus,...(e.target.value==='Repos'||e.target.value==='Absent'?{worked:'00:00'}:{})})}>{(['Présent','Absent','Congé payé','Congé maladie','Repos'] as DayStatus[]).map(v=><option key={v}>{v}</option>)}</select></div><div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2"><label><span className="text-[10px] uppercase text-slate-500">Worked</span><input className="input-field py-2" type="time" value={d.worked} onChange={e=>updateDay(d.date,{worked:e.target.value})}/></label><label><span className="text-[10px] uppercase text-slate-500">Delay</span><input className={'input-field py-2 '+(mins(d.delay)>0?'text-red-400':'')} type="time" value={d.delay} onChange={e=>updateDay(d.date,{delay:e.target.value})}/></label><label><span className="text-[10px] uppercase text-slate-500">Night +50%</span><input className="input-field py-2" type="time" value={d.night} onChange={e=>updateDay(d.date,{night:e.target.value})}/></label><button type="button" onClick={()=>setExpanded(a=>a.includes(d.date)?a.filter(x=>x!==d.date):[...a,d.date])} className="self-end rounded-xl border border-slate-700 px-3 py-2 text-xs text-slate-300">{isOpen?'Hide':'▸ HS 125% / 200%'}</button></div>{isOpen&&<div className="mt-3 grid grid-cols-2 gap-2"><label><span className="text-[10px] uppercase text-slate-500">Overtime 125%</span><input className="input-field py-2" type="time" value={d.overtime125} onChange={e=>updateDay(d.date,{overtime125:e.target.value})}/></label><label><span className="text-[10px] uppercase text-slate-500">Overtime 200%</span><input className="input-field py-2" type="time" value={d.overtime200} onChange={e=>updateDay(d.date,{overtime200:e.target.value})}/></label></div>}</div>})}</div>
+    </div>}
+    {tab==='settings' && <div className="space-y-4">
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4"><div><h2 className="font-bold">Flexibility tracker · 4 TP weeks</h2><p className="text-xs text-slate-500 mt-1">A week is lost if cumulative delay exceeds 00:30 or at least one absence is recorded.</p></div><div className="flex items-center justify-between"><b className="text-amber-300">{totals.flexWeeks}/4 qualifying weeks</b><b>{fmt(totals.flex)} / {fmt(state.settings.flexibility*4)}</b></div><div className="h-2 rounded-full bg-slate-800 overflow-hidden"><div className="h-full bg-amber-400" style={{width:(totals.flexWeeks/4*100)+'%'}}/></div><p className="text-xs text-slate-500">Assiduité bonus: {totals.absences>=4?'Lost (4+ absences)':'Eligible'} · {totals.absences} absence(s)</p></section>
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4"><h2 className="font-bold">LLS KPIs · November</h2><div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><label><span className="label-text">Interpretation minutes KPI · {state.settings.minutesKpi}%</span><input type="range" min="0" max="100" value={state.settings.minutesKpi} onChange={e=>updateSettings({minutesKpi:Number(e.target.value)})} className="w-full accent-amber-400"/><input className="input-field mt-2" type="number" min="0" max="100" value={state.settings.minutesKpi} onChange={e=>updateSettings({minutesKpi:Number(e.target.value)})}/><p className="text-xs text-slate-500">Above 91% earns 50% of the target bonus: {fmt(totals.minutesBonus)}.</p></label><div><span className="label-text">Quality score</span><div className="grid grid-cols-4 gap-2">{[100,50,25,0].map(v=><button key={v} onClick={()=>updateSettings({qualityKpi:v})} className={'rounded-xl py-2 text-sm font-bold '+(state.settings.qualityKpi===v?'bg-amber-400 text-slate-950':'bg-slate-800 text-slate-300')}>{v}%</button>)}</div><p className="mt-2 text-xs text-slate-500">Quality bonus: {fmt(totals.qualityBonus)}.</p></div></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={state.settings.llsHoursAuto} onChange={e=>updateSettings({llsHoursAuto:e.target.checked})} className="accent-amber-400"/>Auto-calculate LLS hours from pointage</label><Field label="Planned LLS hours" value={state.settings.plannedLlsHours} onChange={v=>updateSettings({plannedLlsHours:v})} suffix="hours"/><Field label="Interpretation cap" value={state.settings.interpretationCap} onChange={v=>updateSettings({interpretationCap:v})} suffix="DT"/><Field label="Interpretation completion" value={state.settings.interpretationPercent} onChange={v=>updateSettings({interpretationPercent:v})} suffix="%"/></div><p className="text-xs text-slate-500">LLS hours currently counted: {totals.llsWorked.toFixed(2)} h / {state.settings.plannedLlsHours} h planned.</p></section>
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4"><h2 className="font-bold">Restaurant tickets & adjustments</h2><div className="flex flex-wrap gap-2"><button onClick={()=>updateSettings({ticketMode:'auto'})} className={'rounded-xl px-4 py-2 text-sm font-semibold '+(state.settings.ticketMode==='auto'?'bg-amber-400 text-slate-950':'bg-slate-800')}>Auto · 1 per 8h</button><button onClick={()=>updateSettings({ticketMode:'manual'})} className={'rounded-xl px-4 py-2 text-sm font-semibold '+(state.settings.ticketMode==='manual'?'bg-amber-400 text-slate-950':'bg-slate-800')}>Manual</button></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><Field label="Ticket value" value={state.settings.ticketValue} onChange={v=>updateSettings({ticketValue:v})} suffix="DT"/>{state.settings.ticketMode==='manual'&&<Field label="Manual ticket count" value={state.settings.manualTickets} onChange={v=>updateSettings({manualTickets:v})} suffix="tickets"/><Field label="Exceptional bonuses" value={state.settings.exceptionalBonus} onChange={v=>updateSettings({exceptionalBonus:v})} suffix="DT"/><Field label="Other net deductions" value={state.settings.otherDeductions} onChange={v=>updateSettings({otherDeductions:v})} suffix="DT"/><Field label="Paid leave hours" value={state.settings.paidLeaveHours} onChange={v=>updateSettings({paidLeaveHours:v})} suffix="hours"/><Field label="Paid sick leave hours" value={state.settings.sickLeaveHours} onChange={v=>updateSettings({sickLeaveHours:v})} suffix="hours"/></div></section>
+      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4"><h2 className="font-bold">Contractual constants · editable</h2><div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"><Field label="Hourly rate" value={state.settings.hourlyRate} onChange={v=>updateSettings({hourlyRate:v})} suffix="DT/h"/><Field label="Monthly hours reference" value={state.settings.baseMonthlyHours} onChange={v=>updateSettings({baseMonthlyHours:v})} suffix="hours"/><Field label="Presence bonus" value={state.settings.presence} onChange={v=>updateSettings({presence:v})} suffix="DT"/><Field label="Transport bonus" value={state.settings.transport} onChange={v=>updateSettings({transport:v})} suffix="DT"/><Field label="Attendance bonus" value={state.settings.attendance} onChange={v=>updateSettings({attendance:v})} suffix="DT"/><Field label="Flexibility per week" value={state.settings.flexibility} onChange={v=>updateSettings({flexibility:v})} suffix="DT"/><Field label="CNSS rate" value={state.settings.cnss} onChange={v=>updateSettings({cnss:v})} suffix="%"/><Field label="CSS rate" value={state.settings.css} onChange={v=>updateSettings({css:v})} suffix="%"/><Field label="Sunday premium" value={state.settings.sundayRate} onChange={v=>updateSettings({sundayRate:v})} suffix="DT/h"/><Field label="Family deduction" value={state.settings.familyDeduction} onChange={v=>updateSettings({familyDeduction:v})} suffix="DT/year"/></div><div className="flex flex-wrap items-center gap-3"><button onClick={()=>updateSettings({irppMode:'estimate'})} className={'rounded-xl px-3 py-2 text-xs font-semibold '+(state.settings.irppMode==='estimate'?'bg-amber-400 text-slate-950':'bg-slate-800')}>Estimated IRPP</button><button onClick={()=>updateSettings({irppMode:'manual'})} className={'rounded-xl px-3 py-2 text-xs font-semibold '+(state.settings.irppMode==='manual'?'bg-amber-400 text-slate-950':'bg-slate-800')}>Manual IRPP</button>{state.settings.irppMode==='manual'&&<div className="w-48"><Field label="Monthly IRPP" value={state.settings.manualIrpp} onChange={v=>updateSettings({manualIrpp:v})} suffix="DT"/></div>}</div><p className="text-xs text-slate-500">The default contract constants follow the shared simulator reference. Change any value to match your payslip or contract.</p><button onClick={restore} className="btn-secondary border-amber-700/60 bg-amber-950/30 text-amber-200">Restore default values</button></section>
+      <p className="text-xs leading-relaxed text-slate-500">This is an estimate, not an official payslip. Payroll rules, exemptions, tax base and collective-agreement premiums can differ. CSS is prefilled at 0.45% from the shared reference and is editable; confirm the applicable 2026 rate with your payslip/payroll department.</p>
+    </div>}
+    <div className="border-t border-slate-800 pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Changes are saved automatically on this device.</span><Link to="/" className="text-amber-300 hover:underline">Return to ShiftMatch</Link></div>
+  </div>;
+}
