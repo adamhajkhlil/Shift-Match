@@ -98,7 +98,7 @@ export function OfferMarketplacePage() {
       </div>
       {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
       {loading ? <p className="text-sm text-slate-500">Loading published offers…</p> : filteredOffers.length === 0 ? (
-        <EmptyState title="No published offers for this week" description="Try another week, or publish your own schedule so colleagues can request a swap." action={<Link to="/schedule/new" className="btn-primary">Publish My Schedule</Link>} />
+        <EmptyState title={offers.length === 0 ? "No published offers for this week" : "No offers match this shift-time filter"} description={offers.length === 0 ? "Try another week, or publish your own schedule so colleagues can request a swap." : "Choose All shift times or a different filter to see more offers."} action={offers.length === 0 ? <Link to="/schedule/new" className="btn-primary">Publish My Schedule</Link> : undefined} />
       ) : (
         <div className="space-y-3">
           {filteredOffers.map((offer) => (
