@@ -44,7 +44,11 @@ export function ChatWindowPage() {
   const [recordSecs, setRecordSecs] = useState(0);
   const [callState, setCallState] = useState<CallState>('idle');
   const [callType, setCallType] = useState<CallType>('audio');
-  const [incomingOffer, setIncomingOffer] = useState<{ sdp: RTCSessionDescriptionInit; type: CallType; fromName: string } | null>(null);
+  const [incomingOffer, setIncomingOffer] = useState<{ sdp: RTCSessionDescriptionInit; type: CallType; fromName: string; fromId?: string } | null>(null);
+  const [remoteProfile, setRemoteProfile] = useState<{ first_name: string; last_name: string; avatar_url?: string | null } | null>(null);
+  const [callPhase, setCallPhase] = useState<'dialing' | 'ringing' | 'connected'>('dialing');
+  const [callConnectedAt, setCallConnectedAt] = useState<number | null>(null);
+  const [callDuration, setCallDuration] = useState(0);
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(false);
@@ -75,6 +79,23 @@ export function ChatWindowPage() {
   const callOfferTimerRef = useRef<number | null>(null);
   const callStateRef = useRef<CallState>('idle');
   useEffect(() => { callStateRef.current = callState; }, [callState]);
+  useEffect(() => {
+    if (!conversationId || !user || !supabase) return;
+    let cancelled = false;
+    void (async () => {
+      const { data: members } = await requireSupabase().from('conversation_members').select('user_id').eq('conversation_id', conversationId).neq('user_id', user.id).limit(1);
+      const peerId = members?.[0]?.user_id;
+      if (!peerId) return;
+      const { data } = await requireSupabase().from('profiles').select('first_name,last_name,avatar_url').eq('id', peerId).maybeSingle();
+      if (!cancelled && data) setRemoteProfile(data);
+    })();
+    return () => { cancelled = true; };
+  }, [conversationId, user]);
+  useEffect(() => {
+    if (callState !== 'connected' || !callConnectedAt) { setCallDuration(0); return; }
+    const tick = () => setCallDuration(Math.max(0, Math.floor((Date.now() - callConnectedAt) / 1000)));
+    tick(); const timer = window.setInterval(tick, 1000); return () => window.clearInterval(timer);
+  }, [callState, callConnectedAt]);
 
   const msgMap = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const rxMap = useMemo(() => {
@@ -216,7 +237,7 @@ export function ChatWindowPage() {
     if (remoteVidRef.current) remoteVidRef.current.srcObject = null;
     if (remoteAudRef.current) remoteAudRef.current.srcObject = null;
     void setNativeCallAudioRoute(false, false);
-    setCallState('idle'); setIncomingOffer(null); setMuted(false); setVideoOff(false); setSpeakerOn(false);
+    setCallState('idle'); setIncomingOffer(null); setMuted(false); setVideoOff(false); setSpeakerOn(false); setCallConnectedAt(null); setCallDuration(0); setCallPhase('dialing');
   }, []);
 
 
@@ -226,8 +247,13 @@ export function ChatWindowPage() {
     callChRef.current = ch;
     ch.on('broadcast', { event: 'call-offer' }, ({ payload }) => {
       if (payload?.fromId === user.id || (callStateRef.current !== 'idle' && callStateRef.current !== 'incoming')) return;
-      setIncomingOffer({ sdp: payload.sdp, type: payload.type || 'audio', fromName: payload.fromName || 'Colleague' });
-      setCallType(payload.type || 'audio'); setCallState('incoming');
+      setIncomingOffer({ sdp: payload.sdp, type: payload.type || 'audio', fromName: payload.fromName || 'Colleague', fromId: payload.fromId });
+      setCallType(payload.type || 'audio'); setCallState('incoming'); setCallPhase('ringing');
+      void ch.send({ type: 'broadcast', event: 'call-ringing', payload: { fromId: user.id } });
+    });
+    ch.on('broadcast', { event: 'call-ringing' }, ({ payload }) => {
+      if (payload?.fromId === user.id) return;
+      if (callStateRef.current === 'calling') setCallPhase('ringing');
     });
     ch.on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
       if (payload?.fromId === user.id || !pcRef.current) return;
@@ -235,7 +261,7 @@ export function ChatWindowPage() {
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.sdp));
         if (callOfferTimerRef.current !== null) window.clearInterval(callOfferTimerRef.current);
         callOfferTimerRef.current = null;
-        setCallState('connected');
+        setCallState('connected'); setCallPhase('connected'); setCallConnectedAt(Date.now());
       } catch { cleanupCall(); }
     });
     ch.on('broadcast', { event: 'ice-candidate' }, async ({ payload }) => {
@@ -280,6 +306,7 @@ export function ChatWindowPage() {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       const callerName = profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Colleague';
+      setCallPhase('dialing');
       const offerPayload = () => ({
         fromId: user.id,
         fromName: callerName,
@@ -338,7 +365,7 @@ export function ChatWindowPage() {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await callChRef.current.send({ type: 'broadcast', event: 'call-answer', payload: { fromId: user.id, sdp: answer } });
-      setCallState('connected');
+      setCallState('connected'); setCallPhase('connected'); setCallConnectedAt(Date.now());
     } catch (err) { cleanupCall(); setError(friendlyErrorMessage(err)); }
   };
 
@@ -501,10 +528,10 @@ export function ChatWindowPage() {
       )}
       {callState !== 'idle' && (
         <div className="fixed inset-0 z-50 bg-slate-950/95 text-white flex flex-col items-center justify-between p-6">
-          <div className="text-center mt-6"><p className="text-lg font-bold">{callState === 'incoming' ? `Incoming ${incomingOffer?.type || callType} call` : callState === 'calling' ? `Calling…` : `In ${callType} call`}</p>{callState === 'incoming' && incomingOffer && <p className="text-sm text-slate-300">{incomingOffer.fromName}</p>}</div>
-          {callType === 'video' ? (<div className="relative w-full max-w-md flex-1 my-4 rounded-2xl overflow-hidden bg-slate-900"><video ref={remoteVidRef} autoPlay playsInline className="w-full h-full object-cover" /><video ref={localVidRef} autoPlay playsInline muted className="absolute bottom-3 right-3 w-28 h-36 object-cover rounded-xl border border-white/30 bg-black" /></div>) : (<div className="w-28 h-28 rounded-full bg-brand-600/30 border border-brand-400 flex items-center justify-center text-4xl">📞</div>)}
+          <div className="text-center mt-6"><p className="text-lg font-bold">{callState === 'incoming' ? `Incoming ${incomingOffer?.type || callType} call` : callState === 'calling' ? (callPhase === 'ringing' ? 'Ringing…' : 'Calling…') : `In ${callType} call`}</p><p className="text-sm text-slate-300">{callState === 'incoming' ? incomingOffer?.fromName : remoteProfile ? `${remoteProfile.first_name} ${remoteProfile.last_name}` : 'Colleague'}</p>{callState === 'calling' && <p className="mt-1 text-xs text-amber-300">{callPhase === 'ringing' ? 'The other phone is ringing' : 'Waiting for the other phone to respond'}</p>}{callState === 'connected' && <p className="mt-1 font-mono text-sm text-emerald-300">{String(Math.floor(callDuration / 60)).padStart(2,'0')}:{String(callDuration % 60).padStart(2,'0')}</p>}</div>
+          {callType === 'video' ? (<div className="relative w-full max-w-md flex-1 my-4 rounded-2xl overflow-hidden bg-slate-900"><video ref={remoteVidRef} autoPlay playsInline className="w-full h-full object-cover" /><video ref={localVidRef} autoPlay playsInline muted className="absolute bottom-3 right-3 w-28 h-36 object-cover rounded-xl border border-white/30 bg-black" /></div>) : (<div className="flex flex-1 flex-col items-center justify-center gap-4"><div className="w-36 h-36 rounded-full overflow-hidden bg-brand-600/30 border-2 border-brand-400 flex items-center justify-center text-4xl">{(callState === 'incoming' ? null : remoteProfile?.avatar_url) ? <img src={remoteProfile!.avatar_url!} alt="Colleague" className="w-full h-full object-cover" /> : <span>👤</span>}</div><p className="text-base font-semibold">{callState === 'incoming' ? incomingOffer?.fromName : remoteProfile ? `${remoteProfile.first_name} ${remoteProfile.last_name}` : 'Colleague'}</p></div>)}
           <div className="flex items-center gap-4 mb-6">
-            {callState === 'incoming' ? (<><button onClick={declineCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">Decline</button><button onClick={() => void acceptCall()} className="px-6 py-3 rounded-full bg-emerald-600 font-semibold">Accept</button></>) : (<><button onClick={toggleMute} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{muted ? 'Unmute' : 'Mute'}</button><button onClick={() => void toggleSpeaker()} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{speakerOn ? 'Earpiece' : 'Speaker'}</button>{callType === 'video' && <button onClick={toggleVideo} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{videoOff ? 'Cam On' : 'Cam Off'}</button>}<button onClick={endCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button></>)}
+            {callState === 'incoming' ? (<><button onClick={declineCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">Decline</button><button onClick={() => void acceptCall()} className="px-6 py-3 rounded-full bg-emerald-600 font-semibold">Accept</button></>) : (<><button onClick={toggleMute} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{muted ? 'Unmute' : 'Mute'}</button><button onClick={() => void toggleSpeaker()} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{speakerOn ? 'Output: Speaker' : 'Output: Earpiece'}</button>{callType === 'video' && <button onClick={toggleVideo} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{videoOff ? 'Cam On' : 'Cam Off'}</button>}<button onClick={endCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button></>)}
           </div>
         </div>
       )}
