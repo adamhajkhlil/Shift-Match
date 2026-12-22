@@ -99,9 +99,6 @@ export function MySchedulePage() {
         })}
         {permanentMessage && <p className="text-sm text-emerald-600">{permanentMessage}</p>}
         <button type="button" onClick={() => void savePermanent()} disabled={savingPermanent} className="btn-primary">{savingPermanent ? 'Saving…' : 'Save Permanent Preferences'}</button>
-      </section>
-
-
         </div>}
       </section>
 
