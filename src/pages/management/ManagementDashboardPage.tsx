@@ -36,6 +36,7 @@ export function ManagementDashboardPage() {
     { to: '/management/employees', label: 'Employees & Approvals', desc: 'Approve, reject, suspend, or promote supervisors.' },
     { to: '/management/schedules', label: 'Schedule Overview', desc: 'Inspect all weekly offers and working hours.' },
     { to: '/management/swaps', label: 'Swap Approvals', desc: 'Approve or reject agreed employee swaps.' },
+    { to: '/attendance', label: 'Attendance & History', desc: 'Review and record employee attendance.' },
     ...(hasPermission('can_send_announcements')
       ? [{ to: '/management/announcements', label: 'Announcement Composer', desc: 'Broadcast updates to everyone or selected staff.' }]
       : []),
