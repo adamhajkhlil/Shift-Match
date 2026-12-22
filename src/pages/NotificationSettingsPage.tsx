@@ -169,7 +169,9 @@ export function NotificationSettingsPage() {
         },
       });
       if (error) throw error;
-      if (data?.delivered > 0) {
+      if (nativeAndroid && data?.fcmConfigured === false) {
+        setStatus('Android FCM sender is not configured on the server yet. Closed-app Android push cannot be delivered until the Firebase server credential is installed.');
+      } else if (data?.delivered > 0) {
         setStatus('Push provider accepted the test for delivery. Check the Android notification shade. The app cannot confirm whether Android displayed a heads-up banner.');
       } else {
         setStatus(`Push test was not delivered: ${data?.reason || 'No active push subscription was found.'}`);
