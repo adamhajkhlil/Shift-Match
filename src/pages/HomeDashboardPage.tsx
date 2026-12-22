@@ -92,11 +92,16 @@ export function HomeDashboardPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">Welcome back</p>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            {profile?.first_name} {profile?.last_name}
-          </h1>
+        <div className="flex flex-1 min-w-0 items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">Welcome back</p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white truncate">
+              {profile?.first_name} {profile?.last_name}
+            </h1>
+          </div>
+          <Link to="/pay-simulator" className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-amber-400/50 bg-slate-900 px-3 py-2.5 text-sm font-semibold text-amber-300 shadow-sm transition-colors hover:bg-slate-800">
+            <span aria-hidden="true">▤</span><span>Pay Simulator</span>
+          </Link>
         </div>
         <div className="w-full sm:w-72">
           <WeekSelector value={selectedWeek} onChange={setSelectedWeek} label="Active week" />
