@@ -288,16 +288,19 @@ jobs:
 
               @PluginMethod
               public void openMediaPermissionSettings(PluginCall call) {
-                  Intent intent = new Intent("android.intent.action.MANAGE_APP_PERMISSIONS");
-                  intent.putExtra("android.intent.extra.PACKAGE_NAME", getContext().getPackageName());
+                  // MANAGE_APP_PERMISSIONS is an internal Settings action on many Android
+                  // builds. Launching it can terminate the host app or be rejected.
+                  // Use the supported per-app details screen; the user can open Permissions
+                  // and grant Camera/Microphone there.
+                  Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                      Uri.parse("package:" + getContext().getPackageName()));
                   intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                  if (intent.resolveActivity(getContext().getPackageManager()) == null) {
-                      intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                          Uri.parse("package:" + getContext().getPackageName()));
-                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  try {
+                      getContext().startActivity(intent);
+                      call.resolve();
+                  } catch (Exception error) {
+                      call.reject("Could not open ShiftMatch app permissions", error);
                   }
-                  getContext().startActivity(intent);
-                  call.resolve();
               }
           
               @PluginMethod
