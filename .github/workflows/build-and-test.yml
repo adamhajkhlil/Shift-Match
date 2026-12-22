@@ -3,6 +3,7 @@ name: Build and test
 on:
   push:
     branches:
+      - "main"
       - "repair/**"
   pull_request:
     branches:
