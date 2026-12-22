@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { supabase, requireSupabase } from '../lib/supabase';
@@ -19,6 +19,8 @@ type CallType = 'audio' | 'video';
 
 export function ChatWindowPage() {
   const { conversationId } = useParams<{ conversationId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoCallStartedRef = useRef(false);
   const { user, profile } = useAuth();
   const { isOnline } = useOnlineStatus();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -369,6 +371,17 @@ export function ChatWindowPage() {
       })();
     } catch (err) { cleanupCall(); setError(friendlyErrorMessage(err)); }
   };
+
+  useEffect(() => {
+    const requested = searchParams.get('call');
+    if ((requested !== 'audio' && requested !== 'video') || autoCallStartedRef.current) return;
+    autoCallStartedRef.current = true;
+    const timer = window.setTimeout(() => {
+      void startCall(requested);
+      setSearchParams(current => { const next = new URLSearchParams(current); next.delete('call'); return next; }, { replace: true });
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [searchParams, setSearchParams]);
 
   const acceptCall = async () => {
     if (!user || !incomingOffer || !callChRef.current) return;
