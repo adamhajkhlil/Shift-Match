@@ -10,7 +10,7 @@ import { formatTimestampLocal } from '../utils/schedule';
 import { loadCache, loadMessageDrafts, removeMessageDraft, saveCache, saveMessageDraft } from '../utils/offlineCache';
 import { friendlyErrorMessage } from '../utils/errors';
 import { PersonAvatar } from '../components/PersonAvatar';
-import { ensureCallMediaPermissions } from '../components/AndroidPermissionManager';
+import { ensureCallMediaPermissions, setNativeCallAudioRoute } from '../components/AndroidPermissionManager';
 
 const QUICK_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 const RTC_CONFIG: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
@@ -47,6 +47,7 @@ export function ChatWindowPage() {
   const [incomingOffer, setIncomingOffer] = useState<{ sdp: RTCSessionDescriptionInit; type: CallType; fromName: string } | null>(null);
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(false);
+  const [speakerOn, setSpeakerOn] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{ url: string; type: 'image' | 'video'; name: string } | null>(null);
   const [groupMeta, setGroupMeta] = useState<{ isGroup: boolean; creatorId: string | null }>({ isGroup: false, creatorId: null });
   const [groupMembers, setGroupMembers] = useState<Array<{ user_id: string; first_name: string; last_name: string; avatar_url?: string | null }>>([]);
@@ -214,7 +215,8 @@ export function ChatWindowPage() {
     if (localVidRef.current) localVidRef.current.srcObject = null;
     if (remoteVidRef.current) remoteVidRef.current.srcObject = null;
     if (remoteAudRef.current) remoteAudRef.current.srcObject = null;
-    setCallState('idle'); setIncomingOffer(null); setMuted(false); setVideoOff(false);
+    void setNativeCallAudioRoute(false, false);
+    setCallState('idle'); setIncomingOffer(null); setMuted(false); setVideoOff(false); setSpeakerOn(false);
   }, []);
 
 
@@ -249,6 +251,7 @@ export function ChatWindowPage() {
   const createPeer = useCallback(async (type: CallType) => {
     if (!user) throw new Error('Not signed in');
     await ensureCallMediaPermissions(type === 'video');
+    await setNativeCallAudioRoute(true, type === 'video');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
     streamRef.current = stream;
     if (localVidRef.current) localVidRef.current.srcObject = stream;
@@ -259,7 +262,7 @@ export function ChatWindowPage() {
     };
     pc.ontrack = (ev) => {
       const [s] = ev.streams; if (!s) return;
-      if (remoteVidRef.current) remoteVidRef.current.srcObject = s;
+      if (remoteVidRef.current) { remoteVidRef.current.srcObject = s; remoteVidRef.current.muted = true; }
       if (remoteAudRef.current) remoteAudRef.current.srcObject = s;
     };
     pc.onconnectionstatechange = () => {
@@ -343,6 +346,11 @@ export function ChatWindowPage() {
   const declineCall = () => { void callChRef.current?.send({ type: 'broadcast', event: 'call-decline', payload: { fromId: user?.id } }); cleanupCall(); };
   const toggleMute = () => { const t = streamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } };
   const toggleVideo = () => { const t = streamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setVideoOff(!t.enabled); } };
+  const toggleSpeaker = async () => {
+    const next = !speakerOn;
+    await setNativeCallAudioRoute(true, next);
+    setSpeakerOn(next);
+  };
 
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
@@ -496,7 +504,7 @@ export function ChatWindowPage() {
           <div className="text-center mt-6"><p className="text-lg font-bold">{callState === 'incoming' ? `Incoming ${incomingOffer?.type || callType} call` : callState === 'calling' ? `Calling…` : `In ${callType} call`}</p>{callState === 'incoming' && incomingOffer && <p className="text-sm text-slate-300">{incomingOffer.fromName}</p>}</div>
           {callType === 'video' ? (<div className="relative w-full max-w-md flex-1 my-4 rounded-2xl overflow-hidden bg-slate-900"><video ref={remoteVidRef} autoPlay playsInline className="w-full h-full object-cover" /><video ref={localVidRef} autoPlay playsInline muted className="absolute bottom-3 right-3 w-28 h-36 object-cover rounded-xl border border-white/30 bg-black" /></div>) : (<div className="w-28 h-28 rounded-full bg-brand-600/30 border border-brand-400 flex items-center justify-center text-4xl">📞</div>)}
           <div className="flex items-center gap-4 mb-6">
-            {callState === 'incoming' ? (<><button onClick={declineCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">Decline</button><button onClick={() => void acceptCall()} className="px-6 py-3 rounded-full bg-emerald-600 font-semibold">Accept</button></>) : (<><button onClick={toggleMute} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{muted ? 'Unmute' : 'Mute'}</button>{callType === 'video' && <button onClick={toggleVideo} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{videoOff ? 'Cam On' : 'Cam Off'}</button>}<button onClick={endCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button></>)}
+            {callState === 'incoming' ? (<><button onClick={declineCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">Decline</button><button onClick={() => void acceptCall()} className="px-6 py-3 rounded-full bg-emerald-600 font-semibold">Accept</button></>) : (<><button onClick={toggleMute} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{muted ? 'Unmute' : 'Mute'}</button><button onClick={() => void toggleSpeaker()} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{speakerOn ? 'Earpiece' : 'Speaker'}</button>{callType === 'video' && <button onClick={toggleVideo} className="px-4 py-3 rounded-full bg-slate-700 text-sm font-semibold">{videoOff ? 'Cam On' : 'Cam Off'}</button>}<button onClick={endCall} className="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button></>)}
           </div>
         </div>
       )}
