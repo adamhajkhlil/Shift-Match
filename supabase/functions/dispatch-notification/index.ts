@@ -117,7 +117,7 @@ Deno.serve(async (req: Request) => {
     const prefs = profile?.notification_preferences || {};
     const deliveryMode = prefs.delivery_mode || (prefs.push_enabled ? 'both' : 'banner');
     const category = categoryFor(row.type);
-    if ((deliveryMode !== 'push' && deliveryMode !== 'both') || prefs.push_enabled === false || (category && prefs[category] === false)) {
+    if ((deliveryMode !== 'push' && deliveryMode !== 'both') || (category && prefs[category] === false)) {
       return jsonResponse({ ok: true, skipped: true, reason: 'Recipient preferences disable push.' });
     }
 
