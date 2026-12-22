@@ -21,7 +21,7 @@ export function TeamManagementPage() {
   const [error,setError] = useState<string|null>(null);
   const [message,setMessage] = useState<string|null>(null);
 
-  const load = async (manage = isManagement) => {
+  const load = async (manage = (isManagement || canManageTeams)) => {
     const sb=requireSupabase();
     const teamPromise=sb.from('teams').select('id,name,description,team_members(user_id,member_role,profile:profiles!team_members_user_id_fkey(id,first_name,last_name,avatar_url))').order('name');
     const employeePromise=manage ? sb.from('profiles').select('id,first_name,last_name,avatar_url').eq('status','approved').order('first_name') : Promise.resolve({data:[],error:null});
@@ -71,7 +71,7 @@ export function TeamManagementPage() {
 
   if(!canViewTeams)return <div className="card p-5 text-sm text-slate-500">You are not assigned to a team yet.</div>;
   return <div className="space-y-5">
-    <div><h1 className="text-2xl font-bold">Team Management</h1><p className="text-sm text-slate-600 dark:text-slate-400">Create teams, assign approved employees, and appoint team managers.</p></div>
+    <div><h1 className="text-2xl font-bold">{canManageTeams ? 'Team Management' : 'My Team'}</h1><p className="text-sm text-slate-600 dark:text-slate-400">{canManageTeams ? 'Manage team membership and appoint team managers.' : 'View your team members and their roles.'}</p></div>
     {error&&<div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
     {message&&<div role="status" className="text-sm text-emerald-600">{message}</div>}
     {isManagement && <form onSubmit={createTeam} className="card p-5 space-y-3">
