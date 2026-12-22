@@ -17,6 +17,11 @@ type AndroidPermissionsBridge = {
   requestCamera(): Promise<{ granted: boolean }>;
 };
 
+export async function setNativeCallAudioRoute(active: boolean, speaker: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  await AndroidPermissions.setCallAudioRoute({ active, speaker });
+}
+
 export async function ensureCallMediaPermissions(video: boolean): Promise<void> {
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
   const microphone = await AndroidPermissions.requestMicrophone();
