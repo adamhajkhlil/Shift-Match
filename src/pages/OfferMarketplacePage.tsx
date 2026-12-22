@@ -8,6 +8,7 @@ import { getOrCreatePrivateConversation } from '../services/messageService';
 import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 import { PersonAvatar } from '../components/PersonAvatar';
+import { fetchPermanentSchedulePreferences } from '../services/scheduleService';
 
 export function OfferMarketplacePage() {
   const { user } = useAuth();
@@ -19,13 +20,15 @@ export function OfferMarketplacePage() {
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
   const [contactingOffer, setContactingOffer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [timeFilter, setTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'overnight'>('all');
+  const [preferredRanges, setPreferredRanges] = useState<Array<[string, string]>>([]);
+  const [timeFilter, setTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'overnight' | 'preferred'>('all');
 
   useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
+    void fetchPermanentSchedulePreferences(user.id).then((p) => { if (active && p) setPreferredRanges([[p.pref1_start_time,p.pref1_end_time],[p.pref2_start_time || '',p.pref2_end_time || ''],[p.pref3_start_time || '',p.pref3_end_time || '']].filter(([a,b]) => Boolean(a && b)) as Array<[string,string]>); }).catch(() => undefined);
     const load = async () => {
       try {
         const rows = await fetchPublishedOffers(weekStart, user.id);
@@ -73,6 +76,7 @@ export function OfferMarketplacePage() {
 
   const filteredOffers = offers.filter((offer) => {
     if (timeFilter === 'all') return true;
+    if (timeFilter === 'preferred') return preferredRanges.some(([from,to]) => from <= offer.start_time && to > offer.start_time);
     if (timeFilter === 'overnight') return offer.is_overnight;
     const hour = Number(offer.start_time.slice(0, 2));
     if (timeFilter === 'morning') return hour >= 5 && hour < 12 && !offer.is_overnight;
@@ -94,7 +98,7 @@ export function OfferMarketplacePage() {
         <Link to="/matches" className="btn-secondary">Matches</Link>
         <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
         </div>
-        <select aria-label="Filter offers by shift time" className="input-field w-auto py-2" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as typeof timeFilter)}><option value="all">All shift times</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="overnight">Overnight</option></select>
+        <select aria-label="Filter offers by shift time" className="input-field w-auto py-2" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as typeof timeFilter)}><option value="all">All shift times</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="overnight">Overnight</option><option value="preferred" disabled={preferredRanges.length === 0}>My preferred times</option></select>
       </div>
       {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
       {loading ? <p className="text-sm text-slate-500">Loading published offers…</p> : filteredOffers.length === 0 ? (
@@ -114,6 +118,7 @@ export function OfferMarketplacePage() {
                 <div className="text-lg font-bold">{formatTimeHHMM(offer.start_time)}–{formatTimeHHMM(offer.end_time)}</div>
                 <div className="text-xs text-slate-600 dark:text-slate-400">Days off: {formatShortDay(offer.day_off_1)}, {formatShortDay(offer.day_off_2)}</div>
               </div>
+              {offer.publisher_prefers_this_time && <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Publisher marked this as a permanent preferred shift time</p>}
               {offer.notes && <p className="text-sm text-slate-600 dark:text-slate-300">{offer.notes}</p>}
               {offer.is_own_offer ? (
                 <p className="text-sm font-medium text-brand-700 dark:text-brand-300">This offer is published and visible to your colleagues.</p>
