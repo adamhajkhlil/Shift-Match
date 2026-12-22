@@ -1,0 +1,1 @@
+Supabase Edge Function source deployed to project awqhagiomozwajseaifu is tracked in the subdirectories here.
