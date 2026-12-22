@@ -47,7 +47,7 @@ export function ChatWindowPage() {
   const [callState, setCallState] = useState<CallState>('idle');
   const [callType, setCallType] = useState<CallType>('audio');
   const [incomingOffer, setIncomingOffer] = useState<{ sdp: RTCSessionDescriptionInit; type: CallType; fromName: string; fromId?: string } | null>(null);
-  const [remoteProfile, setRemoteProfile] = useState<{ first_name: string; last_name: string; avatar_url?: string | null } | null>(null);
+  const [remoteProfile, setRemoteProfile] = useState<{ id: string; first_name: string; last_name: string; avatar_url?: string | null } | null>(null);
   const [callPhase, setCallPhase] = useState<'dialing' | 'ringing' | 'connected'>('dialing');
   const [callConnectedAt, setCallConnectedAt] = useState<number | null>(null);
   const [callDuration, setCallDuration] = useState(0);
@@ -90,7 +90,7 @@ export function ChatWindowPage() {
       const { data: members } = await requireSupabase().from('conversation_members').select('user_id').eq('conversation_id', conversationId).neq('user_id', user.id).limit(1);
       const peerId = members?.[0]?.user_id;
       if (!peerId) return;
-      const { data } = await requireSupabase().from('profiles').select('first_name,last_name,avatar_url').eq('id', peerId).maybeSingle();
+      const { data } = await requireSupabase().from('profiles').select('id,first_name,last_name,avatar_url').eq('id', peerId).maybeSingle();
       if (!cancelled && data) setRemoteProfile(data);
     })();
     return () => { cancelled = true; };
@@ -255,7 +255,7 @@ export function ChatWindowPage() {
     ch.on('broadcast', { event: 'call-offer' }, ({ payload }) => {
       if (payload?.fromId === user.id || (callStateRef.current !== 'idle' && callStateRef.current !== 'incoming')) return;
       setIncomingOffer({ sdp: payload.sdp, type: payload.type || 'audio', fromName: payload.fromName || 'Colleague', fromId: payload.fromId });
-      if (payload.fromId) void requireSupabase().from('profiles').select('first_name,last_name,avatar_url').eq('id', payload.fromId).maybeSingle().then(({ data }) => { if (data) setRemoteProfile(data); });
+      if (payload.fromId) void requireSupabase().from('profiles').select('id,first_name,last_name,avatar_url').eq('id', payload.fromId).maybeSingle().then(({ data }) => { if (data) setRemoteProfile(data); });
       setCallType(payload.type || 'audio'); setCallState('incoming'); setCallPhase('ringing');
       void ch.send({ type: 'broadcast', event: 'call-ringing', payload: { fromId: user.id } });
     });
@@ -537,6 +537,7 @@ export function ChatWindowPage() {
 
       <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
         <Link to="/messages" className="text-sm font-semibold text-brand-600 hover:underline">← Messages</Link>
+        {remoteProfile && <Link to={`/colleagues/${remoteProfile.id}`} className="flex items-center gap-2 min-w-0 hover:text-brand-600"><PersonAvatar name={remoteProfile.first_name+' '+remoteProfile.last_name} avatarUrl={remoteProfile.avatar_url} size="sm"/><span className="text-sm font-semibold truncate">{remoteProfile.first_name} {remoteProfile.last_name}</span><span className="text-xs text-slate-400">Profile</span></Link>}
         <div className="flex items-center gap-2">
           <span className="hidden sm:inline text-[10px] text-slate-500">{onlineCount} online</span>
           <button type="button" onClick={() => void startCall('audio')} disabled={!isOnline || callState !== 'idle'} className="w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-brand-600 disabled:opacity-40" aria-label="Audio call">📞</button>
