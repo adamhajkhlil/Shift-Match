@@ -47,6 +47,7 @@ export interface NotificationPreferences {
   call_alerts?: boolean;
   urgent_call_alerts?: boolean;
   urgent_alerts?: boolean;
+  notification_sound?: 'default' | 'chime' | 'soft';
 }
 
 export interface Profile {
