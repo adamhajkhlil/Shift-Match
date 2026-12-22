@@ -59,26 +59,25 @@ export async function fetchMyMatches(userId: string, weekStart?: string): Promis
   const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p as Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>]));
   const offerMap = new Map((offersRes.data || []).map((o) => [o.id, o as WeeklyOffer]));
 
-  return rows
-    .map((m) => {
-      const isA = m.user_a_id === userId;
-      const colleagueId = isA ? m.user_b_id : m.user_a_id;
-      const colleague = profileMap.get(colleagueId);
-      const colleagueOffer = offerMap.get(isA ? m.offer_b_id : m.offer_a_id);
-      const myOffer = offerMap.get(isA ? m.offer_a_id : m.offer_b_id);
-      if (!colleague || !colleagueOffer || !myOffer) return null;
-      return {
-        ...m,
-        colleague,
-        colleague_offer: colleagueOffer,
-        my_offer: myOffer,
-        my_matched_pref: isA ? m.user_a_matched_pref : m.user_b_matched_pref,
-        my_days_off_match: isA ? m.days_off_match_a : m.days_off_match_b,
-        is_completed: completedMatchIds.has(m.id),
-      } satisfies EnrichedMatch;
-    })
-    .filter((x): x is EnrichedMatch => x !== null)
-    .sort((a, b) => Number(a.is_completed) - Number(b.is_completed) || (b.match_score || 0) - (a.match_score || 0));
+  const enriched: EnrichedMatch[] = [];
+  for (const m of rows) {
+    const isA = m.user_a_id === userId;
+    const colleagueId = isA ? m.user_b_id : m.user_a_id;
+    const colleague = profileMap.get(colleagueId);
+    const colleagueOffer = offerMap.get(isA ? m.offer_b_id : m.offer_a_id);
+    const myOffer = offerMap.get(isA ? m.offer_a_id : m.offer_b_id);
+    if (!colleague || !colleagueOffer || !myOffer) continue;
+    enriched.push({
+      ...m,
+      colleague,
+      colleague_offer: colleagueOffer,
+      my_offer: myOffer,
+      my_matched_pref: isA ? m.user_a_matched_pref : m.user_b_matched_pref,
+      my_days_off_match: isA ? m.days_off_match_a : m.days_off_match_b,
+      is_completed: completedMatchIds.has(m.id),
+    });
+  }
+  return enriched.sort((a, b) => Number(a.is_completed) - Number(b.is_completed) || (b.match_score || 0) - (a.match_score || 0));
 }
 
 export async function fetchMatchSwipes(userId: string, matchIds: string[]): Promise<Record<string, 'liked' | 'passed'>> {
