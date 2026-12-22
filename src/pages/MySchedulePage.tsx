@@ -18,6 +18,7 @@ export function MySchedulePage() {
   const [error, setError] = useState<string | null>(null);
   const [permanentDraft, setPermanentDraft] = useState({ pref1_start_time: '00:00', pref1_end_time: '09:00', pref2_start_time: '13:00', pref2_end_time: '22:00', pref3_start_time: '', pref3_end_time: '' });
   const [savingPermanent, setSavingPermanent] = useState(false);
+  const [showPermanent, setShowPermanent] = useState(false);
   const [permanentMessage, setPermanentMessage] = useState<string | null>(null);
 
   const currentMonday = getMondayISO();
@@ -81,7 +82,12 @@ export function MySchedulePage() {
         <Link to="/schedule/new" className="btn-primary">+ Add Weekly Offer</Link>
       </div>
 
-      <section className="card p-5 space-y-4">
+      <section className="card p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500">Save your ongoing preferences and get notified when matching offers are published.</p></div>
+          <button type="button" className="btn-secondary" aria-expanded={showPermanent} onClick={() => setShowPermanent((v) => !v)}>{showPermanent ? 'Hide Preferences' : 'Manage Permanent Preferences'}</button>
+        </div>
+        {showPermanent && <div className="space-y-4 pt-2">
         <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500 mt-1">Set the shift start-time ranges you always prefer. They stay saved across weeks. When a colleague publishes an offer matching one of these times, ShiftMatch adds an alert so you can open it and request a swap.</p></div>
         {[1,2,3].map((n) => {
           const startKey = `pref${n}_start_time` as keyof typeof permanentDraft;
@@ -93,6 +99,10 @@ export function MySchedulePage() {
         })}
         {permanentMessage && <p className="text-sm text-emerald-600">{permanentMessage}</p>}
         <button type="button" onClick={() => void savePermanent()} disabled={savingPermanent} className="btn-primary">{savingPermanent ? 'Saving…' : 'Save Permanent Preferences'}</button>
+      </section>
+
+
+        </div>}
       </section>
 
       <div className="flex gap-2">
