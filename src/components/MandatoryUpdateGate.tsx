@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
+import { App } from '@capacitor/app';
 
 const CURRENT_BUILD = Number(import.meta.env.VITE_ANDROID_BUILD_NUMBER || 0);
 const LATEST_RELEASE_API = 'https://api.github.com/repos/adamhajkhlil/Shift-Match/releases/latest';
@@ -16,9 +17,13 @@ export function MandatoryUpdateGate() {
     setChecking(true);
     setError('');
     try {
-      const response = await fetch(LATEST_RELEASE_API, {
+      const response = await fetch(`${LATEST_RELEASE_API}?_=${Date.now()}`, {
         cache: 'no-store',
-        headers: { Accept: 'application/vnd.github+json' },
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+        },
       });
       if (!response.ok) throw new Error('Could not check the latest ShiftMatch release.');
       const data = await response.json();
@@ -44,7 +49,26 @@ export function MandatoryUpdateGate() {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+
+    let disposed = false;
+    let appStateListener: { remove: () => Promise<void> } | undefined;
     void check();
+
+    // Re-check whenever Android brings ShiftMatch back to the foreground.
+    void App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) void check();
+    }).then((listener) => {
+      if (disposed) void listener.remove();
+      else appStateListener = listener;
+    });
+
+    // Also catch a release published while the app remains open.
+    const interval = window.setInterval(() => void check(), 5 * 60 * 1000);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      if (appStateListener) void appStateListener.remove();
+    };
   }, []);
 
   if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return null;
