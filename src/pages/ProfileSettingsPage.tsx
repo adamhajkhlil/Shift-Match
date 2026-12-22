@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
@@ -19,6 +19,17 @@ export function ProfileSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [language, setLanguage] = useState<'en' | 'fr' | 'ar'>(() => {
+    const saved = localStorage.getItem('shiftmatch-language');
+    return saved === 'fr' || saved === 'ar' ? saved : 'en';
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    localStorage.setItem('shiftmatch-language', language);
+    window.dispatchEvent(new Event('shiftmatch:language-change'));
+  }, [language]);
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -94,6 +105,7 @@ export function ProfileSettingsPage() {
 
       <div className="card p-5 space-y-3">
         <h2 className="font-bold text-base">Quick Links & Preferences</h2>
+        <div className="space-y-2"><label className="label-text" htmlFor="app-language">Interface language</label><select id="app-language" className="input-field" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'fr' | 'ar')}><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select><p className="text-xs text-slate-500">Arabic enables right-to-left layout. Navigation labels follow your selection; some detailed screens may still display English text.</p></div>
         <div className="flex flex-wrap gap-2">
           <Link to="/settings/notifications" className="btn-secondary">Notification & Push Settings</Link>
           <Link to="/swaps" className="btn-secondary">Swap History</Link>
