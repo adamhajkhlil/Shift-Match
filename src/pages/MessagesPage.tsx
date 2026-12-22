@@ -143,7 +143,7 @@ export function MessagesPage() {
                       setSelectedIds((prev) => (checked ? prev.filter((x) => x !== p.id) : [...prev, p.id]))
                     }
                   />
-                  <span className="w-8 h-8 shrink-0 rounded-full overflow-hidden bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center">{p.avatar_url ? <img src={p.avatar_url} alt="" className="w-full h-full object-cover" /> : <>{p.first_name[0]}{p.last_name[0]}</>}</span>
+                  <PersonAvatar name={`${p.first_name} ${p.last_name}`} avatarUrl={p.avatar_url} size="sm" />
                   {p.first_name} {p.last_name}
                 </label>
               );
@@ -175,7 +175,7 @@ export function MessagesPage() {
           <div><h2 className="font-bold text-slate-900 dark:text-white">{showAllUsers ? 'All colleagues' : 'People'}</h2><p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Start a private conversation with an approved colleague.</p></div>
           {userSearchLoading ? <p className="text-sm text-slate-500 dark:text-slate-400">Searching…</p> : userResults.length === 0 ? <p className="text-sm text-slate-500 dark:text-slate-400">No colleagues found.</p> : userResults.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 pt-3">
-              <div className="min-w-0 flex items-center gap-3"><button type="button" onClick={() => void startDirectMessage(p.id)} aria-label={`Message ${p.first_name} ${p.last_name}`} className="w-10 h-10 shrink-0 rounded-full overflow-hidden bg-brand-100 dark:bg-slate-700 text-brand-700 dark:text-blue-200 font-bold flex items-center justify-center">{p.avatar_url ? <img src={p.avatar_url} alt="" className="w-full h-full object-cover" /> : <>{p.first_name[0]}{p.last_name[0]}</>}</button><div className="min-w-0"><button type="button" onClick={() => void startDirectMessage(p.id)} className="font-semibold text-sm text-left text-slate-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-300">{p.first_name} {p.last_name}</button><div className="text-xs text-slate-500 dark:text-slate-400 truncate">{p.email}</div></div></div>
+              <div className="min-w-0 flex items-center gap-3"><PersonAvatar name={`${p.first_name} ${p.last_name}`} avatarUrl={p.avatar_url} onClick={() => void startDirectMessage(p.id)} /><div className="min-w-0"><button type="button" onClick={() => void startDirectMessage(p.id)} className="font-semibold text-sm text-left text-slate-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-300">{p.first_name} {p.last_name}</button><div className="text-xs text-slate-500 dark:text-slate-400 truncate">{p.email}</div></div></div>
               <button type="button" className="btn-secondary shrink-0 !py-2" onClick={() => void startDirectMessage(p.id)}>Message</button>
             </div>
           ))}
