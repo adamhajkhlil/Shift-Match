@@ -111,6 +111,7 @@ export function ProfileSettingsPage() {
           <Link to="/swaps" className="btn-secondary">Swap History</Link>
           <Link to="/attendance" className="btn-secondary">Attendance & History</Link>
           <Link to="/favorites" className="btn-secondary">Favorite Colleagues</Link>
+          <Link to="/teams" className="btn-secondary">My Team</Link>
           <button type="button" onClick={toggleTheme} className="btn-secondary">
             Theme: {theme === 'dark' ? 'Dark' : 'Light'}
           </button>
