@@ -149,6 +149,8 @@ export function MatchesPage() {
                   <div className="text-xs font-semibold text-brand-700 dark:text-brand-300">
                     {m.my_matched_pref === 1 ? 'Your first preference matched' : m.my_matched_pref === 2 ? 'Your second preference matched' : 'Your third preference matched'}
                   </div>
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">Compatibility score: {m.match_score}/100</div>
+                  <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div className="h-full rounded-full bg-brand-600" style={{ width: `${m.match_score}%` }} /></div>
                   <div className={`text-xs font-medium ${m.my_days_off_match ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                     {m.category === 'great'
                       ? 'Both employees get their preferred days off.'
