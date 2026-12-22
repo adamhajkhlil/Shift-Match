@@ -5,6 +5,7 @@ import { getOrCreatePrivateConversation } from '../services/messageService';
 import { RoleBadge } from '../components/StatusBadge';
 import type { AppRole } from '../types/database';
 import { friendlyErrorMessage } from '../utils/errors';
+import { formatTimeHHMM } from '../utils/schedule';
 
 type Colleague = { id:string; first_name:string; last_name:string; avatar_url:string|null; phone:string|null; show_phone_to_colleagues:boolean; availability_note:string|null; status:string };
 export function ColleagueProfilePage() {
@@ -12,16 +13,18 @@ export function ColleagueProfilePage() {
   const navigate = useNavigate();
   const [person,setPerson] = useState<Colleague|null>(null);
   const [role,setRole] = useState<AppRole>('employee');
+  const [permanentPrefs,setPermanentPrefs] = useState<{pref1_start_time:string;pref1_end_time:string;pref2_start_time:string|null;pref2_end_time:string|null;pref3_start_time:string|null;pref3_end_time:string|null}|null>(null);
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState<string|null>(null);
   useEffect(() => { let live=true; void (async()=>{ try {
     const sb=requireSupabase();
-    const [p,r]=await Promise.all([
+    const [p,r,prefs]=await Promise.all([
       sb.from('profiles').select('id,first_name,last_name,avatar_url,phone,show_phone_to_colleagues,availability_note,status').eq('id',userId!).eq('status','approved').maybeSingle(),
-      sb.from('user_roles').select('role').eq('user_id',userId!).maybeSingle()
+      sb.from('user_roles').select('role').eq('user_id',userId!).maybeSingle(),
+      sb.from('permanent_schedule_preferences').select('pref1_start_time,pref1_end_time,pref2_start_time,pref2_end_time,pref3_start_time,pref3_end_time').eq('user_id',userId!).maybeSingle()
     ]);
     if(p.error) throw p.error; if(!p.data) throw new Error('This colleague profile is unavailable.');
-    if(live){setPerson(p.data as Colleague);setRole((r.data?.role||'employee') as AppRole);}
+    if(live){setPerson(p.data as Colleague);setRole((r.data?.role||'employee') as AppRole);setPermanentPrefs(prefs.data as any);}
   } catch(e){if(live)setError(friendlyErrorMessage(e));} finally{if(live)setLoading(false);} })(); return()=>{live=false;}; },[userId]);
   const openChat=async(kind?:'audio'|'video')=>{try{if(!userId)return;const id=await getOrCreatePrivateConversation(userId);navigate('/messages/'+id+(kind?'?call='+kind:''));}catch(e){setError(friendlyErrorMessage(e));}};
   if(loading)return <p className="text-sm text-slate-500">Loading colleague profile…</p>;
@@ -34,7 +37,7 @@ export function ColleagueProfilePage() {
       <div className="px-5 pb-5 -mt-12">
         <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white dark:border-slate-900 bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-3xl font-bold text-slate-600">{person.avatar_url?<img src={person.avatar_url} alt={fullName} className="w-full h-full object-cover"/>:<span>{person.first_name[0]}{person.last_name[0]}</span>}</div>
         <div className="mt-3 flex items-center justify-between gap-2 flex-wrap"><div><h1 className="text-2xl font-bold">{fullName}</h1><div className="mt-1"><RoleBadge role={role}/></div></div><span className="text-xs text-emerald-600 font-semibold">Approved colleague</span></div>
-        {person.availability_note&&<div className="mt-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">About / availability</p><p className="text-sm">{person.availability_note}</p></div>}
+        {permanentPrefs&&<div className="mt-4 rounded-xl border border-brand-200 dark:border-brand-900 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-brand-600 mb-2">Permanent preferred shift times</p><div className="flex flex-wrap gap-2">{[1,2,3].map(n=>{const start=permanentPrefs[`pref${n}_start_time` as keyof typeof permanentPrefs] as string|null;const end=permanentPrefs[`pref${n}_end_time` as keyof typeof permanentPrefs] as string|null;return start&&end?<span key={n} className="rounded-lg bg-brand-50 dark:bg-brand-950/40 px-3 py-2 text-sm font-semibold">{formatTimeHHMM(start)}–{formatTimeHHMM(end)}</span>:null;})}</div></div>}{person.availability_note&&<div className="mt-4 rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">About / availability</p><p className="text-sm">{person.availability_note}</p></div>}
         <div className="mt-4 space-y-2 text-sm">
           <div className="flex items-center justify-between gap-3"><span className="text-slate-500">Phone</span>{person.show_phone_to_colleagues&&person.phone?<a className="font-semibold text-brand-600" href={'tel:'+person.phone}>{person.phone}</a>:<span className="text-slate-400">Not shared</span>}</div>
           <p className="text-xs text-slate-500">Only information this colleague has chosen to share is displayed.</p>
