@@ -3,30 +3,58 @@ import type { EnrichedMatch, MatchRecord, Profile, SwapRequest, WeeklyOffer } fr
 
 export async function fetchMyMatches(userId: string, weekStart?: string): Promise<EnrichedMatch[]> {
   const sb = requireSupabase();
-  let query = sb
-    .from('matches')
-    .select('*')
-    .eq('is_active', true)
-    .or(`user_a_id.eq.${userId},user_b_id.eq.${userId}`)
-    .order('category', { ascending: true }) // 'great' before 'good'
-    .order('week_start', { ascending: true });
+  const participantFilter = `requester_id.eq.${userId},target_id.eq.${userId}`;
+  let completedQuery = sb
+    .from('swap_requests')
+    .select('match_id, week_start, completed_at')
+    .or(participantFilter)
+    .in('status', ['completed', 'approved']);
+  if (weekStart) completedQuery = completedQuery.eq('week_start', weekStart);
 
-  if (weekStart) {
-    query = query.eq('week_start', weekStart);
+  const [activeRes, completedRes] = await Promise.all([
+    (() => {
+      let query = sb
+        .from('matches')
+        .select('*')
+        .eq('is_active', true)
+        .or(`user_a_id.eq.${userId},user_b_id.eq.${userId}`)
+        .order('category', { ascending: true })
+        .order('week_start', { ascending: true });
+      if (weekStart) query = query.eq('week_start', weekStart);
+      return query;
+    })(),
+    completedQuery,
+  ]);
+  if (activeRes.error) throw activeRes.error;
+  if (completedRes.error) throw completedRes.error;
+
+  const completedRows = completedRes.data || [];
+  const completedIds = [...new Set(completedRows.map((row) => row.match_id).filter((id): id is string => Boolean(id)))];
+  let historicalRows: MatchRecord[] = [];
+  if (completedIds.length) {
+    const { data, error } = await sb
+      .from('matches')
+      .select('*')
+      .in('id', completedIds)
+      .or(`user_a_id.eq.${userId},user_b_id.eq.${userId}`);
+    if (error) throw error;
+    historicalRows = (data || []) as MatchRecord[];
   }
 
-  const { data: matches, error } = await query;
-  if (error) throw error;
-  if (!matches || matches.length === 0) return [];
+  const completedMatchIds = new Set(completedIds);
+  const rows = [...new Map(
+    ([...(activeRes.data || []) as MatchRecord[], ...historicalRows]).map((row) => [row.id, row])
+  ).values()];
+  if (!rows.length) return [];
 
-  const rows = matches as MatchRecord[];
   const userIds = Array.from(new Set(rows.flatMap((m) => [m.user_a_id, m.user_b_id])));
   const offerIds = Array.from(new Set(rows.flatMap((m) => [m.offer_a_id, m.offer_b_id])));
-
   const [profilesRes, offersRes] = await Promise.all([
     sb.from('profiles').select('id, first_name, last_name, avatar_url').in('id', userIds),
     sb.from('weekly_offers').select('*').in('id', offerIds),
   ]);
+  if (profilesRes.error) throw profilesRes.error;
+  if (offersRes.error) throw offersRes.error;
 
   const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p as Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>]));
   const offerMap = new Map((offersRes.data || []).map((o) => [o.id, o as WeeklyOffer]));
@@ -46,13 +74,30 @@ export async function fetchMyMatches(userId: string, weekStart?: string): Promis
         my_offer: myOffer,
         my_matched_pref: isA ? m.user_a_matched_pref : m.user_b_matched_pref,
         my_days_off_match: isA ? m.days_off_match_a : m.days_off_match_b,
+        is_completed: completedMatchIds.has(m.id),
       } satisfies EnrichedMatch;
     })
     .filter((x): x is EnrichedMatch => x !== null)
-    .sort((a, b) => (b.match_score || 0) - (a.match_score || 0));
+    .sort((a, b) => Number(a.is_completed) - Number(b.is_completed) || (b.match_score || 0) - (a.match_score || 0));
 }
 
+export async function fetchMatchSwipes(userId: string, matchIds: string[]): Promise<Record<string, 'liked' | 'passed'>> {
+  if (!matchIds.length) return {};
+  const { data, error } = await requireSupabase()
+    .from('match_swipes')
+    .select('match_id, decision')
+    .eq('user_id', userId)
+    .in('match_id', matchIds);
+  if (error) throw error;
+  return Object.fromEntries((data || []).map((row) => [row.match_id, row.decision as 'liked' | 'passed']));
+}
 
+export async function saveMatchSwipe(userId: string, matchId: string, decision: 'liked' | 'passed'): Promise<void> {
+  const { error } = await requireSupabase()
+    .from('match_swipes')
+    .upsert({ user_id: userId, match_id: matchId, decision }, { onConflict: 'user_id,match_id' });
+  if (error) throw error;
+}
 
 export async function createSwapRequest(matchId: string, note?: string): Promise<string> {
   const sb = requireSupabase();
@@ -61,8 +106,7 @@ export async function createSwapRequest(matchId: string, note?: string): Promise
     p_note: note?.trim() || null,
   });
   if (error) throw error;
-  const swapId = data as string;
-  return swapId;
+  return data as string;
 }
 
 export async function respondToSwap(swapId: string, action: 'accept' | 'reject' | 'cancel', note?: string): Promise<string> {
@@ -97,7 +141,6 @@ export async function fetchSwapById(swapId: string): Promise<SwapRequest | null>
   if (error) throw error;
   return data as SwapRequest | null;
 }
-
 
 export interface MarketplaceOffer extends WeeklyOffer {
   profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
@@ -144,6 +187,5 @@ export async function createSwapRequestFromOffer(offerId: string, note?: string)
     p_note: note?.trim() || null,
   });
   if (error) throw error;
-  const swapId = data as string;
-  return swapId;
+  return data as string;
 }
