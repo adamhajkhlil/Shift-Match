@@ -37,6 +37,7 @@ export function ManagementDashboardPage() {
     { to: '/management/schedules', label: 'Schedule Overview', desc: 'Inspect all weekly offers and working hours.' },
     { to: '/management/swaps', label: 'Swap Approvals', desc: 'Approve or reject agreed employee swaps.' },
     { to: '/attendance', label: 'Attendance & History', desc: 'Review and record employee attendance.' },
+    { to: '/management/teams', label: 'Team Management', desc: 'Create teams, assign employees and appoint team managers.' },
     ...(hasPermission('can_send_announcements')
       ? [{ to: '/management/announcements', label: 'Announcement Composer', desc: 'Broadcast updates to everyone or selected staff.' }]
       : []),
