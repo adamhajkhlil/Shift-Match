@@ -29,6 +29,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: sb_publishable_pU-uaR0HT7KdYfvrS3KWsA_iEd8cbfQ
           VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
           VITE_DEFAULT_TIMEZONE: Africa/Tunis
+          VITE_ANDROID_BUILD_NUMBER: ${{ github.run_number }}
         run: npm run build
       - run: npx cap add android
       - name: Configure Android OAuth app link
@@ -133,6 +134,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set monotonically increasing Android version
+        working-directory: android
+        env:
+          ANDROID_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          path = Path("app/build.gradle")
+          content = path.read_text()
+          version = int(os.environ["ANDROID_BUILD_NUMBER"])
+          content, count = re.subn(r'(defaultConfig\\s*\\{)', lambda m: m.group(1) + f"\\n        versionCode {version}\\n        versionName \\\"1.0.{version}\\\"", content, count=1)
+          if count != 1:
+              raise SystemExit("Could not set Android versionCode/versionName")
+          path.write_text(content)
+          PY
       - name: Prepare Android SDK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
