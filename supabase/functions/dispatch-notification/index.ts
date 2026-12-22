@@ -175,7 +175,9 @@ Deno.serve(async (req: Request) => {
 
     const vapidPublic = Deno.env.get('VAPID_PUBLIC_KEY') || Deno.env.get('VITE_VAPID_PUBLIC_KEY');
     const vapidPrivate = Deno.env.get('VAPID_PRIVATE_KEY');
-    if (vapidPublic && vapidPrivate) {
+    // When a native FCM device is registered, don't also send to a legacy browser
+    // subscription for the same account; that produces duplicate notifications.
+    if (vapidPublic && vapidPrivate && !(devices || []).length) {
       webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@shiftmatch.local', vapidPublic, vapidPrivate);
       const { data: subs, error: subError } = await admin
         .from('push_subscriptions')
