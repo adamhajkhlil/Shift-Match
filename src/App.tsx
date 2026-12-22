@@ -16,6 +16,7 @@ import { MatchesPage } from './pages/MatchesPage';
 import { OfferMarketplacePage } from './pages/OfferMarketplacePage';
 import { MatchDetailsPage } from './pages/MatchDetailsPage';
 import { DirectoryPage } from './pages/DirectoryPage';
+import { ColleagueProfilePage } from './pages/ColleagueProfilePage';
 import { MessagesPage } from './pages/MessagesPage';
 import { ChatWindowPage } from './pages/ChatWindowPage';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
@@ -69,6 +70,7 @@ export default function App() {
             <Route path="/offers" element={<WithShell><OfferMarketplacePage /></WithShell>} />
             <Route path="/matches/:id" element={<WithShell><MatchDetailsPage /></WithShell>} />
             <Route path="/directory" element={<WithShell><DirectoryPage /></WithShell>} />
+            <Route path="/colleagues/:userId" element={<WithShell><ColleagueProfilePage /></WithShell>} />
             <Route path="/messages" element={<WithShell><MessagesPage /></WithShell>} />
             <Route path="/messages/:conversationId" element={<WithShell><ChatWindowPage /></WithShell>} />
             <Route path="/announcements" element={<WithShell><AnnouncementsPage /></WithShell>} />
