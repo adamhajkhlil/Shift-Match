@@ -38,6 +38,49 @@ export async function ensureCallMediaPermissions(video: boolean): Promise<void> 
 }
 const AndroidPermissions = registerPlugin<AndroidPermissionsBridge>('AndroidPermissions');
 
+
+export function AndroidPermissionSettings() {
+  const [status, setStatus] = useState<AndroidPermissionStatus | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  const refresh = async () => {
+    if (!nativeAndroid) return;
+    try { setStatus(await AndroidPermissions.getStatus()); }
+    catch (error) { console.warn('Could not inspect Android permissions', error); }
+  };
+  useEffect(() => {
+    void refresh();
+    if (!nativeAndroid) return;
+    let listener: { remove: () => Promise<void> } | undefined;
+    let disposed = false;
+    void App.addListener('appStateChange', ({ isActive }) => { if (isActive) void refresh(); }).then((handle) => {
+      if (disposed) void handle.remove(); else listener = handle;
+    });
+    return () => { disposed = true; if (listener) void listener.remove(); };
+  }, [nativeAndroid]);
+  const run = async (key: string, action: () => Promise<void>) => {
+    setBusy(key);
+    try { await action(); } finally { await refresh(); setBusy(null); }
+  };
+  if (!nativeAndroid) return <div className="card p-5"><h2 className="font-bold">Android app permissions</h2><p className="mt-2 text-sm text-slate-500">Install and open the Android app to manage microphone, camera, notification and full-screen call permissions here.</p></div>;
+  const rows = [
+    { key: 'notifications', title: 'Notifications', ok: status?.notifications, why: 'Allows messages, swap updates and incoming-call alerts to reach this phone when ShiftMatch is closed.', action: () => run('notifications', async () => { await requestNativeNotificationPermission(); await registerNativePush((window as any).__shiftmatchUserId || ''); }) },
+    { key: 'microphone', title: 'Microphone', ok: status?.microphone, why: 'Required to send your voice during audio and video calls.', action: () => run('microphone', async () => { const result = await AndroidPermissions.requestMicrophone(); if (!result.granted) await AndroidPermissions.openAppSettings(); }) },
+    { key: 'camera', title: 'Camera', ok: status?.camera, why: 'Required only when you start or answer a video call.', action: () => run('camera', async () => { const result = await AndroidPermissions.requestCamera(); if (!result.granted) await AndroidPermissions.openAppSettings(); }) },
+    { key: 'fullscreen', title: 'Full-screen incoming calls', ok: status?.fullScreenIntent !== false, why: 'Allows Android to display the incoming-call screen over the lock screen. Android 14+ requires this special access.', action: () => run('fullscreen', async () => { await AndroidPermissions.openFullScreenSettings(); }) },
+  ];
+  return <section className="card p-5 space-y-4">
+    <div><h2 className="font-bold text-base">App permissions</h2><p className="text-xs text-slate-500 mt-1">Check and manage the Android access ShiftMatch needs. Android controls the final permission state.</p></div>
+    {rows.map((row) => <div key={row.key} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-3"><span className="font-semibold text-sm">{row.title}</span><span className={row.ok ? 'text-xs font-semibold text-emerald-600' : 'text-xs font-semibold text-amber-600'}>{status ? (row.ok ? 'Allowed' : 'Not allowed') : 'Checking…'}</span></div>
+      <p className="text-xs text-slate-500">{row.why}</p>
+      <div className="flex gap-2"><button type="button" disabled={busy !== null} onClick={() => void row.action()} className="btn-secondary text-sm">{busy === row.key ? 'Opening…' : row.ok ? 'Manage in Android settings' : 'Enable permission'}</button></div>
+    </div>)}
+    <button type="button" onClick={() => void run('refresh', refresh)} disabled={busy !== null} className="text-sm text-brand-600 font-semibold">Refresh permission status</button>
+    <p className="text-xs text-slate-500">To disable an allowed permission, open its Android settings and switch it off. Apps cannot revoke Android permissions on your behalf.</p>
+  </section>;
+}
+
 export function AndroidPermissionManager() {
   const { user } = useAuth();
   const [status, setStatus] = useState<AndroidPermissionStatus | null>(null);
