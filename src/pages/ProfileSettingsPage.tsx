@@ -107,7 +107,8 @@ export function ProfileSettingsPage() {
         <h2 className="font-bold text-base">Quick Links & Preferences</h2>
         <div className="space-y-2"><label className="label-text" htmlFor="app-language">Interface language</label><select id="app-language" className="input-field" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'fr' | 'ar')}><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select><p className="text-xs text-slate-500">Arabic enables right-to-left layout. Navigation labels follow your selection; some detailed screens may still display English text.</p></div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/settings/permissions" className="btn-secondary">Notifications & App Permissions</Link>
+          <Link to="/settings/notifications" className="btn-secondary">Notification Settings</Link>
+          <Link to="/settings/permissions" className="btn-secondary">App Permissions</Link>
           <Link to="/swaps" className="btn-secondary">Swap History</Link>
           <Link to="/attendance" className="btn-secondary">Attendance & History</Link>
           <Link to="/favorites" className="btn-secondary">Favorite Colleagues</Link>
