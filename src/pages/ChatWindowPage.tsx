@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { supabase, requireSupabase } from '../lib/supabase';
 import { fetchMessages, markConversationRead } from '../services/messageService';
-import { fetchReactionsForMessages, searchTenorGifs, sendRichMessage, toggleReaction, uploadChatMedia, type TenorGifResult } from '../services/chatExtras';
+import { fetchPinnedMessageIds, fetchReactionsForMessages, searchTenorGifs, sendRichMessage, toggleMessagePin, toggleReaction, uploadChatMedia, type TenorGifResult } from '../services/chatExtras';
 import type { Message, MessageReaction } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
 import { loadCache, loadMessageDrafts, removeMessageDraft, saveCache, saveMessageDraft } from '../utils/offlineCache';
@@ -22,6 +22,10 @@ export function ChatWindowPage() {
   const { isOnline } = useOnlineStatus();
   const [messages, setMessages] = useState<Message[]>([]);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [pinnedMessageIds, setPinnedMessageIds] = useState<string[]>([]);
+  const [typingName, setTypingName] = useState<string | null>(null);
+  const [onlineCount, setOnlineCount] = useState(0);
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [text, setText] = useState('');
@@ -63,6 +67,8 @@ export function ChatWindowPage() {
   const remoteVidRef = useRef<HTMLVideoElement>(null);
   const remoteAudRef = useRef<HTMLAudioElement>(null);
   const callChRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const conversationChRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const typingTimerRef = useRef<number | null>(null);
   const callOfferTimerRef = useRef<number | null>(null);
   const callStateRef = useRef<CallState>('idle');
   useEffect(() => { callStateRef.current = callState; }, [callState]);
@@ -87,6 +93,7 @@ export function ChatWindowPage() {
       setMessages(list);
       saveCache(`msgs_${conversationId}`, list);
       setReactions(await fetchReactionsForMessages(list.map((m) => m.id)));
+      setPinnedMessageIds(await fetchPinnedMessageIds(conversationId));
       await markConversationRead(conversationId, user.id);
       window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
     } catch {
@@ -102,10 +109,21 @@ export function ChatWindowPage() {
     void loadAll();
     if (!supabase) return;
     const refresh = () => { if (document.visibilityState === 'visible') void loadAll(); };
-    const ch = supabase.channel(`conv:${conversationId}`)
+    const ch = supabase.channel(`conv:${conversationId}`, { config: { presence: { key: user.id }, broadcast: { self: false } } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, refresh)
-      .subscribe();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_pins', filter: `conversation_id=eq.${conversationId}` }, refresh)
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (payload?.fromId === user.id) return;
+        setTypingName(payload?.typing ? (payload?.name || 'A colleague') : null);
+        if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
+        if (payload?.typing) typingTimerRef.current = window.setTimeout(() => setTypingName(null), 2600);
+      })
+      .on('presence', { event: 'sync' }, () => setOnlineCount(Object.keys(ch.presenceState()).length))
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') await ch.track({ user_id: user.id, name: profile ? profile.first_name + ' ' + profile.last_name : 'Colleague' });
+      });
+    conversationChRef.current = ch;
     // Mobile Safari may suspend realtime sockets in the background; recover on
     // foreground and poll while the conversation is visible.
     const poll = window.setInterval(refresh, 12000);
@@ -113,6 +131,8 @@ export function ChatWindowPage() {
     document.addEventListener('visibilitychange', refresh);
     return () => {
       window.clearInterval(poll);
+      if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
+      conversationChRef.current = null;
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
       supabase?.removeChannel(ch);
@@ -327,6 +347,7 @@ export function ChatWindowPage() {
     if (!isOnline) { saveMessageDraft(conversationId, text.trim()); setError('Offline: draft saved locally.'); return; }
     setSending(true); setError(null);
     try {
+      notifyTyping(false);
       const msg = await sendRichMessage({ conversationId, senderId: user.id, body: text.trim(), replyToId: replyTo?.id });
       setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg]));
       setText(''); setReplyTo(null); removeMessageDraft(conversationId);
@@ -382,6 +403,20 @@ export function ChatWindowPage() {
   };
   const stopRec = (cancel = false) => { if (cancel) chunksRef.current = []; if (recRef.current && recRef.current.state !== 'inactive') recRef.current.stop(); };
 
+  const notifyTyping = (typing: boolean) => {
+    if (!conversationChRef.current || !user) return;
+    void conversationChRef.current.send({ type: 'broadcast', event: 'typing', payload: { fromId: user.id, name: profile ? profile.first_name : 'Colleague', typing } });
+  };
+
+  const handlePin = async (id: string) => {
+    if (!conversationId || !user) return;
+    const alreadyPinned = pinnedMessageIds.includes(id);
+    setPinnedMessageIds((current) => alreadyPinned ? current.filter((x) => x !== id) : [...current, id]);
+    setActiveMsgId(null);
+    try { await toggleMessagePin(conversationId, id, user.id, alreadyPinned); }
+    catch (err) { setPinnedMessageIds((current) => alreadyPinned ? [...current, id] : current.filter((x) => x !== id)); setError(friendlyErrorMessage(err)); }
+  };
+
   const handleReact = async (id: string, emoji: string) => {
     if (!user) return;
     const mine = reactions.some((r) => r.message_id === id && r.user_id === user.id && r.emoji === emoji);
@@ -389,6 +424,8 @@ export function ChatWindowPage() {
     setReactions((p) => mine ? p.filter((r) => !(r.message_id === id && r.user_id === user.id && r.emoji === emoji)) : [...p, { id: `t-${Date.now()}`, message_id: id, user_id: user.id, emoji, created_at: new Date().toISOString() }]);
     await toggleReaction(id, user.id, emoji, mine);
   };
+
+  const visibleMessages = messages.filter((m) => !searchTerm.trim() || (m.body || '').toLowerCase().includes(searchTerm.trim().toLowerCase()));
 
   return (
     <div className="flex flex-col h-[calc(100vh-11rem)] md:h-[calc(100vh-5rem)] relative">
@@ -434,6 +471,7 @@ export function ChatWindowPage() {
       <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
         <Link to="/messages" className="text-sm font-semibold text-brand-600 hover:underline">← Messages</Link>
         <div className="flex items-center gap-2">
+          <span className="hidden sm:inline text-[10px] text-slate-500">{onlineCount} online</span>
           <button type="button" onClick={() => void startCall('audio')} disabled={!isOnline || callState !== 'idle'} className="w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-brand-600 disabled:opacity-40" aria-label="Audio call">📞</button>
           <button type="button" onClick={() => void startCall('video')} disabled={!isOnline || callState !== 'idle'} className="w-9 h-9 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-brand-600 disabled:opacity-40" aria-label="Video call">📹</button>
         </div>
@@ -455,17 +493,23 @@ export function ChatWindowPage() {
           </div>
         </div>
       )}
+      <div className="px-1 py-2 space-y-1">
+        <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search messages in this conversation…" className="input-field text-xs py-2" />
+        {pinnedMessageIds.length > 0 && <div className="text-[11px] text-brand-600 dark:text-brand-300">📌 {pinnedMessageIds.length} pinned message(s) · {pinnedMessageIds.slice(0,3).map((id) => <button key={id} type="button" className="underline mr-2" onClick={() => document.getElementById('message-'+id)?.scrollIntoView({behavior:'smooth',block:'center'})}>Jump to pin</button>)}</div>}
+        {typingName && <div className="text-[11px] text-slate-500">{typingName} is typing…</div>}
+      </div>
       <div className="flex-1 overflow-y-auto py-4 space-y-3" onClick={() => setActiveMsgId(null)}>
-        {messages.map((m) => {
+        {visibleMessages.map((m) => {
           const isMine = m.sender_id === user?.id;
           const rep = m.reply_to_id ? msgMap.get(m.reply_to_id) : undefined;
           const mrx = rxMap.get(m.id) || [];
           return (
-            <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+            <div id={`message-${m.id}`} key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
               {!isMine && m.sender && <span className="flex items-center gap-2 text-[11px] font-medium text-slate-500 mb-0.5 px-1"><PersonAvatar name={m.sender.first_name + " " + m.sender.last_name} avatarUrl={m.sender.avatar_url} size="xs" />{m.sender.first_name} {m.sender.last_name}</span>}
               {activeMsgId === m.id && (
                 <div onClick={(e) => e.stopPropagation()} className="mb-1 flex items-center gap-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg px-2 py-1">
                   {QUICK_EMOJIS.map((em) => <button key={em} type="button" onClick={() => void handleReact(m.id, em)} className="text-lg px-0.5">{em}</button>)}
+                  <button type="button" onClick={() => void handlePin(m.id)} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600">{pinnedMessageIds.includes(m.id) ? 'Unpin' : 'Pin'}</button>
                   <button type="button" onClick={() => { setReplyTo(m); setActiveMsgId(null); }} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600">Reply</button>
                 </div>
               )}
@@ -477,7 +521,7 @@ export function ChatWindowPage() {
                 {m.body && <div>{m.body}</div>}
               </div>
               {mrx.length > 0 && <div className="flex flex-wrap gap-1 mt-0.5 px-1">{mrx.map((r) => <button key={r.emoji} type="button" onClick={() => void handleReact(m.id, r.emoji)} className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] border ${r.mine ? 'bg-brand-100 dark:bg-brand-900/50 border-brand-400' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'}`}><span>{r.emoji}</span>{r.count > 1 && <span>{r.count}</span>}</button>)}</div>}
-              <span className="text-[10px] text-slate-400 mt-0.5 px-1">{formatTimestampLocal(m.created_at)}</span>
+              <span className="text-[10px] text-slate-400 mt-0.5 px-1">{pinnedMessageIds.includes(m.id) ? '📌 Pinned · ' : ''}{formatTimestampLocal(m.created_at)}</span>
             </div>
           );
         })}
@@ -505,7 +549,7 @@ export function ChatWindowPage() {
       ) : (
         <form onSubmit={handleSend} className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
           <button type="button" onClick={() => { setShowGifs(false); setShowAttach((v) => !v); }} className="w-10 h-10 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 text-lg font-bold flex items-center justify-center">+</button>
-          <input className="input-field flex-1 min-w-0" placeholder={isOnline ? 'Message…' : 'Offline draft…'} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} />
+          <input className="input-field flex-1 min-w-0" placeholder={isOnline ? 'Message…' : 'Offline draft…'} value={text} onChange={(e) => { setText(e.target.value); notifyTyping(Boolean(e.target.value.trim())); }} onBlur={() => notifyTyping(false)} maxLength={4000} />
           {text.trim() ? (<button type="submit" disabled={sending} className="btn-primary px-4 h-10 shrink-0">{sending ? '…' : 'Send'}</button>) : (<button type="button" onClick={() => void startRec()} disabled={uploading || !isOnline} className="w-10 h-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center disabled:opacity-40">🎤</button>)}
         </form>
       )}
