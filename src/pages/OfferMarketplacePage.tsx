@@ -105,8 +105,8 @@ export function OfferMarketplacePage() {
             <article key={offer.id} className="card p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2"><PersonAvatar name={(offer.profile?.first_name || "") + " " + (offer.profile?.last_name || "")} avatarUrl={offer.profile?.avatar_url} size="lg" onClick={() => void contactPublisher(offer)} /><button type="button" onClick={() => void contactPublisher(offer)} className="font-bold text-left hover:text-brand-600">{offer.profile?.first_name} {offer.profile?.last_name}</button></div>
-                  <div className="text-xs text-slate-500">Published offer · Week of {formatWeekRange(offer.week_start)}</div>
+                  <div className="flex items-center gap-2"><PersonAvatar name={(offer.profile?.first_name || "") + " " + (offer.profile?.last_name || "")} avatarUrl={offer.profile?.avatar_url} size="lg" onClick={offer.is_own_offer ? undefined : () => void contactPublisher(offer)} />{offer.is_own_offer ? <span className="font-bold">{offer.profile?.first_name} {offer.profile?.last_name}</span> : <button type="button" onClick={() => void contactPublisher(offer)} className="font-bold text-left hover:text-brand-600">{offer.profile?.first_name} {offer.profile?.last_name}</button>}</div>
+                  <div className="text-xs text-slate-500">{offer.is_own_offer ? 'Your published offer' : 'Published offer'} · Week of {formatWeekRange(offer.week_start)}</div>
                 </div>
                   <span className="rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 px-2.5 py-1 text-xs font-semibold">Available</span>
               </div>
@@ -115,14 +115,18 @@ export function OfferMarketplacePage() {
                 <div className="text-xs text-slate-600 dark:text-slate-400">Days off: {formatShortDay(offer.day_off_1)}, {formatShortDay(offer.day_off_2)}</div>
               </div>
               {offer.notes && <p className="text-sm text-slate-600 dark:text-slate-300">{offer.notes}</p>}
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button type="button" className="btn-secondary" disabled={contactingOffer !== null} onClick={() => void contactPublisher(offer)}>
-                  {contactingOffer === offer.id ? 'Opening chat…' : 'Message Publisher'}
-                </button>
-                <button type="button" className="btn-primary" disabled={busyOffer !== null} onClick={() => void requestSwap(offer)}>
-                  {busyOffer === offer.id ? 'Sending request…' : 'Select Offer & Request Swap'}
-                </button>
-              </div>
+              {offer.is_own_offer ? (
+                <p className="text-sm font-medium text-brand-700 dark:text-brand-300">This offer is published and visible to your colleagues.</p>
+              ) : (
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button type="button" className="btn-secondary" disabled={contactingOffer !== null} onClick={() => void contactPublisher(offer)}>
+                    {contactingOffer === offer.id ? 'Opening chat…' : 'Message Publisher'}
+                  </button>
+                  <button type="button" className="btn-primary" disabled={busyOffer !== null} onClick={() => void requestSwap(offer)}>
+                    {busyOffer === offer.id ? 'Sending request…' : 'Select Offer & Request Swap'}
+                  </button>
+                </div>
+              )}
             </article>
           ))}
         </div>
