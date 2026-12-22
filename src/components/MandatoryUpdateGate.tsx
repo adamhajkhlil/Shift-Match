@@ -21,9 +21,9 @@ export function MandatoryUpdateGate() {
     setChecking(true);
     setCheckError(null);
     try {
-      // Android versionCode is generated from the same GitHub run number as the
-      // release tag. Prefer the actual installed APK metadata; use the embedded
-      // value only as a fallback for older Capacitor runtimes.
+      // The embedded number is injected by the APK workflow and matches its
+      // android-N release tag. Capacitor's AppInfo.build can report the package
+      // versionCode as "1" on some Android builds, so it must not override this.
       let nativeBuild = 0;
       try {
         const info = await App.getInfo();
@@ -31,12 +31,9 @@ export function MandatoryUpdateGate() {
       } catch (error) {
         console.warn('Could not read native ShiftMatch build number; using embedded build.', error);
       }
-      // Fail safely: if either build source reports an older valid number,
-      // use the lower value so a stale/misreported native version can never
-      // hide a mandatory update.
-      const validBuilds = [EMBEDDED_BUILD, nativeBuild]
-        .filter((value) => Number.isSafeInteger(value) && value > 0);
-      const current = validBuilds.length ? Math.min(...validBuilds) : 0;
+      const current = Number.isSafeInteger(EMBEDDED_BUILD) && EMBEDDED_BUILD > 0
+        ? EMBEDDED_BUILD
+        : nativeBuild;
       if (!Number.isSafeInteger(current) || current <= 0) {
         throw new Error('The installed APK has no readable version number. Install the latest APK from the release page.');
       }
@@ -51,7 +48,9 @@ export function MandatoryUpdateGate() {
           mode: 'cors',
           credentials: 'omit',
           cache: 'no-store',
-          headers: { Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' },
+          // Do not send Cache-Control here: it is not a CORS-safelisted header
+          // and makes Android WebView issue a preflight OPTIONS request.
+          headers: { Accept: 'application/vnd.github+json' },
           signal: controller.signal,
         });
       } finally {
@@ -59,7 +58,7 @@ export function MandatoryUpdateGate() {
       }
       if (!response.ok) throw new Error(`Update service returned HTTP ${response.status}.`);
       const data = await response.json();
-      const match = String(data.tag_name || '').match(/^android-(\\d+)$/);
+      const match = String(data.tag_name || '').match(/^android-(\d+)$/);
       const asset = Array.isArray(data.assets)
         ? data.assets.find((item: { name?: string; browser_download_url?: string }) =>
             item.name === 'app-debug.apk' || item.name === 'ShiftMatch.apk')
