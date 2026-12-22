@@ -89,6 +89,11 @@ export function MandatoryUpdateGate() {
     let disposed = false;
     let appStateListener: { remove: () => Promise<void> } | undefined;
     void check();
+    // Retry quietly in the background. A temporary GitHub/API outage must never
+    // prevent staff from opening Messages, schedules, or emergency contact tools.
+    const retryTimer = window.setInterval(() => {
+      if (!disposed) void check();
+    }, 5 * 60 * 1000);
     void App.addListener('appStateChange', ({ isActive }) => {
       if (isActive && !disposed) void check();
     }).then((listener) => {
@@ -97,6 +102,7 @@ export function MandatoryUpdateGate() {
     }).catch((error) => console.error('Could not register update recheck listener:', error));
     return () => {
       disposed = true;
+      window.clearInterval(retryTimer);
       if (appStateListener) void appStateListener.remove();
     };
   }, [check]);
@@ -110,14 +116,15 @@ export function MandatoryUpdateGate() {
     if (release) await Browser.open({ url: release.downloadUrl, presentationStyle: 'fullscreen' });
   };
 
-  if (checking) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><p className="text-sm font-semibold text-blue-700">Mandatory update check</p><h1 className="mt-2 text-2xl font-bold">Verifying your ShiftMatch version</h1><p className="mt-3 text-sm text-slate-600">Please wait while ShiftMatch checks for required updates.</p></div></div>;
-  }
+  // Do not hold the entire app hostage while the version service responds.
+  // If a newer build is confirmed, the required-update screen below still blocks access.
+  if (checking) return null;
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div><h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1><p className="mt-3 text-sm text-slate-600">Installed build: {installedBuild}. Required version: {release.build}. You must install this update before using ShiftMatch.</p><button className="btn-primary mt-6 w-full justify-center" onClick={install}>Download and install update</button><p className="mt-3 text-xs text-slate-500">After downloading, open the APK and confirm installation. Return to ShiftMatch when installation finishes.</p></div></div>;
   }
-  if (checkError) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white"><div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">Update verification failed</div><h1 className="text-2xl font-bold">ShiftMatch cannot verify this app version</h1><p className="mt-3 text-sm text-slate-600">Installed build: {installedBuild}. {checkError}</p><button className="btn-primary mt-6 w-full justify-center" onClick={() => void check()}>Retry update check</button><button className="mt-3 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold" onClick={openLatestRelease}>Open latest APK release</button><p className="mt-3 text-xs text-slate-500">ShiftMatch stays locked until the update check succeeds or the required APK is installed.</p></div></div>;
-  }
+  // A failed/blocked update endpoint is not evidence that the installed APK is unsafe
+  // or obsolete. Fail open and retry in the background; only a confirmed newer build
+  // is allowed to display the mandatory update lock screen.
+  if (checkError) return null;
   return null;
 }
