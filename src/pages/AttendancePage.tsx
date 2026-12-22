@@ -19,11 +19,6 @@ function localDateValue() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
-function localDateTime(value: string | null) {
-  if (!value) return '';
-  const d = new Date(value);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
 
 export function AttendancePage() {
   const { user, profile, isManagement } = useAuth();
