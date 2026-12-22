@@ -126,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     if (!supabase) return;
+    if (user?.id) await unregisterNativePush(user.id);
     await supabase.auth.signOut();
     clearUserCache();
     setSession(null);
