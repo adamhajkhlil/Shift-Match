@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Preferences } from '@capacitor/preferences';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
@@ -37,6 +38,7 @@ export function NotificationSettingsPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [notificationSound, setNotificationSound] = useState<'default' | 'chime' | 'soft'>(profile?.notification_preferences?.notification_sound || 'default');
 
   const nativeAndroid = isNativeAndroid();
   const pushSupported = nativeAndroid || isWebPushSupported();
@@ -47,6 +49,7 @@ export function NotificationSettingsPage() {
     const saved = profile.notification_preferences;
     setPrefs({ reaction_alerts: true, call_alerts: true, urgent_call_alerts: true, urgent_alerts: true, ...saved });
     setMode(saved.delivery_mode || (saved.push_enabled ? 'both' : 'banner'));
+    setNotificationSound(saved.notification_sound || 'default');
   }, [profile?.notification_preferences]);
 
   useEffect(() => {
@@ -177,6 +180,17 @@ export function NotificationSettingsPage() {
     }
   };
 
+  const saveSound = async (value: 'default' | 'chime' | 'soft') => {
+    if (!user) return;
+    setNotificationSound(value);
+    const next = { ...prefs, notification_sound: value };
+    setPrefs(next);
+    await Preferences.set({ key: 'shiftmatch.notification-sound', value });
+    await updateOwnProfile(user.id, { notification_preferences: next });
+    await refreshAuth();
+    setStatus('Notification sound preference saved. Android may require ShiftMatch notifications to be allowed in system settings.');
+  };
+
   const saveToggles = async (next: typeof prefs) => {
     if (!user) return;
     setPrefs(next);
@@ -239,6 +253,8 @@ export function NotificationSettingsPage() {
             </label>
           ))}
         </div>
+
+        {nativeAndroid && <div className="space-y-2"><label className="label-text" htmlFor="notification-sound">Android notification sound</label><select id="notification-sound" className="input-field" value={notificationSound} onChange={(e) => void saveSound(e.target.value as 'default' | 'chime' | 'soft')}><option value="default">Default system sound</option><option value="chime">ShiftMatch chime</option><option value="soft">ShiftMatch soft ping</option></select><p className="text-xs text-slate-500">Android stores sound per notification channel. If you previously changed a channel's sound in Android settings, that system choice may take priority.</p></div>}
 
         <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300 space-y-1">
           <p className="font-semibold">Device push status: {pushStatus}</p>
