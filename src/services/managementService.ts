@@ -94,12 +94,12 @@ export async function fetchAllOffersForManagement(weekStart?: string) {
   const sb = requireSupabase();
   let query = sb
     .from('weekly_offers')
-    .select('*, profile:user_id(id, first_name, last_name, status)')
+    .select('*, profile:user_id(id, first_name, last_name, status, weekly_hours)')
     .order('week_start', { ascending: false });
   if (weekStart) query = query.eq('week_start', weekStart);
   const { data, error } = await query;
   if (error) throw error;
-  return (data || []) as Array<WeeklyOffer & { profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'status'> }>;
+  return (data || []) as Array<WeeklyOffer & { profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'status' | 'weekly_hours'> }>;
 }
 
 export async function fetchAllSwapsForManagement(): Promise<SwapRequest[]> {
