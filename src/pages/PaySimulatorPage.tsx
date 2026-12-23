@@ -209,7 +209,7 @@ export function PaySimulatorPage() {
       if (!data?.payload) throw new Error('No saved cloud record exists for ' + state.period + '.');
       const payload = data.payload as SavedState;
       setState({ ...defaultState, ...payload, period: state.period, settings: { ...defaults, ...(payload.settings || {}) } });
-      setCloudError('Recovered from your account.'); setSaved(true);
+      setCloudError(''); setSaved(true);
     } catch (error) {
       setCloudError('Cloud recovery failed: ' + (error instanceof Error ? error.message : String(error))); setSaved(false);
     } finally { setRecoveringCloud(false); }
