@@ -155,8 +155,7 @@ export function parseCcmsPhoto(
     // The black Total just left of the blue column, used only as a cross-check.
     const adj = blue ? [...left].reverse().find(t => t.x > blue!.left - width * 0.12) : undefined;
     const adjValue = adj ? readTimes(adj.text).slice(-1)[0] : undefined;
-    // CCMS draws some zeros dark-blue on blue: empty-looking cell AND black Total 00:00.
-    if (!worked && blue && !blue.hasText && adjValue === '00:00') worked = '00:00';
+    // The adjacent black Total is a cross-check only; never substitute it for the blue value.
     if (!worked) issues.push('Blue Total not read');
     else if (adjValue && adjValue !== worked) issues.push(`Blue Total ${worked} differs from the Total beside it (${adjValue})`);
     if (offDay && worked && worked !== '00:00') issues.push('Worked time on a day with no schedule');
@@ -246,7 +245,7 @@ export const isDuration = (v: string | null) => !!v && /^([01]?\d|2[0-3]):[0-5]\
 
 /** A scheduled day with no worked time could be an absence or a leave: the employee decides, we never guess. */
 export const statusOf = (r: ReviewRow): DayStatus | '' =>
-  r.choice ?? (r.offDay ? 'Repos' : r.worked && r.worked !== '00:00' && r.times.length === 4 ? 'Présent' : '');
+  r.choice ?? (r.offDay ? 'Repos' : '');
 
 export function rowProblems(r: ReviewRow): string[] {
   const status = statusOf(r);
