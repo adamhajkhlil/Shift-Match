@@ -318,7 +318,7 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Review extracted pointage</h2>
-      <p className="text-xs text-slate-400">Only the first (top-left) and last (bottom-right) schedule times are used. The two middle times are ignored. A 09:00–18:00 span means 8 scheduled hours after the one-hour break. Attendance is automatic: any worked time above 00:00 is Present; 00:00 is Absent.</p>
+      <p className="text-xs text-slate-400">Only the first (top-left) and last (bottom-right) schedule times are used. The two middle times are ignored. A 09:00–18:00 span means 8 scheduled hours after the one-hour break. Attendance is calculated automatically from the blue daily Total; no daily status entry is needed.</p>
       {orderedRows.map(r => {
         const problems = rowProblems(r);
         return <div key={r.date} className={'rounded-lg border p-2 text-xs space-y-2 ' + (problems.length ? 'border-amber-700 bg-amber-950/20' : 'border-slate-800')}>
