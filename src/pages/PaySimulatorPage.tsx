@@ -60,9 +60,30 @@ function historicalIrpp(gross: number) {
   const upper=points.findIndex(p=>p.gross>=gross), a=points[upper-1], b=points[upper];
   return Math.max(0, a.irpp+(gross-a.gross)*(b.irpp-a.irpp)/(b.gross-a.gross));
 }
-function formatTimeDigits(value: string) {
-  const digits = value.replace(/\D/g, '').slice(0, 4);
-  return digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits;
+function normalizeTimeSegment(value: string, max: number) {
+  const digits = value.replace(/\\D/g, '').slice(0, 2);
+  if (!digits) return '';
+  return String(Math.min(max, Number(digits))).padStart(2, '0');
+}
+function TimeField({ label, value, onChange, maxHour = 99, className = '' }: {
+  label: string; value: string; onChange: (value: string) => void; maxHour?: number; className?: string;
+}) {
+  const [hour, setHour] = useState(() => String(parseTimeParts(value).h).padStart(2, '0'));
+  const [minute, setMinute] = useState(() => String(parseTimeParts(value).m).padStart(2, '0'));
+  useEffect(() => {
+    const parts = parseTimeParts(value);
+    setHour(String(parts.h).padStart(2, '0'));
+    setMinute(String(parts.m).padStart(2, '0'));
+  }, [value]);
+  const publish = (h: string, m: string) => onChange((h || '0') + ':' + (m || '0'));
+  return <label className={'block min-w-0 '+className}>
+    <span className="text-[10px] uppercase text-amber-300">{label}</span>
+    <div className="mt-1 flex items-center gap-1.5">
+      <input aria-label={label+' hours'} title="Hours" className="input-field py-2 text-center tabular-nums" style={{width:'3.5rem'}} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={hour} onFocus={e=>e.currentTarget.select()} onChange={e=>{const next=e.target.value.replace(/\\D/g,'').slice(0,2);setHour(next);publish(next,minute);}} onBlur={()=>{const next=normalizeTimeSegment(hour,maxHour);setHour(next);publish(next,minute);}}/>
+      <span className="font-bold text-slate-300">:</span>
+      <input aria-label={label+' minutes'} title="Minutes" className="input-field py-2 text-center tabular-nums" style={{width:'3.5rem'}} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={minute} onFocus={e=>e.currentTarget.select()} onChange={e=>{const next=e.target.value.replace(/\\D/g,'').slice(0,2);setMinute(next);publish(hour,next);}} onBlur={()=>{const next=normalizeTimeSegment(minute,59);setMinute(next);publish(hour,next);}}/>
+    </div>
+  </label>;
 }
 function firstAvailableDayOfWeek(days: DayEntry[], date: string) {
   const key = weekKey(date);
