@@ -26,8 +26,7 @@ export const CcmsBrowser = registerPlugin<CcmsNativePlugin>('CcmsBrowser');
 
 export async function openCcmsLogin() {
   if (Capacitor.isNativePlatform()) return CcmsBrowser.openCcms();
-  const { Browser } = await import('@capacitor/browser');
-  return Browser.open({ url: 'https://sebra.ccms.teleperformance.com/ccms-bin/employee/time.pl', presentationStyle: 'popover' });
+  throw new Error('The authenticated CCMS scraper is available in the installed Android app, not the browser version.');
 }
 
 const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -65,6 +64,8 @@ export function parseCcmsSnapshot(snapshot: CcmsSnapshot): { rows: CcmsImportRow
     const startCol = find([/scheduled.*start/, /planned.*start/, /start time/, /heure.*debut/, /debut.*prevu/, /^start$/, /arrivee/]);
     const endCol = find([/scheduled.*end/, /planned.*end/, /end time/, /heure.*fin/, /fin.*prevu/, /^end$/, /depart/]);
     const workedCol = find([/worked.*(hours|time)/, /(hours|time).*worked/, /actual.*duration/, /duree.*travail/, /heures.*travaille/, /^worked$/, /^duration$/]);
+    const actualInCol = find([/actual.*in/, /clock.*in/, /punch.*in/, /check.*in/, /^in punch$/]);
+    const actualOutCol = find([/actual.*out/, /clock.*out/, /punch.*out/, /check.*out/, /^out punch$/]);
     const lateCol = find([/late/, /retard/]);
     const statusCol = find([/status/, /statut/, /absence/]);
     for (const cells of table.rows) {
@@ -72,7 +73,17 @@ export function parseCcmsSnapshot(snapshot: CcmsSnapshot): { rows: CcmsImportRow
       if (!date) { ignoredRows++; continue; }
       const start = startCol >= 0 ? timeValue(cells[startCol] || '') : undefined;
       const end = endCol >= 0 ? timeValue(cells[endCol] || '') : undefined;
-      const worked = workedCol >= 0 ? durationValue(cells[workedCol] || '') : undefined;
+      let worked = workedCol >= 0 ? durationValue(cells[workedCol] || '') : undefined;
+      if (!worked && actualInCol >= 0 && actualOutCol >= 0) {
+        const actualIn = timeValue(cells[actualInCol] || '');
+        const actualOut = timeValue(cells[actualOutCol] || '');
+        if (actualIn && actualOut) {
+          const toMinutes = (t: string) => Number(t.slice(0,2))*60 + Number(t.slice(3,5));
+          const span = (toMinutes(actualOut) - toMinutes(actualIn) + 1440) % 1440;
+          const net = Math.max(0, span - 60);
+          worked = String(Math.floor(net / 60)).padStart(2, '0') + ':' + String(net % 60).padStart(2, '0');
+        }
+      }
       const delay = lateCol >= 0 ? durationValue(cells[lateCol] || '') : undefined;
       const rawStatus = statusCol >= 0 ? normalize(cells[statusCol] || '') : '';
       let status: CcmsImportRow['status'];
