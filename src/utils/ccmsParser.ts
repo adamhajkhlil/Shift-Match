@@ -10,7 +10,7 @@ export type BlueProbe = (x: number, y: number, h: number) => BlueCell | null;
 
 export type CcmsRow = {
   date: string;
-  times: string[];          // [] or exactly 4: start, lunch start, lunch end, end
+  times: string[];          // [] or exactly 2: first (top-left) and last (bottom-right) schedule times
   offDay: boolean;
   worked: string | null;    // blue far-right Total
   issues: string[];
@@ -58,16 +58,24 @@ export function readDate(text: string): string | null {
   return null;
 }
 
-/** Four times must move forward in the order shown (one midnight crossing is allowed). Never re-orders them. */
+/** The visible schedule is represented only by its top-left start and bottom-right end. */
 export function isValidSchedule(times: string[]): boolean {
-  if (times.length !== 4) return false;
-  const m = times.map(toMinutes);
-  let day = 0;
-  for (let i = 1; i < 4; i++) {
-    m[i] += day;
-    if (m[i] < m[i - 1]) { m[i] += 1440; day += 1440; }
-  }
-  return m[1] > m[0] && m[2] >= m[1] && m[3] > m[2] && m[3] - m[0] <= 16 * 60;
+  if (times.length !== 2) return false;
+  const start = toMinutes(times[0]);
+  let end = toMinutes(times[1]);
+  if (times[1] === '24:00') end = 1440;
+  if (end <= start) end += 1440;
+  const span = end - start;
+  return span > 60 && span <= 16 * 60;
+}
+
+/** CCMS schedule span includes the one-hour unpaid break (e.g. 09:00–18:00 = 8h). */
+export function scheduledMinutes(times: string[]): number {
+  if (!isValidSchedule(times)) return 0;
+  let end = times[1] === '24:00' ? 1440 : toMinutes(times[1]);
+  const start = toMinutes(times[0]);
+  if (end <= start) end += 1440;
+  return Math.max(0, end - start - 60);
 }
 
 /** Photos are never perfectly straight: find how much the rows slope, at the top and at the bottom. */
@@ -157,7 +165,11 @@ export function parseCcmsPhoto(
       const items = group.flatMap(t => readTimes(t.text).map((time, k) => ({ time, x: t.left + k, y: t.sy })));
       items.sort((p, q) => p.y - q.y);
       const lines = [items.slice(0, 2), items.slice(2)];
-      if (lines[1][0].y - lines[0][1].y > h * 0.45) times = lines.flatMap(l => l.sort((p, q) => p.x - q.x).map(v => v.time));
+      if (lines[1][0].y - lines[0][1].y > h * 0.45) {
+        const visualOrder = lines.flatMap(l => l.sort((p, q) => p.x - q.x).map(v => v.time));
+        // The schedule is a 2×2 display: use top-left and bottom-right only.
+        times = [visualOrder[0], visualOrder[3]];
+      }
     }
 
     const noScheduleText = /no\s*sch|sans\s*horaire|aucun/i.test(row.map(t => t.text).join(' '));
@@ -168,17 +180,10 @@ export function parseCcmsPhoto(
     // The Hours column is never imported; it only catches a misread digit in the schedule.
     const hours = left.find(t => !group.includes(t) && t.left - edge < width * 0.09);
     const hoursValue = hours ? readTimes(hours.text)[0] : undefined;
-    if (times.length === 4 && isValidSchedule(times) && hoursValue && hoursValue !== '00:00') {
-      const m = times.map(toMinutes);
-      const length = (from: number, to: number) => (to - from + 1440) % 1440;
-      if (length(m[0], m[1]) + length(m[2], m[3]) !== toMinutes(hoursValue)) issues.push(`Schedule does not add up to the ${hoursValue} hours shown`);
-    }
-
-    else if (times.length === 4) {
-      const m = times.map(toMinutes);
-      const total = ((m[1] - m[0] + 1440) % 1440) + ((m[3] - m[2] + 1440) % 1440);
-      if (total !== 480) issues.push('Hours column not read and schedule is not 8 hours: please check');
-      if (((m[1] - m[0] + 1440) % 1440) > 420 || ((m[3] - m[2] + 1440) % 1440) > 420) issues.push('Unusually long work period: please check');
+    if (times.length === 2 && isValidSchedule(times) && hoursValue && hoursValue !== '00:00') {
+      if (scheduledMinutes(times) !== toMinutes(hoursValue)) issues.push(`Schedule duration does not match the ${hoursValue} Hours check`);
+    } else if (times.length === 2 && scheduledMinutes(times) !== 480) {
+      issues.push('Schedule is not 8 hours after the one-hour break: please check');
     }
 
     const blueValues = timed.filter(inBlue).flatMap(t => readTimes(t.text));
@@ -208,7 +213,7 @@ export function mergeRows<T extends CcmsRow>(current: T[], incoming: T[]): T[] {
     const pick = (has: (x: T) => boolean, warnings: (x: T) => number) =>
       has(old) && has(r) ? (warnings(r) < warnings(old) ? r : old) : has(r) ? r : old;
     const count = (total: boolean) => (x: T) => x.issues.filter(i => aboutTotal(i) === total).length;
-    const sched = pick(x => x.times.length === 4 || x.offDay, count(false));
+    const sched = pick(x => x.times.length === 2 || x.offDay, count(false));
     const total = pick(x => x.worked !== null, count(true));
     const merged = {
       ...sched, worked: total.worked,
@@ -274,15 +279,14 @@ export type ReviewRow = CcmsRow & { photo: number; scheduleText?: string; choice
 
 export const isDuration = (v: string | null) => !!v && /^([01]?\d|2[0-3]):[0-5]\d$/.test(v);
 
-/** A scheduled day with no worked time could be an absence or a leave: the employee decides, we never guess. */
-export const statusOf = (r: ReviewRow): DayStatus | '' =>
-  r.choice ?? (r.offDay ? 'Repos' : '');
+/** Attendance is inferred from the blue daily total. Leave is applied separately by the employee. */
+export const statusOf = (r: ReviewRow): DayStatus =>
+  r.offDay ? 'Repos' : r.worked === '00:00' ? 'Absent' : 'Présent';
 
 export function rowProblems(r: ReviewRow): string[] {
   const status = statusOf(r);
   const out = [...r.issues];
   if (!isDuration(r.worked)) out.push('Enter the blue Total (HH:MM)');
-  if (!r.offDay && status !== 'Repos' && !isValidSchedule(r.times)) out.push('Enter the four schedule times in order');
-  if (!status) out.push('Choose the status of this day');
+  if (!r.offDay && !isValidSchedule(r.times)) out.push('Enter the schedule start and end times');
   return out;
 }
