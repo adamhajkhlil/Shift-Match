@@ -28,7 +28,7 @@ const datesBetween = (start:string,end:string) => {
 };
 const toMinutes = (v:string|null) => { if(!v)return 0; const m=v.match(/(\d{1,3})\s*:\s*(\d{2})/); return m?Number(m[1])*60+Number(m[2]):0; };
 const fromMinutes = (v:number) => pad(Math.floor(v/60))+':'+pad(v%60);
-const imageData = async(file:File):Promise<string>=>{
+const imageData = async(file:File):Promise<{dataUrl:string;width:number}>=>{
   let bitmap:ImageBitmap;
   try{bitmap=await createImageBitmap(file);}catch{throw new Error('Could not read this photo. Please retake it as a JPG or choose another image.');}
   try{
@@ -45,7 +45,7 @@ const imageData = async(file:File):Promise<string>=>{
     let data=canvas.toDataURL('image/jpeg',quality);
     while(data.length>8_000_000&&quality>0.55){quality-=0.07;data=canvas.toDataURL('image/jpeg',quality);}
     if(data.length>8_000_000)throw new Error('Photo is still too large after compression. Please crop the table area and retake it.');
-    return data;
+    return {dataUrl:data,width:canvas.width};
   }finally{bitmap.close();}
 };
 
@@ -94,7 +94,7 @@ const clearCcmsPhotos = async() => {
 
 type OcrToken = { text: string; x: number; y: number; h: number };
 type CcmsColumnLayout = { dateX:number; scheduleX:number; hoursX:number|null; exemptX:number|null; totalXs:number[]; workX:number|null; lunchX:number|null; breakX:number|null; adjustmentX:number|null; bulkX:number|null };
-const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, knownLayout?: CcmsColumnLayout | null, isLastPhoto = false) => {
+const parseCcmsOfflineOcr = async (dataUrl: string, imageWidth:number, start: string, end: string, knownLayout?: CcmsColumnLayout | null, isLastPhoto = false) => {
   const base64 = dataUrl.split(',')[1];
   if (!base64) throw new Error('Could not prepare this photo for free on-device reading.');
   const result = await CapacitorPluginMlKitTextRecognition.detectText({ base64Image: base64 });
@@ -113,7 +113,9 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     }
   }
   if (!tokens.length) throw new Error('No readable text found. Retake the photo closer, straight-on and in focus.');
-  const photoRightEdge=Math.max(...tokens.map(t=>t.x),1);
+  // Use the actual processed image width, never the rightmost recognised token:
+  // OCR may miss the dark-blue final Total column on an individual photo.
+  const photoRightEdge=Math.max(imageWidth,1);
   const normalize = (v:string) => v.toLowerCase().replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
   const dateFor = (raw:string) => {
     const clean=normalize(raw);
@@ -353,8 +355,8 @@ export function CcmsImportPage() {
   const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setSavedPhotos(current=>[...current,file]);setCaptureFinished(false);setError('');setMessage('');};
   const analyseOne=async(file:File,isLastPhoto=false)=>{
     if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
-    const data=await imageData(file);
-    const result=await parseCcmsOfflineOcr(data,range.start,range.end,columnLayoutRef.current,isLastPhoto);
+    const prepared=await imageData(file);
+    const result=await parseCcmsOfflineOcr(prepared.dataUrl,prepared.width,range.start,range.end,columnLayoutRef.current,isLastPhoto);
     if(result.columnLayout)columnLayoutRef.current=result.columnLayout;
     const incoming=result.rows as CcmsDay[];
     if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end){const prior=map.get(r.date);map.set(r.date,prior?{...prior,...r,worked:r.worked||prior.worked,dailyTotal:r.dailyTotal||prior.dailyTotal,scheduledHours:r.scheduledHours||prior.scheduledHours,scheduleSegments:r.scheduleSegments.length?r.scheduleSegments:prior.scheduleSegments,scheduleStart:r.scheduleStart||prior.scheduleStart,scheduleEnd:r.scheduleEnd||prior.scheduleEnd,needsReview:!(r.worked||prior.worked)||!(r.scheduledHours||prior.scheduledHours)}:r);}});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
