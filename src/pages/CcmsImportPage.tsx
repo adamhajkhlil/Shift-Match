@@ -227,7 +227,7 @@ export function CcmsImportPage() {
 
   const resetResults = () => {
     setRows([]); setDetected([]); setDuplicates(0); setAnalysed(0); setAnalysisErrors([]);
-    setLateReviewed(false); setLeaveReviewed(false); setLeaveAnswer(''); setSelectedLateDate(''); setLeaveDates([]);; setReviewOpen(false); setApproved(false); setCrop(null); setError(''); setMessage('');
+    setLateReviewed(false); setLeaveReviewed(false); setLeaveAnswer(''); setSelectedLateDate(''); setLeaveDates([]); setReviewOpen(false); setApproved(false); setCrop(null); setError(''); setMessage('');
   };
   const queuePhoto = (file: File) => { setSavedPhotos(current => [...current, file]); setApproved(false); setError(''); };
 
@@ -246,7 +246,7 @@ export function CcmsImportPage() {
       } catch (e) { failures.push('Photo ' + (i + 1) + ': ' + (e instanceof Error ? e.message : String(e))); }
       setProgress(i + 1);
     }
-    // In a complete Monday–Sunday week, five clear scheduled days establish the remaining two 00:00/no-schedule days as rest days.
+    // In a complete Monday–Sunday week, six clear scheduled days establish the remaining 00:00/no-schedule day as the weekly rest day.
     const byWeek = new Map<string, ReviewRow[]>();
     for (const row of all) {
       const d = new Date(row.date + 'T12:00:00Z');
