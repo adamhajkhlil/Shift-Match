@@ -8,6 +8,7 @@ import {
   getMondayISO,
   getWeekDays,
   validateShiftSpan,
+  validateSelectedDaysOff,
 } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
@@ -107,14 +108,16 @@ export function ScheduleOfferFormPage() {
 
     if (!offerValidation.valid) return setError(`Current offer: ${offerValidation.error}`);
     const selectedOffDays = [dayOff1, dayOff2, ...(requiredDaysOff === 3 ? [dayOff3] : [])];
-    if (selectedOffDays.some((day) => !day) || new Set(selectedOffDays).size !== requiredDaysOff || selectedOffDays.some((day) => !weekDays.some((d) => d.iso === day))) return setError(`Choose exactly ${requiredDaysOff} different days off within this week.`);
+    const offDaysCheck = validateSelectedDaysOff(weekStart, selectedOffDays, requiredDaysOff);
+    if (!offDaysCheck.valid) return setError(offDaysCheck.error || 'Invalid days off.');
 
     if (!pref1Validation.valid) return setError(`Preference 1: ${pref1Validation.error}`);
     if (enablePref2 && !pref2Validation.valid) return setError(`Preference 2: ${pref2Validation.error}`);
     if (enablePref3 && !pref3Validation.valid) return setError(`Preference 3: ${pref3Validation.error}`);
 
     const selectedPrefOffDays = [prefDayOff1, prefDayOff2, ...(requiredDaysOff === 3 ? [prefDayOff3] : [])];
-    if (selectedPrefOffDays.some((day) => !day) || new Set(selectedPrefOffDays).size !== requiredDaysOff || selectedPrefOffDays.some((day) => !weekDays.some((d) => d.iso === day))) return setError(`Choose exactly ${requiredDaysOff} different preferred days off within this week.`);
+    const prefDaysCheck = validateSelectedDaysOff(weekStart, selectedPrefOffDays, requiredDaysOff);
+    if (!prefDaysCheck.valid) return setError(prefDaysCheck.error || 'Invalid preferred days off.');
 
     setSaving(true);
     try {
