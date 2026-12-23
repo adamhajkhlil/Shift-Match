@@ -167,7 +167,7 @@ export function CcmsImportPage() {
   const covered = orderedRows.length - toReview.length;
   const extractedMinutes = rows.reduce((sum, r) => sum + (isDuration(r.worked) ? toMinutes(r.worked!) : 0), 0);
   const badLate = Object.values(lateValues).some(v => v && !isDuration(v));
-  const badOvertime = overtimeDates.some(d => { const v = overtimeValues[d]; return !v || !/^([01]?\\d|2[0-3]):[0-5]\\d$/.test(v.start) || !/^([01]?\\d|2[0-3]|24):[0-5]\\d$/.test(v.end) || !isDuration(v.worked); });
+  const badOvertime = overtimeDates.some(d => { const v = overtimeValues[d]; return !v || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(v.start) || !/^([01]?\d|2[0-3]|24):[0-5]\d$/.test(v.end) || !isDuration(v.worked); });
   const ready = orderedRows.length === range.dates.length && !toReview.length && lateReviewed && leaveReviewed && !badLate && !badOvertime;
 
   useEffect(() => {
@@ -251,7 +251,7 @@ export function CcmsImportPage() {
           ...(dayMap.get(r.date) || {}), date: r.date, status,
           // Days off use the same placeholder hours as the rest of the simulator, which ignores them.
           shiftStart: working ? r.times[0] : '08:00',
-          shiftEnd: working ? r.times[3] : '17:00',
+          shiftEnd: working ? r.times[1] : '17:00',
           worked: r.worked!.padStart(5, '0'),
           delay: (lateValues[r.date] || '00:00').padStart(5, '0'),
           ccmsScheduleSegments: working ? [r.times[0] + '–' + r.times[1]] : [],
@@ -303,7 +303,7 @@ export function CcmsImportPage() {
         return <div key={r.date} className={'rounded-lg border p-2 text-xs space-y-2 ' + (problems.length ? 'border-amber-700 bg-amber-950/20' : 'border-slate-800')}>
           <div className="flex justify-between gap-2"><b className="tabular-nums">{r.date}</b><span className={problems.length ? 'text-amber-300' : 'text-emerald-300'}>{problems.length ? 'Check needed' : r.offDay ? 'Day off' : 'OK'}</span></div>
           <div className="grid grid-cols-[1fr_5rem] gap-2">
-            <input aria-label={'Schedule ' + r.date} className="input-field text-xs" placeholder={r.offDay ? 'No Schedule' : '09:00 18:00'} value={r.scheduleText ?? r.times.join(' ')} onChange={e => { const value=e.target.value; const off=/no\\s*schedule|sans\\s*horaire|repos/i.test(value); const t = readTimes(value); patchRow(r.date, { scheduleText: value, times: t.length === 2 ? t : [], offDay: off, issues: r.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) }); }} />
+            <input aria-label={'Schedule ' + r.date} className="input-field text-xs" placeholder={r.offDay ? 'No Schedule' : '09:00 18:00'} value={r.scheduleText ?? r.times.join(' ')} onChange={e => { const value=e.target.value; const off=/no\s*schedule|sans\s*horaire|repos/i.test(value); const t = readTimes(value); patchRow(r.date, { scheduleText: value, times: t.length === 2 ? t : [], offDay: off, issues: r.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) }); }} />
             <input aria-label={'Blue Total ' + r.date} className="input-field text-xs" placeholder="HH:MM" value={r.worked || ''} onChange={e => patchRow(r.date, { worked: e.target.value || null, issues: r.issues.filter(i => !/Blue Total|Worked time/.test(i)) })} />
           </div>
           <p className="text-xs text-slate-300">{r.offDay ? 'Repos · no schedule' : isDuration(r.worked) ? (r.worked === '00:00' ? 'Absent · 00:00 worked' : 'Présent · ' + r.worked + ' worked') : 'Attendance will be calculated from the blue Total'}</p>
