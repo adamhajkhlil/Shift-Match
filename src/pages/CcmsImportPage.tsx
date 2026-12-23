@@ -127,7 +127,6 @@ export function CcmsImportPage() {
   const [message,setMessage]=useState('');
   const [scheduledGrandTotal,setScheduledGrandTotal]=useState('');
   const [workedGrandTotal,setWorkedGrandTotal]=useState('');
-  const [totalPhotoDone,setTotalPhotoDone]=useState(false);
   const [captureFinished,setCaptureFinished]=useState(false);
   const [lateReviewed,setLateReviewed]=useState(false);
   const [lateValues,setLateValues]=useState<Record<string,string>>({});
@@ -145,9 +144,6 @@ export function CcmsImportPage() {
   const askMissing=captureFinished&&missing.length>0;
   const extractedMinutes=rows.reduce((sum,r)=>sum+(r.worked?toMinutes(r.worked):0),0);
   const extractedScheduledMinutes=rows.reduce((sum,r)=>sum+(r.scheduledHours?toMinutes(r.scheduledHours):0),0);
-  const workedDiff=workedGrandTotal?extractedMinutes-toMinutes(workedGrandTotal):null;
-  const scheduledDiff=scheduledGrandTotal?extractedScheduledMinutes-toMinutes(scheduledGrandTotal):null;
-  const totalsMatch=workedDiff===0&&scheduledDiff===0;
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   const columnLayoutRef=useRef<CcmsColumnLayout|null>(null);
   const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
@@ -159,7 +155,7 @@ export function CcmsImportPage() {
   const [analysisTotal,setAnalysisTotal]=useState(0);
   const [analysisErrors,setAnalysisErrors]=useState<string[]>([]);
   const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setSavedPhotos(current=>[...current,file]);setCaptureFinished(false);setError('');setMessage('');};
-  const analyseOne=async(file:File,isLastPhoto=false)=>{
+  const analyseOne=async(file:File)=>{
     if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
     const prepared=await imageData(file);
     const result=await parseCcmsOfflineOcr(prepared.dataUrl,prepared.width,range.start,range.end,columnLayoutRef.current);
@@ -174,7 +170,7 @@ export function CcmsImportPage() {
     if(!queuedFiles.length||busy)return;
     setBusy(true);setError('');setMessage('');setAnalysisProgress(0);setAnalysisTotal(queuedFiles.length);setAnalysisErrors([]);
     const files=[...queuedFiles];const sourceFiles=[...savedPhotos];let ok=0;let rowCount=0;const failures:string[]=[];const failedFiles:File[]=[];
-    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i],i===files.length-1);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));failedFiles.push(files[i]);}setAnalysisProgress(i+1);}
+    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i]);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));failedFiles.push(files[i]);}setAnalysisProgress(i+1);}
     setPhotos(Math.max(0,sourceFiles.length-failedFiles.length));setAnalysisErrors(failures);setQueuedFiles(failedFiles);setCaptureFinished(failedFiles.length===0);
     if(failures.length)setError(failures.length+' of '+files.length+' photo(s) failed. Failed photos are kept so you can retry. '+failures.slice(0,3).join(' | '));
     setMessage(ok+' of '+files.length+' photos analysed · '+rowCount+' date row(s) read'+(failures.length?' · '+failures.length+' failed and kept for retry':''));
@@ -234,7 +230,7 @@ export function CcmsImportPage() {
     <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage and payroll</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Import your working times from CCMS</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Take photos of your CCMS records. ShiftMatch reads the dates and working times and adds them directly to your daily pointage. Your salary, bonuses and work statistics are then calculated automatically from those imported hours, without entering every day manually.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">CCMS photos → automatic pointage → payroll calculations</div><p className="mt-1 text-sm text-slate-200">Importing your CCMS records is the essential first step: it fills your daily working times and gives ShiftMatch the data needed to calculate your pay and statistics accurately.</p></div></section></div>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">1. Select the payroll month</h2>
-      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);columnLayoutRef.current=null;setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setSavedPhotos([]);void clearCcmsPhotos();setAnalysisProgress(0);setAnalysisErrors([]);setScheduledGrandTotal('');setWorkedGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
+      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);columnLayoutRef.current=null;setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setSavedPhotos([]);void clearCcmsPhotos();setAnalysisProgress(0);setAnalysisErrors([]);setScheduledGrandTotal('');setWorkedGrandTotal('');setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
       <div className="rounded-xl bg-slate-950 p-3"><div className="text-xs text-slate-400">Select this exact date range in CCMS</div><div className="mt-1 text-xl font-bold tabular-nums">{range.start} → {range.end}</div><p className="text-xs text-slate-500 mt-1">Includes the previous calendar month for LLS and the 23rd–22nd TP payroll cycle.</p></div>
       <ol className="list-decimal pl-5 space-y-1 text-sm text-slate-300"><li>Set Start Date to <b>{range.start}</b> and End Date to <b>{range.end}</b> in CCMS.</li><li>Capture the table from top to bottom, picture by picture, without skipping rows.</li><li>Keep taking pictures until the full table and bottom summary have both appeared. ShiftMatch reads the period grand total from the bottom line in your final photo.</li></ol>
     </section>
@@ -255,7 +251,7 @@ export function CcmsImportPage() {
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">4. Review extracted pointage</h2>
       <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Blue Total · worked</th><th>OCR check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td><input aria-label={"Worked total "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.worked||""} onChange={e=>updateRowValue(r.date,e.target.value)}/></td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':'Column-mapped'}</td></tr>)}</tbody></table></div>
-      {orderedRows.filter(r=>r.needsReview||!r.worked||r.scheduleSegments.length!==2).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setQueuedFiles(savedPhotos);setCaptureFinished(false);setTotalPhotoDone(false);}} className="btn-secondary w-full">Re-analyse saved CCMS photos</button>}
+      {orderedRows.filter(r=>r.needsReview||!r.worked||r.scheduleSegments.length!==2).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setQueuedFiles(savedPhotos);setCaptureFinished(false);}} className="btn-secondary w-full">Re-analyse saved CCMS photos</button>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">5. Manual late arrivals</h2><p className="text-sm text-slate-400">CCMS does not show the late duration on this page. Enter it separately for the dates that were late; leave the rest at 00:00.</p>
