@@ -206,6 +206,27 @@ export function CcmsImportPage() {
       } catch (e) { failures.push('Photo ' + (i + 1) + ': ' + (e instanceof Error ? e.message : String(e))); }
       setProgress(i + 1);
     }
+    // In a complete Monday–Sunday week, five clear scheduled days establish the remaining two 00:00/no-schedule days as rest days.
+    const byWeek = new Map<string, ReviewRow[]>();
+    for (const row of all) {
+      const d = new Date(row.date + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      const monday = d.toISOString().slice(0, 10);
+      byWeek.set(monday, [...(byWeek.get(monday) || []), row]);
+    }
+    for (const [monday, weekRows] of byWeek) {
+      const sundayDate = new Date(monday + 'T12:00:00Z');
+      sundayDate.setUTCDate(sundayDate.getUTCDate() + 6);
+      const sunday = sundayDate.toISOString().slice(0, 10);
+      if (monday < range.start || sunday > range.end || weekRows.length !== 7) continue;
+      if (weekRows.filter(r => r.times.length === 2 && !r.offDay).length !== 5) continue;
+      for (const row of weekRows) {
+        if (!row.times.length && row.worked === '00:00') {
+          row.offDay = true;
+          row.issues = row.issues.filter(issue => !/Schedule not read reliably|Enter the schedule start and end times/.test(issue));
+        }
+      }
+    }
     setRows(all); setDetected([...found]); setDuplicates(readings - found.size); setAnalysed(ok); setAnalysisErrors(failures);
     setMessage(ok + ' of ' + savedPhotos.length + ' photo(s) analysed. All photos are kept on this phone.');
     setBusy(false);
