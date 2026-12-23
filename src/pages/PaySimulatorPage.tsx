@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
-import { CcmsBrowser, openCcmsLogin, parseCcmsSnapshot, type CcmsImportRow } from '../services/ccms';
 
 type DayStatus = 'Présent' | 'Absent' | 'Congé payé' | 'Congé maladie' | 'Repos';
 type DayEntry = { date: string; status: DayStatus; shiftStart: string; shiftEnd: string; worked: string; delay: string; night?: string; overtime125?: string; overtime200?: string };
@@ -129,26 +128,6 @@ export function PaySimulatorPage() {
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudError, setCloudError] = useState('');
   const [history, setHistory] = useState<string[]>([]);
-  const [ccmsRows, setCcmsRows] = useState<CcmsImportRow[]>([]);
-  const [ccmsStatus, setCcmsStatus] = useState('Not connected');
-  const [ccmsIgnored, setCcmsIgnored] = useState(0);
-  const [ccmsSource, setCcmsSource] = useState('');
-  useEffect(() => {
-    let active = true;
-    let subscription: { remove: () => Promise<void> } | undefined;
-    CcmsBrowser.addListener('ccmsSnapshot', event => {
-      if (!active) return;
-      try { const snapshot = JSON.parse(event.snapshot); const parsed = parseCcmsSnapshot(snapshot); setCcmsRows(parsed.rows); setCcmsIgnored(parsed.ignoredRows); setCcmsSource(snapshot.title || snapshot.url || 'Teleperformance CCMS'); setCcmsStatus(parsed.rows.length ? 'Records captured. Review before importing.' : 'Connected, but no recognizable date/time rows were found.'); }
-      catch { setCcmsStatus('The CCMS page data could not be read. Open the time-records page and try again.'); }
-    }).then(value => { subscription = value; }).catch(() => undefined);
-    return () => { active = false; subscription?.remove(); };
-  }, []);
-  const connectCcms = async () => { setCcmsStatus('Opening secure Teleperformance sign-in…'); try { await openCcmsLogin(); setCcmsStatus('Sign in with your company credentials and token. On the time-records page, tap “Send records to ShiftMatch”.'); } catch (error) { setCcmsStatus('Could not open CCMS: ' + (error instanceof Error ? error.message : String(error))); } };
-  const importCcmsRows = () => {
-    if (!ccmsRows.length) return;
-    setState(current => { const byDate = new Map(current.days.map(day => [day.date, day])); for (const row of ccmsRows) { const existing = byDate.get(row.date) || { date: row.date, status: 'Repos' as DayStatus, shiftStart: '08:00', shiftEnd: '17:00', worked: '00:00', delay: '00:00' }; byDate.set(row.date, { ...existing, ...(row.shiftStart ? { shiftStart: row.shiftStart } : {}), ...(row.shiftEnd ? { shiftEnd: row.shiftEnd } : {}), ...(row.worked ? { worked: row.worked } : {}), ...(row.delay ? { delay: row.delay } : {}), ...(row.status ? { status: row.status } : {}) }); } return { ...current, days: Array.from(byDate.values()).sort((a,b) => a.date.localeCompare(b.date)) }; });
-    setCcmsStatus(ccmsRows.length + ' CCMS day(s) imported into Pointage.'); setCcmsRows([]);
-  };
   useEffect(() => {
     let active = true;
     setCloudReady(false);
@@ -277,14 +256,6 @@ export function PaySimulatorPage() {
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><h2 className="font-bold">Pointage overview</h2><div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm"><div><div className="text-slate-500">TP worked</div><b>{totals.worked.toFixed(2)} h</b></div><div><div className="text-slate-500">Night hours</div><b>{totals.night.toFixed(2)} h</b></div><div><div className="text-slate-500">Cumulative delay</div><b className={totals.delayMins>30?'text-red-400':'text-emerald-300'}>{timeFromMins(totals.delayMins)}</b></div><div><div className="text-slate-500">Absences</div><b>{totals.absences}</b></div></div><button className="mt-4 btn-secondary border-slate-700 bg-slate-800 text-slate-200" onClick={()=>setTab('pointage')}>Edit pointage</button></div>
     </div>}
     {tab==='pointage' && <div className="space-y-4">
-      <section className="rounded-2xl border border-cyan-700/50 bg-slate-900 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-white">Teleperformance CCMS connection</h2><p className="mt-1 text-xs text-slate-400">Sign in inside ShiftMatch, complete your token challenge, open your time records, then send the page data back for review.</p></div><button type="button" onClick={connectCcms} className="rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950">Connect Teleperformance</button></div>
-        <div className="rounded-xl bg-slate-950/70 p-3 text-xs text-slate-300">{ccmsStatus}</div>
-        {ccmsSource && <p className="text-xs text-slate-500">Source: {ccmsSource}</p>}
-        {ccmsRows.length > 0 && <><div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm text-emerald-300">{ccmsRows.length} dated record(s) detected</b><span className="text-xs text-slate-500">{ccmsIgnored} row(s) ignored</span></div><div className="max-h-64 overflow-auto rounded-xl border border-slate-700"><table className="w-full text-xs"><thead className="sticky top-0 bg-slate-800 text-slate-300"><tr><th className="p-2 text-left">Date</th><th className="p-2 text-left">Scheduled</th><th className="p-2 text-left">Worked</th><th className="p-2 text-left">Delay</th><th className="p-2 text-left">Status</th></tr></thead><tbody>{ccmsRows.slice(0,100).map(row=><tr key={row.date} className="border-t border-slate-800"><td className="p-2">{row.date}</td><td className="p-2">{row.shiftStart || '—'}{row.shiftEnd ? '–'+row.shiftEnd : ''}</td><td className="p-2">{row.worked || '—'}</td><td className="p-2">{row.delay || '—'}</td><td className="p-2">{row.status || '—'}</td></tr>)}</tbody></table></div><p className="text-[11px] text-amber-200">Review the detected rows before importing. Existing dates will be updated; dates not already listed will be added.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={importCcmsRows} className="rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950">Import {ccmsRows.length} days into Pointage</button><button type="button" onClick={()=>setCcmsRows([])} className="rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-200">Discard</button></div></>}
-        <p className="text-[11px] text-slate-500">Your password and token are entered only on the Teleperformance page. ShiftMatch does not send them to Supabase. Extraction is limited to visible CCMS tables on the official CCMS host; pages with a different layout may need a parser adjustment.</p>
-      </section>
-
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Daily pointage · TP payroll cycle</h2><p className="text-xs text-slate-500 mt-1">TP cycle: 23 Nov – 22 Dec 2026 (up to the next 23rd). Compare scheduled net hours against actual worked hours for every day. One-hour break is deducted from scheduled shifts.</p></div><div className="flex flex-wrap gap-2"><button className="btn-secondary border-slate-700 bg-slate-800 text-slate-200" onClick={fillHours}>Fill 08:00 (working days)</button><button className="btn-secondary border-red-900 bg-red-950/40 text-red-300" onClick={resetPointage}>Reset</button></div></div>
       <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-slate-700 bg-slate-950/70 p-3">
         {(() => { const tp=state.days.filter(d=>d.date>='2026-11-23'&&d.date<='2026-12-22'); const scheduled=tp.reduce((a,d)=>a+scheduledNetMinutes(d),0); const actual=tp.reduce((a,d)=>a+mins(d.worked),0); const delta=actual-scheduled; return <><div><div className="text-[11px] text-slate-400">TP scheduled</div><b className="text-lg text-white tabular-nums">{timeFromMins(scheduled)}</b></div><div><div className="text-[11px] text-slate-400">TP actually worked</div><b className="text-lg text-white tabular-nums">{timeFromMins(actual)}</b></div><div><div className="text-[11px] text-slate-400">Difference · worked − planned</div><b className={'text-lg tabular-nums '+(delta<0?'text-red-400':delta>0?'text-emerald-300':'text-white')}>{delta>0?'+':''}{timeFromMins(Math.abs(delta))}</b></div><div><div className="text-[11px] text-slate-400">Days in TP cycle</div><b className="text-lg text-white tabular-nums">{tp.length}</b></div></>; })()}
