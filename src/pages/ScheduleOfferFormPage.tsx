@@ -7,7 +7,6 @@ import {
   formatTimeHHMM,
   getMondayISO,
   getWeekDays,
-  validateDaysOff,
   validateShiftSpan,
 } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
@@ -25,20 +24,20 @@ export function ScheduleOfferFormPage() {
   const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
   const [offerId, setOfferId] = useState<string | undefined>(undefined);
   const [startTime, setStartTime] = useState('13:00');
-  const [endTime, setEndTime] = useState('22:00');
+  const [endTime, setEndTime] = useState(profile?.weekly_hours === 28 ? '20:00' : '22:00');
   const [dayOff1, setDayOff1] = useState('');
   const [dayOff2, setDayOff2] = useState('');
   const [dayOff3, setDayOff3] = useState('');
   const [notes, setNotes] = useState('');
 
   const [pref1Start, setPref1Start] = useState('09:00');
-  const [pref1End, setPref1End] = useState('18:00');
+  const [pref1End, setPref1End] = useState(profile?.weekly_hours === 28 ? '16:00' : '18:00');
   const [enablePref2, setEnablePref2] = useState(false);
   const [pref2Start, setPref2Start] = useState('06:00');
-  const [pref2End, setPref2End] = useState('15:00');
+  const [pref2End, setPref2End] = useState(profile?.weekly_hours === 28 ? '13:00' : '15:00');
   const [enablePref3, setEnablePref3] = useState(false);
   const [pref3Start, setPref3Start] = useState('14:00');
-  const [pref3End, setPref3End] = useState('23:00');
+  const [pref3End, setPref3End] = useState(profile?.weekly_hours === 28 ? '21:00' : '23:00');
   const [prefDayOff1, setPrefDayOff1] = useState('');
   const [prefDayOff2, setPrefDayOff2] = useState('');
   const [prefDayOff3, setPrefDayOff3] = useState('');
@@ -76,6 +75,11 @@ export function ScheduleOfferFormPage() {
         }
       } else {
         setOfferId(undefined);
+        setStartTime('13:00');
+        setEndTime(weeklyHours === 28 ? '20:00' : '22:00');
+        setPref1Start('09:00'); setPref1End(weeklyHours === 28 ? '16:00' : '18:00');
+        setPref2Start('06:00'); setPref2End(weeklyHours === 28 ? '13:00' : '15:00');
+        setPref3Start('14:00'); setPref3End(weeklyHours === 28 ? '21:00' : '23:00');
         const days = getWeekDays(weekStart);
         setDayOff1(days[5].iso); // Saturday default
         setDayOff2(days[6].iso); // Sunday default
