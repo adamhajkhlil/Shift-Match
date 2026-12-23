@@ -14,6 +14,7 @@ export function ProfileSettingsPage() {
   const [lastName, setLastName] = useState(profile?.last_name || '');
   const [phone, setPhone] = useState(profile?.phone || '');
   const [weeklyHours, setWeeklyHours] = useState<28 | 40>(profile?.weekly_hours === 28 ? 28 : 40);
+  const [contractSaving, setContractSaving] = useState(false);
   const [showPhone, setShowPhone] = useState(Boolean(profile?.show_phone_to_colleagues));
   const [note, setNote] = useState(profile?.availability_note || '');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -26,6 +27,24 @@ export function ProfileSettingsPage() {
   });
 
   useEffect(() => { setWeeklyHours(profile?.weekly_hours === 28 ? 28 : 40); }, [profile?.weekly_hours]);
+
+  const handleContractChange = async (value: 28 | 40) => {
+    if (!user || contractSaving || value === weeklyHours) return;
+    setWeeklyHours(value);
+    setContractSaving(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      await updateOwnProfile(user.id, { weekly_hours: value });
+      await refreshAuth();
+      setMsg('Weekly contract updated.');
+    } catch (error) {
+      setWeeklyHours(profile?.weekly_hours === 28 ? 28 : 40);
+      setErr(friendlyErrorMessage(error));
+    } finally {
+      setContractSaving(false);
+    }
+  };
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -48,7 +67,6 @@ export function ProfileSettingsPage() {
         phone: phone.trim() || null,
         show_phone_to_colleagues: showPhone,
         availability_note: note.trim() || null,
-        weekly_hours: weeklyHours,
         ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       });
       await refreshAuth();
@@ -94,7 +112,7 @@ export function ProfileSettingsPage() {
           </label>
         </div>
 
-        <div className="space-y-2"><label className="label-text">Weekly contract</label><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setWeeklyHours(40)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 40 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>40 hours / week</button><button type="button" onClick={() => setWeeklyHours(28)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 28 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>28 hours / week</button></div></div>
+        <div className="space-y-2"><label className="label-text">Weekly contract</label><div className="grid grid-cols-2 gap-2"><button type="button" disabled={contractSaving || saving} aria-pressed={weeklyHours === 40} onClick={() => void handleContractChange(40)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 40 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>{contractSaving && weeklyHours === 40 ? 'Saving…' : '40 hours / week'}</button><button type="button" disabled={contractSaving || saving} aria-pressed={weeklyHours === 28} onClick={() => void handleContractChange(28)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 28 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>{contractSaving && weeklyHours === 28 ? 'Saving…' : '28 hours / week'}</button></div><p className="text-xs text-slate-500 dark:text-slate-400">Changes are saved immediately and synced with My Schedule.</p></div>
 
         <div>
           <label className="label-text">Availability status note</label>
