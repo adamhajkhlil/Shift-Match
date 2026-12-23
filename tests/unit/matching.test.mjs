@@ -56,7 +56,7 @@ test('28h matches only 28h and uses three days off and 7-hour spans',()=>{
  assert.equal(evaluateReciprocalMatch(a,{...b,weeklyHours:40}),null);
 });
 test('three-day exact set is order independent',()=>{
- const a=candidate({userId:'a',weeklyHours:28,dayOff1:FRI,dayOff2:SAT,dayOff3:SUN,prefDayOff1:FRI,prefDayOff2:SAT,prefDayOff3:SUN});
+ const a=candidate({userId:'a',weeklyHours:28,endTime:'20:00',pref1StartTime:'09:00',pref1EndTime:'16:00',dayOff1:FRI,dayOff2:SAT,dayOff3:SUN,prefDayOff1:FRI,prefDayOff2:SAT,prefDayOff3:SUN});
  const b=candidate({userId:'b',weeklyHours:28,startTime:'09:00',endTime:'16:00',pref1StartTime:'13:00',pref1EndTime:'20:00',dayOff1:SUN,dayOff2:FRI,dayOff3:SAT,prefDayOff1:SUN,prefDayOff2:SAT,prefDayOff3:FRI});
  const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great');
 });
