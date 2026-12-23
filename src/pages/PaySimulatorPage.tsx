@@ -8,7 +8,7 @@ type DayEntry = { date: string; status: DayStatus; worked: string; delay: string
 type Settings = {
   hourlyRate: number; baseMonthlyHours: number; presence: number; transport: number; attendance: number;
   flexibility: number; interpretationCap: number; cnss: number; css: number; sundayRate: number;
-  ticketValue: number; ticketMode: 'manual' | 'manual'; manualTickets: number; minutesKpi: number;
+  ticketValue: number; ticketMode: 'manual' | 'auto'; manualTickets: number; minutesKpi: number;
   qualityKpi: number; interpretationPercent: number; plannedLlsHours: number; plannedExtraHours: number; llsHoursAuto: boolean;
   exceptionalBonus: number; otherDeductions: number; paidLeaveHours: number; sickLeaveHours: number;
   irppMode: 'estimate' | 'manual'; manualIrpp: number; familyDeduction: number;
@@ -36,7 +36,6 @@ function makeDays(): DayEntry[] {
   return result;
 }
 const defaultState: SavedState = { days: makeDays(), settings: defaults, period: '2026-12' };
-const taxBrackets = [{limit:5000,rate:0},{limit:10000,rate:.15},{limit:20000,rate:.25},{limit:30000,rate:.30},{limit:40000,rate:.33},{limit:50000,rate:.36},{limit:70000,rate:.38},{limit:Infinity,rate:.40}];
 const historicalIrppPoints = [
   { gross: 1932.139, irpp: 272.104 },
   { gross: 1962.602, irpp: 284.979 },
@@ -54,11 +53,6 @@ function historicalIrpp(gross: number) {
   }
   const upper=points.findIndex(p=>p.gross>=gross), a=points[upper-1], b=points[upper];
   return Math.max(0, a.irpp+(gross-a.gross)*(b.irpp-a.irpp)/(b.gross-a.gross));
-}
-function annualTax(income: number) {
-  let remaining = Math.max(0, income); let lower = 0; let tax = 0;
-  for (const b of taxBrackets) { const slice = Math.max(0, Math.min(remaining, b.limit - lower)); tax += slice * b.rate; remaining -= slice; lower = b.limit; if (remaining <= 0) break; }
-  return tax;
 }
 function dateLabel(date: string) { return new Intl.DateTimeFormat('fr-TN', { weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(date + 'T12:00:00Z')); }
 function Field({ label, value, onChange, suffix, step = '0.01', min = '0' }: { label: string; value: number; onChange: (v:number)=>void; suffix?:string; step?:string; min?:string }) {
