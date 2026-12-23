@@ -266,7 +266,8 @@ export function CcmsImportPage() {
   const analyseOne=async(file:File)=>{
     if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
     const data=await imageData(file);
-    const result=await parseCcmsOfflineOcr(data,range.start,range.end,columnLayoutRef.current);\n    if(result.columnLayout)columnLayoutRef.current=result.columnLayout;
+    const result=await parseCcmsOfflineOcr(data,range.start,range.end,columnLayoutRef.current);
+    if(result.columnLayout)columnLayoutRef.current=result.columnLayout;
     const incoming=result.rows as CcmsDay[];
     if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end){const prior=map.get(r.date);map.set(r.date,prior?{...prior,...r,worked:r.worked||prior.worked,dailyTotal:r.dailyTotal||prior.dailyTotal,scheduleSegments:r.scheduleSegments.length?r.scheduleSegments:prior.scheduleSegments,scheduleStart:r.scheduleStart||prior.scheduleStart,scheduleEnd:r.scheduleEnd||prior.scheduleEnd,needsReview:!(r.worked||prior.worked)||!(r.dailyTotal||prior.dailyTotal)}:r);}});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
     if(result.recognizedDates?.length)setRecognizedDates(current=>[...new Set([...current,...result.recognizedDates])]);
