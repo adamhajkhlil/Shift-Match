@@ -40,7 +40,7 @@ test('40h reciprocal shift + both exact days off => perfect match',()=>{
  const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great'); assert.equal(r.userAMatchedPref,1); assert.equal(r.userBMatchedPref,1);
 });
 test('one or more overlapping days off => good match even when shift times differ',()=>{
- const a=candidate({userId:'a',dayOff1:THU,dayOff2:FRI,prefDayOff1:SAT,prefDayOff2:SUN,pref1StartTime:'06:00',pref1EndTime:'15:00'});
+ const a=candidate({userId:'a',dayOff1:THU,dayOff2:FRI,prefDayOff1:THU,prefDayOff2:SUN,pref1StartTime:'06:00',pref1EndTime:'15:00'});
  const b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',dayOff1:THU,dayOff2:WED,prefDayOff1:FRI,prefDayOff2:SAT,pref1StartTime:'14:00',pref1EndTime:'23:00'});
  const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'good'); assert.equal(r.userAMatchedPref,null); assert.equal(r.userBMatchedPref,null);
 });
