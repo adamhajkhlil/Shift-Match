@@ -93,7 +93,8 @@ const clearCcmsPhotos = async() => {
 };
 
 type OcrToken = { text: string; x: number; y: number; h: number };
-const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) => {
+type CcmsColumnLayout = { dateX:number; scheduleX:number; hoursX:number|null; exemptX:number|null; totalXs:number[]; workX:number|null; lunchX:number|null; breakX:number|null; adjustmentX:number|null; bulkX:number|null };
+const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, knownLayout?: CcmsColumnLayout | null) => {
   const base64 = dataUrl.split(',')[1];
   if (!base64) throw new Error('Could not prepare this photo for free on-device reading.');
   const result = await CapacitorPluginMlKitTextRecognition.detectText({ base64Image: base64 });
@@ -142,28 +143,33 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
   const dates=[...new Set(dateGroups.map(g=>g.date))];
   if(!dates.length) return {rows:[],grand_total:'',recognizedText:result.text||'',recognizedDates:[] as string[]};
 
-  // Read the table's own column headings and use their horizontal positions.
-  // Never infer a column from the order in which OCR happens to return times.
-  const firstDateY=Math.min(...dateGroups.map(g=>g.y));
-  const headerTokens=tokens.filter(t=>t.y<firstDateY);
-  const headerText=headerTokens.map(t=>t.text).join(' ').toLowerCase();
-  if(!/date/.test(headerText)||!/schedule/.test(headerText)) throw new Error('The date rows were detected, but the CCMS column headings (Date and Schedule) were not clear enough to map times safely. No values were guessed.');
-  const findX=(patterns:RegExp[],from=0)=> {
-    const found=headerTokens.filter(t=>t.x>=from&&patterns.some(p=>p.test(normalize(t.text))));
-    return found.length?Math.min(...found.map(t=>t.x)):null;
-  };
-  const dateX=findX([/^date$/]);
-  const scheduleX=findX([/^schedule$/]);
-  const hoursX=findX([/^hours?$/]);
-  const exemptX=findX([/^exempt/]);
-  const totalXs=headerTokens.filter(t=>/^total$/i.test(normalize(t.text))).map(t=>t.x).sort((a,b)=>a-b);
-  const workX=findX([/^work$/]);
-  const lunchX=findX([/^lunch$/]);
-  const breakX=findX([/^break$/]);
-  const adjustmentX=findX([/^time$/,/^adjustment$/]);
-  const bulkX=findX([/^bulk$/]);
-  const dailyTotalX=totalXs.length?totalXs[0]:null;
-  const adjustmentTotalX=totalXs.length>1?totalXs[totalXs.length-1]:null;
+  // The CCMS headings appear only above the first photographed section.
+  // Read them once, then reuse their horizontal column positions for every
+  // subsequent overlapping photo in this capture batch.
+  let layout: CcmsColumnLayout | null = knownLayout || null;
+  if (!layout) {
+    const firstDateY=Math.min(...dateGroups.map(g=>g.y));
+    const headerTokens=tokens.filter(t=>t.y<firstDateY);
+    const headerText=headerTokens.map(t=>t.text).join(' ').toLowerCase();
+    if(!/date/.test(headerText)||!/schedule/.test(headerText)) throw new Error('The first photo must show the CCMS column headings (Date and Schedule). Later photos can omit the headings.');
+    const findX=(patterns:RegExp[],from=0)=> {
+      const found=headerTokens.filter(t=>t.x>=from&&patterns.some(p=>p.test(normalize(t.text))));
+      return found.length?Math.min(...found.map(t=>t.x)):null;
+    };
+    const dateX=findX([/^date$/]);
+    const scheduleX=findX([/^schedule$/]);
+    if(dateX===null||scheduleX===null||scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
+    const hoursX=findX([/^hours?$/]);
+    const exemptX=findX([/^exempt/]);
+    const totalXs=headerTokens.filter(t=>/^total$/i.test(normalize(t.text))).map(t=>t.x).sort((a,b)=>a-b);
+    const workX=findX([/^work$/]);
+    const lunchX=findX([/^lunch$/]);
+    const breakX=findX([/^break$/]);
+    const adjustmentX=findX([/^time$/,/^adjustment$/]);
+    const bulkX=findX([/^bulk$/]);
+    layout={dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX};
+  }
+  const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=layout;
   const medianHeight=median(tokens.map(t=>t.h));
   const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
   const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
@@ -213,7 +219,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
     const totalTimes=timeValues(totalColumnTokens.map(t=>t.text).join(' '));
     if(totalTimes.length===1)grandTotal=totalTimes[0];
   }
-  return {rows,grand_total:grandTotal,recognizedText:result.text||'',recognizedDates:dates};
+  return {rows,grand_total:grandTotal,recognizedText:result.text||'',recognizedDates:dates,columnLayout:layout};
 };
 
 const monthDefault = '2026-12';
@@ -247,6 +253,7 @@ export function CcmsImportPage() {
   const extractedMinutes=rows.reduce((sum,r)=>sum+(r.dailyTotal?toMinutes(r.dailyTotal):0),0);
   const diff=grandTotal?extractedMinutes-toMinutes(grandTotal):null;
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
+  const columnLayoutRef=useRef<CcmsColumnLayout|null>(null);
   const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
   const [savedPhotos,setSavedPhotos]=useState<File[]>([]);
   const [photoCacheReady,setPhotoCacheReady]=useState(false);
@@ -259,7 +266,7 @@ export function CcmsImportPage() {
   const analyseOne=async(file:File)=>{
     if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
     const data=await imageData(file);
-    const result=await parseCcmsOfflineOcr(data,range.start,range.end);
+    const result=await parseCcmsOfflineOcr(data,range.start,range.end,columnLayoutRef.current);\n    if(result.columnLayout)columnLayoutRef.current=result.columnLayout;
     const incoming=result.rows as CcmsDay[];
     if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end){const prior=map.get(r.date);map.set(r.date,prior?{...prior,...r,worked:r.worked||prior.worked,dailyTotal:r.dailyTotal||prior.dailyTotal,scheduleSegments:r.scheduleSegments.length?r.scheduleSegments:prior.scheduleSegments,scheduleStart:r.scheduleStart||prior.scheduleStart,scheduleEnd:r.scheduleEnd||prior.scheduleEnd,needsReview:!(r.worked||prior.worked)||!(r.dailyTotal||prior.dailyTotal)}:r);}});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
     if(result.recognizedDates?.length)setRecognizedDates(current=>[...new Set([...current,...result.recognizedDates])]);
@@ -331,7 +338,7 @@ export function CcmsImportPage() {
     <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage and payroll</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Import your working times from CCMS</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Take photos of your CCMS records. ShiftMatch reads the dates and working times and adds them directly to your daily pointage. Your salary, bonuses and work statistics are then calculated automatically from those imported hours, without entering every day manually.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">CCMS photos → automatic pointage → payroll calculations</div><p className="mt-1 text-sm text-slate-200">Importing your CCMS records is the essential first step: it fills your daily working times and gives ShiftMatch the data needed to calculate your pay and statistics accurately.</p></div></section></div>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">1. Select the payroll month</h2>
-      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setSavedPhotos([]);void clearCcmsPhotos();setAnalysisProgress(0);setAnalysisErrors([]);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
+      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);columnLayoutRef.current=null;setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setSavedPhotos([]);void clearCcmsPhotos();setAnalysisProgress(0);setAnalysisErrors([]);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
       <div className="rounded-xl bg-slate-950 p-3"><div className="text-xs text-slate-400">Select this exact date range in CCMS</div><div className="mt-1 text-xl font-bold tabular-nums">{range.start} → {range.end}</div><p className="text-xs text-slate-500 mt-1">Includes the previous calendar month for LLS and the 23rd–22nd TP payroll cycle.</p></div>
       <ol className="list-decimal pl-5 space-y-1 text-sm text-slate-300"><li>Set Start Date to <b>{range.start}</b> and End Date to <b>{range.end}</b> in CCMS.</li><li>Capture the table from top to bottom, picture by picture, without skipping rows.</li><li>Keep taking pictures until the full table and bottom summary have both appeared. ShiftMatch detects the period grand total automatically from any uploaded picture.</li></ol>
     </section>
