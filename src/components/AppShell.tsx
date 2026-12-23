@@ -7,6 +7,7 @@ import { OfflineBanner } from './OfflineBanner';
 import { NotificationBanner } from './NotificationBanner';
 import { notifyNativeAlert } from '../services/nativeNotificationSync';
 import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
+import { WeeklyContractControl } from './WeeklyContractControl';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, isManagement, profile } = useAuth();
@@ -271,6 +272,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8">
+          {['/', '/schedule', '/matches', '/offers'].some(path => location.pathname === path || (path !== '/' && location.pathname.startsWith(path + '/'))) && <WeeklyContractControl />}
           {children}
         </main>
 
