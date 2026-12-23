@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
@@ -29,6 +29,7 @@ const imageData = (file:File) => new Promise<string>((resolve,reject)=>{const r=
 const monthDefault = '2026-12';
 export function CcmsImportPage() {
   const { user } = useAuth();
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [period,setPeriod]=useState(monthDefault);
   const [rows,setRows]=useState<CcmsDay[]>([]);
   const [photos,setPhotos]=useState(0);
@@ -136,9 +137,10 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">2. Capture CCMS table pictures</h2><span className="text-xs text-slate-400">{photos} analysed</span></div>
-      <p className="text-sm text-slate-400">Take one picture at a time. Scroll down slightly between pictures so each section overlaps the previous one and no dates are skipped.</p>
-      <label className="block w-full cursor-pointer rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center font-extrabold text-slate-950 shadow-lg shadow-amber-950/30"><span className="flex items-center justify-center gap-2 text-lg">📷 {busy?'Analysing…':'Take CCMS picture with your phone camera'}</span><span className="mt-1 block text-xs font-medium text-amber-950">Opens your phone’s standard camera at its normal photo quality. Each picture is analysed automatically.</span><input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}}/></label>
-      <label className="block rounded-xl border border-slate-600 bg-slate-950 p-3 text-center cursor-pointer"><span className="font-semibold text-slate-200">Choose a picture already saved on your phone</span><input className="sr-only" type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}}/></label>
+      <p className="text-sm text-slate-400">Take overlapping photos from top to bottom.</p>
+      <button type="button" disabled={busy} onClick={()=>cameraInputRef.current?.click()} className="w-full rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center text-lg font-extrabold text-slate-950 disabled:opacity-50">📷 {busy?'Analysing…':'Take photo'}</button>
+      <input ref={cameraInputRef} className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}} />
+      <label className="block rounded-xl border border-slate-600 bg-slate-950 p-3 text-center cursor-pointer"><span className="font-semibold text-slate-200">Choose from gallery</span><input className="sr-only" type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}}/></label>
       <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{range.dates.length}</b><div className="text-[10px] text-slate-500">Dates expected</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{seen.size}</b><div className="text-[10px] text-slate-500">Dates read</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{missing.length}</b><div className="text-[10px] text-slate-500">Missing dates</div></div></div>
       {askMissing&&missing.length>0&&<div className="rounded-xl border border-amber-700/50 bg-amber-950/30 p-3"><b className="text-amber-200 text-sm">Missing {missing.length} date(s)</b><p className="text-xs text-slate-400 mt-1">Please take another picture showing these missing dates only:</p><p className="text-sm mt-2 tabular-nums">{missing.join(' · ')}</p></div>}
       {!captureFinished&&<button type="button" onClick={()=>setCaptureFinished(true)} className="btn-secondary w-full">I've finished capturing all pictures</button>}{captureFinished&&missing.length>0&&<button type="button" onClick={()=>setCaptureFinished(false)} className="btn-secondary w-full">Continue capturing missing dates</button>}{captureFinished&&missing.length===0&&<p className="text-sm text-emerald-300">All dates in the selected range are covered.</p>}{missingPhoto.length>0&&<p className="text-xs text-amber-300">Please capture: {missingPhoto.join(', ')}</p>}
