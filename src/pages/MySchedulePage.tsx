@@ -138,6 +138,7 @@ export function MySchedulePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="font-bold text-base">{formatWeekRange(offer.week_start)}</h2>
+                    <p className="text-xs font-semibold text-brand-600 dark:text-brand-300">{user?.id === offer.user_id ? 'Your contract: ' : ''}{/* Weekly contract is stored on the employee profile. */}</p>
                     <p className="text-xs text-slate-500">Monday {offer.week_start} – Sunday {offer.week_end}</p>
                   </div>
                   <OfferStatusBadge status={offer.status} />
