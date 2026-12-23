@@ -290,7 +290,7 @@ export function NotificationSettingsPage() {
       <div className="card p-5 space-y-3">
         <h2 className="font-bold text-base">Alert Categories</h2>
         {[
-          { key: 'match_alerts', label: 'New Great Match & Good Match alerts' },
+          { key: 'match_alerts', label: 'New Perfect Match & Good Match alerts' },
           { key: 'message_alerts', label: 'Private and group messages' },
           { key: 'swap_alerts', label: 'Swap requests, acceptances, and approvals' },
           { key: 'announcement_alerts', label: 'Management announcements' },
