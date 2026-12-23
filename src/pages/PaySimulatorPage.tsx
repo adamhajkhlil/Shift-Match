@@ -54,7 +54,6 @@ function historicalIrpp(gross: number) {
   const upper=points.findIndex(p=>p.gross>=gross), a=points[upper-1], b=points[upper];
   return Math.max(0, a.irpp+(gross-a.gross)*(b.irpp-a.irpp)/(b.gross-a.gross));
 }
-function isMonday(date: string) { return new Date(date+'T12:00:00Z').getUTCDay() === 1; }
 function formatTimeDigits(value: string) {
   const digits = value.replace(/\D/g, '').slice(0, 4);
   return digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits;
