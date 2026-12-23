@@ -123,6 +123,7 @@ export function PaySimulatorPage() {
   const [state, setState] = useState<SavedState>(defaultState);
   const [filter, setFilter] = useState<'all'|'tp'|'lls'|'late'|'sunday'>('all');
   const [saved, setSaved] = useState(true);
+  const [manualSaving, setManualSaving] = useState(false);
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudError, setCloudError] = useState('');
   const [history, setHistory] = useState<string[]>([]);
@@ -134,7 +135,13 @@ export function PaySimulatorPage() {
     (async () => {
       const { data, error } = await supabase.from('pay_simulator_months').select('period_key,payload').eq('user_id', user.id).order('period_key', { ascending: false });
       if (!active) return;
-      if (error) { setCloudError('Cloud load failed: ' + error.message); setSaved(false); setCloudReady(true); return; }
+      if (error) {
+        let backup: SavedState | null = null;
+        try { const raw = localStorage.getItem(KEY + ':' + user.id); if (raw) backup = JSON.parse(raw) as SavedState; } catch { /* ignore invalid backup */ }
+        if (backup) setState({ ...defaultState, ...backup, settings: { ...defaults, ...(backup.settings || {}) } });
+        setCloudError('Cloud load failed: ' + error.message + (backup ? ' · Local backup restored; use Save now when online.' : ''));
+        setSaved(false); setCloudReady(true); return;
+      }
       const rows = data || [];
       setHistory(rows.map((row: any) => String(row.period_key)));
       const current = rows.find((row: any) => row.period_key === defaultState.period);
@@ -160,6 +167,7 @@ export function PaySimulatorPage() {
     const client = supabase;
     const accountId = user.id;
     setSaved(false);
+    try { localStorage.setItem(KEY + ':' + accountId, JSON.stringify(state)); } catch { /* cloud remains the primary store */ }
     const timer = window.setTimeout(async () => {
       const periodStart = state.period + '-01';
       const lastDay = new Date(Number(state.period.slice(0,4)), Number(state.period.slice(5,7)), 0).getDate();
@@ -173,6 +181,23 @@ export function PaySimulatorPage() {
     }, 700);
     return () => window.clearTimeout(timer);
   }, [state, user?.id, cloudReady]);
+  const saveNow = async () => {
+    if (!user?.id || !supabase) { setSaved(false); setCloudError('Sign in to save online.'); return; }
+    setManualSaving(true); setSaved(false);
+    try {
+      const periodStart = state.period + '-01';
+      const lastDay = new Date(Number(state.period.slice(0,4)), Number(state.period.slice(5,7)), 0).getDate();
+      const periodEnd = state.period + '-' + String(lastDay).padStart(2, '0');
+      const { error } = await supabase.from('pay_simulator_months').upsert({ user_id:user.id, period_key:state.period, period_start:periodStart, period_end:periodEnd, payload:state, updated_at:new Date().toISOString() }, { onConflict:'user_id,period_key' });
+      if (error) throw error;
+      try { localStorage.setItem(KEY + ':' + user.id, JSON.stringify(state)); } catch { /* cloud save succeeded */ }
+      setCloudError(''); setHistory(items => Array.from(new Set([state.period, ...items])).sort().reverse()); setSaved(true);
+    } catch (error) {
+      setCloudError('Manual cloud save failed: ' + (error instanceof Error ? error.message : String(error)));
+      setSaved(false);
+      try { localStorage.setItem(KEY + ':' + user.id, JSON.stringify(state)); } catch { /* storage unavailable */ }
+    } finally { setManualSaving(false); }
+  };
   const updateSettings = (patch: Partial<Settings>) => setState(s => ({ ...s, settings: { ...s.settings, ...patch } }));
   const updateDay = (date: string, patch: Partial<DayEntry>) => setState(s => ({ ...s, days: s.days.map(d => d.date === date ? { ...d, ...patch } : d) }));
   const setScheduledTime = (date: string, field: 'shiftStart' | 'shiftEnd', time: string) => {
@@ -249,7 +274,7 @@ export function PaySimulatorPage() {
   const fmt = (n:number) => money(n)+' DT';
   const headerName = profile ? [profile.first_name,profile.last_name].filter(Boolean).join(' ') : 'Payroll';
   return <div className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><Link to="/" className="text-xs text-amber-300 hover:underline">← Back to ShiftMatch</Link><p className="mt-2 text-xs uppercase tracking-[.22em] text-amber-400">ShiftMatch · Personal finance tool</p><h1 className="text-2xl sm:text-3xl font-bold text-white">Pay Simulator</h1><p className="mt-1 text-sm text-slate-400">{headerName} · Estimation in Tunisian dinars (DT)</p></div><div className={"rounded-full border px-3 py-1.5 text-xs "+(saved?"border-emerald-700/60 bg-emerald-950/50 text-emerald-300":"border-red-700/60 bg-red-950/50 text-red-300")}>{!user?.id?"Sign in required":!cloudReady?"Loading cloud data…":saved?"Saved online to your account":cloudError||"Cloud save failed"}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><Link to="/" className="text-xs text-amber-300 hover:underline">← Back to ShiftMatch</Link><p className="mt-2 text-xs uppercase tracking-[.22em] text-amber-400">ShiftMatch · Personal finance tool</p><h1 className="text-2xl sm:text-3xl font-bold text-white">Pay Simulator</h1><p className="mt-1 text-sm text-slate-400">{headerName} · Estimation in Tunisian dinars (DT)</p></div><div className="flex flex-wrap items-center gap-2"><div className={"rounded-full border px-3 py-1.5 text-xs "+(saved?"border-emerald-700/60 bg-emerald-950/50 text-emerald-300":"border-red-700/60 bg-red-950/50 text-red-300")}>{!user?.id?"Sign in required":!cloudReady?"Loading cloud data…":saved?"Saved online to your account":cloudError||"Cloud save failed"}</div><button type="button" onClick={saveNow} disabled={!cloudReady||manualSaving||!user?.id} className="rounded-xl border border-amber-500/50 bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{manualSaving?"Saving…":"Save now"}</button></div></div>
     <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-slate-900 to-amber-950/30 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-xs uppercase tracking-widest text-amber-300">Payroll period</div><div className="mt-1 font-semibold text-white">TP · 23 Nov – 22 Dec 2026 <span className="text-slate-500">|</span> LLS · 1–30 Nov 2026</div><p className="mt-1 text-xs text-slate-400">52 daily entries · Africa/Tunis</p></div><div className="text-right"><div className="text-xs text-slate-400">Estimated bank transfer</div><div className="text-2xl font-bold text-amber-300 tabular-nums">{fmt(totals.net)}</div></div></div></div>
     <div className="flex flex-wrap items-center gap-2"><label className="text-xs text-slate-400">Payroll month <select className="input-field ml-2 py-2" value={state.period} onChange={e=>{const key=e.target.value;if(key===state.period)return; if(supabase&&user?.id){supabase.from('pay_simulator_months').select('payload').eq('user_id',user.id).eq('period_key',key).maybeSingle().then(({data})=>{if(data?.payload)setState({...defaultState,...data.payload,period:key});else setState({...defaultState,period:key});});}else setState({...defaultState,period:key});}}> {Array.from(new Set([state.period,...history])).sort().reverse().map(k=><option key={k} value={k}>{k}</option>)}</select></label>{setTabButton('dashboard','▦ Dashboard')}{setTabButton('pointage','◷ Pointage')}{setTabButton('settings','⚙ KPI & Paramètres')}</div>
     {tab==='dashboard' && <div className="space-y-5">
