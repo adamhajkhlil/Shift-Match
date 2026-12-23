@@ -127,6 +127,7 @@ export function PaySimulatorPage() {
   const [recoveringCloud, setRecoveringCloud] = useState(false);
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudError, setCloudError] = useState('');
+  const [, setHistory] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     setCloudReady(false);
