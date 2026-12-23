@@ -111,7 +111,7 @@ export function HomeDashboardPage() {
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
-          <div className="text-xs font-medium text-slate-500">Great Matches</div>
+          <div className="text-xs font-medium text-slate-500">Perfect Matches</div>
           <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{greatCount}</div>
         </Link>
         <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
@@ -155,10 +155,10 @@ export function HomeDashboardPage() {
                 {offer.is_overnight && <span className="ml-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">Overnight</span>}
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-400">
-                Days off: {formatShortDay(offer.day_off_1)}, {formatShortDay(offer.day_off_2)}
+                Days off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
               </div>
               <div className="text-xs text-slate-500">
-                {(offer.shift_span_minutes / 60).toFixed(0)}h span ({(offer.paid_minutes / 60).toFixed(0)}h paid + 1h break)
+                {(offer.shift_span_minutes / 60).toFixed(0)}h shift ({(offer.paid_minutes / 60).toFixed(0)}h paid{profile?.weekly_hours === 28 ? ' · no lunch break' : ' + 1h break'})
               </div>
             </div>
 
@@ -170,12 +170,13 @@ export function HomeDashboardPage() {
                     1st choice: {formatTimeHHMM(pref.pref1_start_time)}–{formatTimeHHMM(pref.pref1_end_time)}
                   </div>
                   {pref.pref2_start_time && pref.pref2_end_time && (
-                    <div className="text-sm text-slate-700 dark:text-slate-100">
-                      2nd choice: {formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}
-                    </div>
+                    <div className="text-sm text-slate-700 dark:text-slate-100">2nd choice: {formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}</div>
+                  )}
+                  {pref.pref3_start_time && pref.pref3_end_time && (
+                    <div className="text-sm text-slate-700 dark:text-slate-100">3rd choice: {formatTimeHHMM(pref.pref3_start_time)}–{formatTimeHHMM(pref.pref3_end_time)}</div>
                   )}
                   <div className="text-xs text-slate-600 dark:text-slate-200 pt-1">
-                    Preferred days off: {formatShortDay(pref.pref_day_off_1)}, {formatShortDay(pref.pref_day_off_2)}
+                    Preferred days off: {[pref.pref_day_off_1, pref.pref_day_off_2, pref.pref_day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
                   </div>
                 </>
               ) : (
