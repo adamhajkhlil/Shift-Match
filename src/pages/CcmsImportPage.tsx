@@ -77,7 +77,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
     group.tokens.push(token);
     group.y=group.tokens.reduce((sum,t)=>sum+t.y,0)/group.tokens.length;
   }
-  const normalized = (v:string) => v.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*[:.]\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
+  const normalized = (v:string) => v.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
   const dateFor = (raw:string) => {
     const iso=raw.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
     if (iso) {
@@ -116,7 +116,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
       confidence:0.65,needsReview:true,note:'Read locally on this phone. Verify the worked time and daily total against CCMS.'
     });
   }
-  const totalGroup=[...parsedGroups].reverse().find(g=>/grand\s*total|period\s*total|overall\s*total|total\s*hours/i.test(g.text)&&g.times.length);
+  const totalGroup=[...parsedGroups].reverse().find(g=>/grand\s*total|period\s*total|overall\s*total|total\s*hours|\btotal\b/i.test(g.text)&&g.times.length);
   const grandTotal=totalGroup?.times[totalGroup.times.length-1]||'';
   return { rows:[...rowMap.values()].sort((a,b)=>a.date.localeCompare(b.date)), grand_total:grandTotal, recognizedText:result.text||'' };
 };
