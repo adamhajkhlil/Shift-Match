@@ -18,6 +18,25 @@ const datesBetween = (start: string, end: string) => {
   while (d <= last) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
   return out;
 };
+const buildCalendarMonths = (dates: string[]) => {
+  const groups = new Map<string, string[]>();
+  dates.forEach(date => {
+    const key = date.slice(0, 7);
+    groups.set(key, [...(groups.get(key) || []), date]);
+  });
+  return [...groups.entries()].map(([key, monthDates]) => {
+    const [year, month] = key.split('-').map(Number);
+    const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+    const dayCount = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const cells: (string | null)[] = Array(firstWeekday).fill(null);
+    for (let day = 1; day <= dayCount; day++) {
+      const date = key + '-' + pad(day);
+      cells.push(monthDates.includes(date) ? date : null);
+    }
+    while (cells.length % 7) cells.push(null);
+    return { key, label: new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }), cells };
+  });
+};
 const fromMinutes = (v: number) => pad(Math.floor(v / 60)) + ':' + pad(v % 60);
 const formatTimeDigits = (value: string) => {
   const digits = value.replace(/\D/g, '').slice(0, 4);
@@ -170,6 +189,8 @@ export function CcmsImportPage() {
   const [overtimeDates, setOvertimeDates] = useState<string[]>([]);
   const [overtimeValues, setOvertimeValues] = useState<Record<string, { start: string; end: string; worked: string }>>({});
   const [lateValues, setLateValues] = useState<Record<string, string>>({});
+  const [selectedLateDate, setSelectedLateDate] = useState('');
+  const [leaveAnswer, setLeaveAnswer] = useState<'yes' | 'no' | ''>('');
   const [approved, setApproved] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [crop, setCrop] = useState<{ date: string; url: string } | null>(null);
@@ -183,6 +204,8 @@ export function CcmsImportPage() {
   },[period]);
   const missing = range.dates.filter(d => !detected.includes(d));
   const orderedRows = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  const lateEligibleRows = orderedRows.filter(r => statusOf(r) !== 'Repos');
+  const leaveCalendarMonths = useMemo(() => buildCalendarMonths(range.dates), [range.dates]);
   const toReview = orderedRows.filter(r => rowProblems(r).length);
   const covered = orderedRows.length - toReview.length;
   const extractedMinutes = rows.reduce((sum, r) => sum + (isDuration(r.worked) ? toMinutes(r.worked!) : 0), 0);
@@ -207,7 +230,7 @@ export function CcmsImportPage() {
 
   const resetResults = () => {
     setRows([]); setDetected([]); setDuplicates(0); setAnalysed(0); setAnalysisErrors([]);
-    setLateReviewed(false); setLeaveReviewed(false); setLeaveDates([]); setOvertimeDates([]); setOvertimeValues({}); setReviewOpen(false); setApproved(false); setCrop(null); setError(''); setMessage('');
+    setLateReviewed(false); setLeaveReviewed(false); setLeaveAnswer(''); setSelectedLateDate(''); setLeaveDates([]); setOvertimeDates([]); setOvertimeValues({}); setReviewOpen(false); setApproved(false); setCrop(null); setError(''); setMessage('');
   };
   const queuePhoto = (file: File) => { setSavedPhotos(current => [...current, file]); setApproved(false); setError(''); };
 
@@ -364,14 +387,29 @@ export function CcmsImportPage() {
       })}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
-      <h2 className="font-bold">4. Manual late arrivals</h2><p className="text-sm text-slate-400">CCMS does not show the late duration on this page. Enter it only for the dates you were late.</p>
-      {orderedRows.filter(r => statusOf(r) !== 'Repos').map(r => <label key={'late-' + r.date} className="flex items-center justify-between gap-3 text-sm"><span>{r.date}</span><input aria-label={'Late duration ' + r.date} className="input-field w-28 text-right tabular-nums" placeholder="00:00" value={lateValues[r.date] || ''} onFocus={e => e.currentTarget.select()} inputMode="numeric" maxLength={5} onChange={e => setLateValues(v => ({ ...v, [r.date]: formatTimeDigits(e.target.value) }))} /></label>)}
+      <h2 className="font-bold">4. Late delay</h2>
+      <p className="text-sm text-slate-400">Choose only the date(s) when you were late. Enter the total delay for that day, including both arrival and return from lunch. For example, 0013 becomes 00:13 (13 minutes total). The value is saved automatically.</p>
+      <label className="block space-y-1"><span className="text-xs text-slate-400">Date with a delay</span><select className="input-field w-full" value={selectedLateDate} onChange={e => setSelectedLateDate(e.target.value)}><option value="">Select a date…</option>{lateEligibleRows.map(r => <option key={r.date} value={r.date}>{r.date}{lateValues[r.date] ? ' · ' + lateValues[r.date] : ''}</option>)}</select></label>
+      {selectedLateDate && <div className="flex items-center gap-2"><input {...timeInputProps} aria-label={'Total delay ' + selectedLateDate} className="input-field min-w-0 flex-1 text-center tabular-nums" placeholder="00:00" value={lateValues[selectedLateDate] || ''} onChange={e => setLateValues(v => ({ ...v, [selectedLateDate]: formatTimeDigits(e.target.value) }))} /><button type="button" aria-label={'Delete delay for ' + selectedLateDate} title="Delete this delay" onClick={() => setLateValues(v => { const next = { ...v }; delete next[selectedLateDate]; return next; })} className="rounded-md border border-red-700 px-3 py-2 text-xs font-bold text-red-300">× Delete</button></div>}
+      {Object.entries(lateValues).filter(([, value]) => !!value).length > 0 && <div className="flex flex-wrap gap-2">{Object.entries(lateValues).filter(([, value]) => !!value).sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => <span key={date} className="rounded-lg bg-slate-950 px-2 py-1 text-xs tabular-nums">{date}: {value}</span>)}</div>}
       {badLate && <p className="text-xs text-amber-300">Late durations must be written as HH:MM.</p>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
-      <h2 className="font-bold">5. Leave and additional overtime days</h2>
-      <p className="text-sm text-slate-400">The normal week is 5 scheduled days and 2 days off (Monday–Sunday). Select only leave dates. If you worked an extra day off as overtime, select it and enter its start, end and worked total.</p>
-      <div className="space-y-2"><b className="text-sm">Did you take any leave?</b>{orderedRows.filter(r => !r.offDay).map(r => <label key={'leave-'+r.date} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={leaveDates.includes(r.date)} onChange={e => setLeaveDates(v => e.target.checked ? [...v,r.date] : v.filter(d => d!==r.date))}/>{r.date}</label>)}<label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={leaveReviewed} onChange={e=>setLeaveReviewed(e.target.checked)}/> I confirm the leave dates above (or no leave).</label></div>
+      <h2 className="font-bold">5. Work leave and additional overtime days</h2>
+      <p className="text-sm text-slate-400">The normal week is 5 scheduled days and 2 days off (Monday–Sunday). If you had work leave during this period, choose Yes and tap each leave date in the calendar. Selected days turn green. If you worked an extra day off as overtime, select it below.</p>
+      <div className="space-y-2"><b className="text-sm">Did you have work leave during these dates?</b><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setLeaveAnswer('yes'); setLeaveReviewed(false); }} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (leaveAnswer === 'yes' ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200' : 'border-slate-600 bg-slate-950 text-slate-300')}>Yes</button><button type="button" onClick={() => { setLeaveAnswer('no'); setLeaveDates([]); setLeaveReviewed(true); }} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (leaveAnswer === 'no' ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200' : 'border-slate-600 bg-slate-950 text-slate-300')}>No</button></div></div>
+      {leaveAnswer === 'yes' && <div className="space-y-3 rounded-xl border border-slate-700 bg-slate-950 p-3">
+        <div className="text-xs text-slate-400">Tap scheduled work days to mark or unmark leave. Green days are selected.</div>
+        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => <span key={day} className="py-1">{day}</span>)}</div>
+        {leaveCalendarMonths.map(month => <div key={month.key} className="space-y-2"><div className="text-sm font-bold text-slate-200">{month.label}</div><div className="grid grid-cols-7 gap-1">{month.cells.map((date, index) => {
+          const row = date ? orderedRows.find(r => r.date === date) : undefined;
+          const selectable = !!row && !row.offDay;
+          const selected = !!date && leaveDates.includes(date);
+          return <button key={date || 'blank-' + month.key + '-' + index} type="button" disabled={!selectable} aria-pressed={selected} onClick={() => { if (!date) return; setLeaveDates(v => selected ? v.filter(d => d !== date) : [...v, date].sort()); setLeaveReviewed(false); }} className={'min-h-9 rounded-md text-xs tabular-nums ' + (selected ? 'bg-emerald-500 font-bold text-slate-950' : selectable ? 'border border-slate-700 bg-slate-900 text-slate-200' : 'bg-slate-900/40 text-slate-700')}>{date ? Number(date.slice(-2)) : ''}</button>;
+        })}</div></div>)}
+        {leaveDates.length > 0 && <p className="text-xs text-emerald-300">{leaveDates.length} leave date(s) selected: {leaveDates.join(', ')}</p>}
+        <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={leaveReviewed} onChange={e => setLeaveReviewed(e.target.checked)} /> I confirm the selected leave dates.</label>
+      </div>}
       <div className="space-y-2 border-t border-slate-700 pt-3"><b className="text-sm">Any additional overtime day?</b>{orderedRows.filter(r => r.offDay).map(r => <div key={'ot-'+r.date} className="space-y-2 rounded-lg bg-slate-950 p-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overtimeDates.includes(r.date)} onChange={e=>setOvertimeDates(v=>e.target.checked?[...v,r.date]:v.filter(d=>d!==r.date))}/>{r.date} · add as overtime</label>{overtimeDates.includes(r.date) && <div className="grid grid-cols-3 gap-2"><input aria-label={'Overtime start '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="Start" value={overtimeValues[r.date]?.start||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:formatTimeDigits(e.target.value),end:v[r.date]?.end||'',worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime end '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="End" value={overtimeValues[r.date]?.end||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:formatTimeDigits(e.target.value),worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime worked '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="Worked" value={overtimeValues[r.date]?.worked||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:v[r.date]?.end||'',worked:formatTimeDigits(e.target.value)}}))}/></div>}</div>)}</div>
       {badOvertime && <p className="text-xs text-amber-300">Complete valid start, end and worked times for every additional overtime day.</p>}
     </section>
@@ -380,7 +418,7 @@ export function CcmsImportPage() {
       <div className="flex justify-between text-sm"><span className="text-slate-400">Sum of daily blue Total values</span><b className="tabular-nums">{fromMinutes(extractedMinutes)}</b></div>
       {error && <p role="alert" className="rounded-lg bg-red-950/40 p-3 text-sm text-red-300">{error}</p>}{message && <p role="status" className="text-sm text-emerald-300">{message}</p>}
       {!ready && <p className="text-xs text-amber-300">Submission stays locked until every date is complete, late arrivals are reviewed, and leave is confirmed.</p>}
-      <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={lateReviewed} onChange={e => setLateReviewed(e.target.checked)} className="mt-0.5" /> I entered all late arrivals; other dates are 00:00.</label>
+      <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={lateReviewed} onChange={e => setLateReviewed(e.target.checked)} className="mt-0.5" /> I entered all late dates; all other dates have 00:00 delay.</label>
       <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={reviewOpen} onChange={e => setReviewOpen(e.target.checked)} className="mt-0.5" /> I reviewed the daily results and approve saving this pointage.</label>
       <button type="button" disabled={!ready || !reviewOpen || busy || approved} onClick={() => void submit()} className="btn-primary w-full disabled:opacity-40">{busy ? 'Please wait…' : approved ? 'Submitted and saved' : 'Confirm & submit pointage'}</button>
     </section>
