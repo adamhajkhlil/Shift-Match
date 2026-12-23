@@ -272,7 +272,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8">
-          {['/', '/schedule', '/matches', '/offers'].some(path => location.pathname === path || (path !== '/' && location.pathname.startsWith(path + '/'))) && <WeeklyContractControl />}
+          {(location.pathname === '/schedule' || location.pathname.startsWith('/schedule/')) && <WeeklyContractControl />}
           {children}
         </main>
 
