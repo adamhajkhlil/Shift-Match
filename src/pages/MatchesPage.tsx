@@ -163,7 +163,7 @@ export function MatchesPage() {
           {(['all', 'great', 'good'] as const).map((tab) => (
             <button key={tab} onClick={() => setCatFilter(tab)}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold capitalize ${catFilter === tab ? 'bg-brand-600 text-white' : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'}`}>
-              {tab === 'all' ? 'All' : tab}
+              {tab === 'all' ? 'All' : tab === 'great' ? 'Perfect' : 'Good'}
             </button>
           ))}
         </div>
