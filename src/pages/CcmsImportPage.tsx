@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
@@ -43,6 +43,31 @@ export function CcmsImportPage() {
   const [approved,setApproved]=useState(false);
   const [reviewOpen,setReviewOpen]=useState(false);
   const [missingPhoto,setMissingPhoto]=useState<string[]>([]);
+  const [cameraOpen,setCameraOpen]=useState(false);
+  const [cameraAction,setCameraAction]=useState<'analyze_page'|'read_grand_total'>('analyze_page');
+  const [cameraError,setCameraError]=useState('');
+  const videoRef=useRef<HTMLVideoElement|null>(null);
+  const streamRef=useRef<MediaStream|null>(null);
+  const startCamera=async(action:'analyze_page'|'read_grand_total')=>{
+    setCameraError('');
+    if(!navigator.mediaDevices?.getUserMedia){setCameraError('Live camera is not supported in this browser. Use Choose saved picture or open ShiftMatch in Chrome.');return;}
+    try{
+      streamRef.current?.getTracks().forEach(t=>t.stop());
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+      streamRef.current=stream;setCameraAction(action);setCameraOpen(true);
+      window.setTimeout(()=>{if(videoRef.current){videoRef.current.srcObject=stream;void videoRef.current.play();}},100);
+    }catch(e){setCameraError(e instanceof Error?e.message:'Camera permission was denied. Allow camera access in your browser settings.');}
+  };
+  const stopCamera=()=>{streamRef.current?.getTracks().forEach(t=>t.stop());streamRef.current=null;setCameraOpen(false);};
+  const takeCameraPicture=async()=>{
+    const video=videoRef.current;if(!video||!video.videoWidth)return;
+    const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+    const ctx=canvas.getContext('2d');if(!ctx)return;ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',0.92));
+    if(!blob)return;const file=new File([blob],`ccms-${Date.now()}.jpg`,{type:'image/jpeg'});
+    stopCamera();await invoke(file,cameraAction);
+  };
+  useEffect(()=>()=>{streamRef.current?.getTracks().forEach(t=>t.stop());},[]);
   const range=useMemo(()=>{
     const [y,m]=period.split('-').map(Number);
     const start=new Date(Date.UTC(y,m-2,1)).toISOString().slice(0,10);
@@ -124,7 +149,8 @@ export function CcmsImportPage() {
   const setLate=(date:string,value:string)=>setLateValues(v=>({...v,[date]:value}));
   const ready=missing.length===0&&captureFinished&&totalPhotoDone&&diff===0&&lateReviewed&&orderedRows.length===range.dates.length&&!orderedRows.some(r=>r.needsReview||!r.worked);
   return <main className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
-    <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><p className="mt-3 text-xs uppercase tracking-[.2em] text-amber-400">ShiftMatch · CCMS Smart Import</p><h1 className="text-2xl sm:text-3xl font-bold">Import CCMS pointage</h1><p className="text-sm text-slate-400 mt-1">Photograph every row in order. AI reads the pictures, finds missing dates and checks the final CCMS period total before saving.</p></div>
+    <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage entry</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Fill your pointage automatically with CCMS photos</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Instead of entering every shift manually, take pictures of your CCMS time details. ShiftMatch AI reads the dates and working times, fills in your daily pointage, finds missing or unclear dates, and checks the period total before you approve.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">Import from CCMS photos</div><p className="mt-1 text-sm text-slate-200">TP cycle: 23 Nov – 22 Dec 2026 (up to the next 23rd). Compare scheduled net hours against actual worked hours for every day. One-hour break is deducted from scheduled shifts.</p></div></section></div>
+    {cameraOpen&&<div className="fixed inset-0 z-50 flex flex-col justify-center bg-black/95 p-4"><div className="mx-auto w-full max-w-xl space-y-3"><div className="flex items-center justify-between"><b className="text-lg text-white">CCMS camera</b><button type="button" onClick={stopCamera} className="rounded-lg bg-slate-800 px-4 py-2 text-white">Close</button></div><video ref={videoRef} autoPlay playsInline muted className="max-h-[65vh] w-full rounded-xl bg-slate-900 object-contain"/><p className="text-center text-sm text-slate-300">Keep the dates and time columns clear and readable.</p><button type="button" onClick={()=>void takeCameraPicture()} className="w-full rounded-xl bg-amber-400 px-5 py-4 text-lg font-extrabold text-slate-950">Take picture and analyse with AI</button></div></div>}
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">1. Select the payroll month</h2>
       <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);setRows([]);setPhotos(0);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
@@ -134,14 +160,17 @@ export function CcmsImportPage() {
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">2. Capture CCMS table pictures</h2><span className="text-xs text-slate-400">{photos} analysed</span></div>
       <p className="text-sm text-slate-400">Take one picture at a time. Scroll down slightly between pictures so each section overlaps the previous one and no dates are skipped.</p>
-      <label className="block rounded-xl border border-dashed border-amber-500/60 bg-amber-950/20 p-5 text-center cursor-pointer"><span className="block font-semibold text-amber-200">{busy?'Analysing…':'Take next picture'}</span><span className="block text-xs text-slate-400 mt-1">Opens camera on supported phones, or lets you choose a screenshot</span><input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy||totalPhotoDone||captureFinished} onChange={e=>{const f=e.target.files?.[0];if(f)void invoke(f,'analyze_page');e.currentTarget.value='';}}/></label>
+      <button type="button" disabled={busy||totalPhotoDone||captureFinished} onClick={()=>void startCamera('analyze_page')} className="w-full rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center font-extrabold text-slate-950 shadow-lg shadow-amber-950/30 disabled:opacity-40"><span className="flex items-center justify-center gap-2 text-lg">📷 {busy?'Analysing…':'Open camera – take next picture'}</span><span className="mt-1 block text-xs font-medium text-amber-950">Use your phone camera to capture the next section of CCMS</span></button>
+      <label className="block rounded-xl border border-slate-600 bg-slate-950 p-3 text-center cursor-pointer"><span className="font-semibold text-slate-200">Choose saved picture instead</span><input className="sr-only" type="file" accept="image/*" disabled={busy||totalPhotoDone||captureFinished} onChange={e=>{const f=e.target.files?.[0];if(f)void invoke(f,'analyze_page');e.currentTarget.value='';}}/></label>
+      {cameraError&&<p role="alert" className="rounded-lg bg-red-950/40 p-3 text-xs text-red-300">{cameraError}</p>}
       <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{range.dates.length}</b><div className="text-[10px] text-slate-500">Dates expected</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{seen.size}</b><div className="text-[10px] text-slate-500">Dates read</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{missing.length}</b><div className="text-[10px] text-slate-500">Missing dates</div></div></div>
       {askMissing&&missing.length>0&&<div className="rounded-xl border border-amber-700/50 bg-amber-950/30 p-3"><b className="text-amber-200 text-sm">Missing {missing.length} date(s)</b><p className="text-xs text-slate-400 mt-1">Please take another picture showing these missing dates only:</p><p className="text-sm mt-2 tabular-nums">{missing.join(' · ')}</p></div>}
       {!captureFinished&&<button type="button" onClick={()=>setCaptureFinished(true)} className="btn-secondary w-full">I've finished capturing all pictures</button>}{captureFinished&&missing.length>0&&<button type="button" onClick={()=>setCaptureFinished(false)} className="btn-secondary w-full">Continue capturing missing dates</button>}{captureFinished&&missing.length===0&&<p className="text-sm text-emerald-300">All dates in the selected range are covered.</p>}{missingPhoto.length>0&&<p className="text-xs text-amber-300">Please capture: {missingPhoto.join(', ')}</p>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Final picture – CCMS grand total</h2><p className="text-sm text-slate-400">Only after all table rows have been captured, take the last picture showing the grand total for the selected period.</p>
-      <label className={'block rounded-xl border border-dashed p-4 text-center cursor-pointer '+(missing.length?'border-slate-700 opacity-50':'border-sky-500/60 bg-sky-950/20')}><span className="font-semibold text-sky-200">{totalPhotoDone?'Grand total captured':'Take final total picture'}</span><input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy||!captureFinished||missing.length>0} onChange={e=>{const f=e.target.files?.[0];if(f)void invoke(f,'read_grand_total');e.currentTarget.value='';}}/></label>
+      <button type="button" disabled={busy||!captureFinished||missing.length>0} onClick={()=>void startCamera('read_grand_total')} className="w-full rounded-xl border-2 border-sky-400 bg-sky-500 px-4 py-4 text-center font-bold text-slate-950 disabled:opacity-40">📷 {totalPhotoDone?'Grand total captured':'Open camera – photograph final period total'}</button>
+      <label className="block rounded-xl border border-slate-600 bg-slate-950 p-3 text-center cursor-pointer"><span className="text-sm font-semibold text-slate-200">Choose saved total picture instead</span><input className="sr-only" type="file" accept="image/*" disabled={busy||!captureFinished||missing.length>0} onChange={e=>{const f=e.target.files?.[0];if(f)void invoke(f,'read_grand_total');e.currentTarget.value='';}}/></label>
       {grandTotal&&<div className="rounded-lg bg-slate-950 p-3 flex justify-between"><span className="text-sm text-slate-400">CCMS grand total</span><b className="tabular-nums">{grandTotal}</b></div>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
