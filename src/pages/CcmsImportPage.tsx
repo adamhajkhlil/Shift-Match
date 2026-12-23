@@ -249,11 +249,13 @@ export function CcmsImportPage() {
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
   const [savedPhotos,setSavedPhotos]=useState<File[]>([]);
-  useEffect(()=>{let active=true;restoreCcmsPhotos().then(files=>{if(active&&files.length){setSavedPhotos(files);setQueuedFiles(files);setPhotos(0);setMessage(files.length+' previously captured CCMS photo(s) restored from this phone. Analyse them again to rebuild the review.');}}).catch(e=>{if(active)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
+  const [photoCacheReady,setPhotoCacheReady]=useState(false);
+  useEffect(()=>{let active=true;restoreCcmsPhotos().then(files=>{if(active){if(files.length){setSavedPhotos(files);setQueuedFiles(files);setPhotos(0);setMessage(files.length+' previously captured CCMS photo(s) restored from this phone. Analyse them again to rebuild the review.');}setPhotoCacheReady(true);}}).catch(e=>{if(active)setError(e instanceof Error?e.message:String(e));});return()=>{active=false;};},[]);
+  useEffect(()=>{if(!photoCacheReady)return;const task=savedPhotos.length?persistCcmsPhotos(savedPhotos):clearCcmsPhotos();void task.catch(e=>setError(e instanceof Error?e.message:'Could not update the local CCMS photo cache.'));},[savedPhotos,photoCacheReady]);
   const [analysisProgress,setAnalysisProgress]=useState(0);
   const [analysisTotal,setAnalysisTotal]=useState(0);
   const [analysisErrors,setAnalysisErrors]=useState<string[]>([]);
-  const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setSavedPhotos(current=>{const next=[...current,file];void persistCcmsPhotos(next).catch(e=>setError(e instanceof Error?e.message:'Could not keep the original CCMS photo on this phone.'));return next;});setCaptureFinished(false);setError('');setMessage('');};
+  const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setSavedPhotos(current=>[...current,file]);setCaptureFinished(false);setError('');setMessage('');};
   const analyseOne=async(file:File)=>{
     if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
     const data=await imageData(file);
