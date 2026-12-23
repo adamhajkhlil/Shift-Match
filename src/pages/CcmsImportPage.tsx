@@ -101,10 +101,10 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
 
   // Read the table's own column headings and use their horizontal positions.
   // Never infer a column from the order in which OCR happens to return times.
-  const headerCandidates=rowGroups.filter(g=>/date/i.test(g.text)&&/schedule/i.test(g.text));
-  const header=headerCandidates.sort((a,b)=>a.y-b.y)[0];
-  if(!header) throw new Error('The date rows were detected, but the CCMS column headings (Date and Schedule) were not clear enough to map times safely. No values were guessed.');
-  const headerTokens=header.tokens;
+  const firstDateY=Math.min(...dateGroups.map(g=>g.y));
+  const headerTokens=tokens.filter(t=>t.y<firstDateY);
+  const headerText=headerTokens.map(t=>t.text).join(' ').toLowerCase();
+  if(!/date/.test(headerText)||!/schedule/.test(headerText)) throw new Error('The date rows were detected, but the CCMS column headings (Date and Schedule) were not clear enough to map times safely. No values were guessed.');
   const findX=(patterns:RegExp[],from=0)=> {
     const found=headerTokens.filter(t=>t.x>=from&&patterns.some(p=>p.test(normalize(t.text))));
     return found.length?Math.min(...found.map(t=>t.x)):null;
@@ -158,7 +158,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
     });
   }
   const lastDateY=Math.max(...dateGroups.map(g=>g.y));
-  const totalGroup=rowGroups.filter(g=>g.y>lastDateY&&/grand\s*total|period\s*total|overall\s*total|total\s*hours|\btotal\b/i.test(g.text)&&timeValues(g.text).length).sort((a,b)=>a.y-b.y).at(-1);
+  const totalGroups=rowGroups.filter(g=>g.y>lastDateY&&/grand\s*total|period\s*total|overall\s*total|total\s*hours|\btotal\b/i.test(g.text)&&timeValues(g.text).length).sort((a,b)=>a.y-b.y);
+  const totalGroup=totalGroups[totalGroups.length-1];
   let grandTotal='';
   if(totalGroup){
     const totalTimes=timeValues(totalGroup.text);
