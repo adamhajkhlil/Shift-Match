@@ -86,3 +86,9 @@ test('worked time never auto-selects a day status', () => {
   assert.equal(statusOf(row), '');
   assert.ok(rowProblems(row).includes('Choose the status of this day'));
 });
+
+test('French day-first and English month-first numeric dates are supported only with clear format evidence', () => {
+  assert.equal(readDate('13/11/2026'), '2026-11-13');
+  assert.equal(readDate('11/13/2026'), '2026-11-13');
+  assert.equal(readDate('11/12/2026'), null, 'ambiguous dates are never guessed');
+});
