@@ -100,6 +100,7 @@ export interface WeeklyOffer {
   paid_minutes: number;
   day_off_1: string;
   day_off_2: string;
+  day_off_3: string | null;
   status: OfferStatus;
   notes: string | null;
   created_at: string;
@@ -122,6 +123,7 @@ export interface SchedulePreferences {
   pref3_is_overnight: boolean;
   pref_day_off_1: string;
   pref_day_off_2: string;
+  pref_day_off_3: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -134,8 +136,8 @@ export interface MatchRecord {
   user_a_id: string;
   user_b_id: string;
   category: MatchCategory;
-  user_a_matched_pref: 1 | 2 | 3;
-  user_b_matched_pref: 1 | 2 | 3;
+  user_a_matched_pref: 1 | 2 | 3 | null;
+  user_b_matched_pref: 1 | 2 | 3 | null;
   days_off_match_a: boolean;
   days_off_match_b: boolean;
   match_score: number;
@@ -149,7 +151,7 @@ export interface EnrichedMatch extends MatchRecord {
   colleague: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'weekly_hours'>;
   colleague_offer: WeeklyOffer;
   my_offer: WeeklyOffer;
-  my_matched_pref: 1 | 2 | 3;
+  my_matched_pref: 1 | 2 | 3 | null;
   my_days_off_match: boolean;
   is_completed?: boolean;
 }
