@@ -149,15 +149,25 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
   let layout: CcmsColumnLayout | null = knownLayout || null;
   if (!layout) {
     const firstDateY=Math.min(...dateGroups.map(g=>g.y));
-    const headerTokens=tokens.filter(t=>t.y<firstDateY);
-    const headerText=headerTokens.map(t=>t.text).join(' ').toLowerCase();
-    if(!/date/.test(headerText)||!/schedule/.test(headerText)) throw new Error('The first photo must show the CCMS column headings (Date and Schedule). Later photos can omit the headings.');
+    const headerBand=Math.max(...tokens.map(t=>t.h))*2.5;
+    // OCR can return punctuation, joined words, or slightly offset boxes for
+    // table headings. Search the heading area immediately above the first
+    // dated row, not only tokens strictly above its baseline.
+    const headerTokens=tokens.filter(t=>t.y<=firstDateY+headerBand);
+    const word=(value:string)=>normalize(value).toLowerCase().replace(/[^a-z]/g,'');
+    const hasWord=(value:string,expected:string)=> {
+      const cleaned=word(value);
+      return cleaned===expected||cleaned.startsWith(expected)||cleaned.includes(expected);
+    };
+    const dateCandidates=headerTokens.filter(t=>hasWord(t.text,'date'));
+    const scheduleCandidates=headerTokens.filter(t=>hasWord(t.text,'schedule'));
+    if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date and Schedule). The heading words were not recognised clearly enough; no values were guessed.');
     const findX=(patterns:RegExp[],from=0)=> {
       const found=headerTokens.filter(t=>t.x>=from&&patterns.some(p=>p.test(normalize(t.text))));
       return found.length?Math.min(...found.map(t=>t.x)):null;
     };
-    const dateX=findX([/^date$/]);
-    const scheduleX=findX([/^schedule$/]);
+    const dateX=Math.min(...dateCandidates.map(t=>t.x));
+    const scheduleX=Math.min(...scheduleCandidates.map(t=>t.x));
     if(dateX===null||scheduleX===null||scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
     const hoursX=findX([/^hours?$/]);
     const exemptX=findX([/^exempt/]);
