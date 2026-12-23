@@ -391,11 +391,11 @@ export function CcmsImportPage() {
       <p className="text-sm text-slate-400">Your normal week has 6 working days and 1 day off. If you had work leave during this period, choose Yes and tap each leave date in the calendar. Selected days turn green.</p>
       <div className="space-y-2"><b className="text-sm">Did you have work leave during these dates?</b><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setLeaveAnswer('yes'); setLeaveReviewed(false); }} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (leaveAnswer === 'yes' ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200' : 'border-slate-600 bg-slate-950 text-slate-300')}>Yes</button><button type="button" onClick={() => { setLeaveAnswer('no'); setLeaveDates([]); setLeaveReviewed(true); }} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (leaveAnswer === 'no' ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200' : 'border-slate-600 bg-slate-950 text-slate-300')}>No</button></div></div>
       {leaveAnswer === 'yes' && <div className="space-y-3 rounded-xl border border-slate-700 bg-slate-950 p-3">
-        <div className="text-xs text-slate-400">Tap scheduled work days to mark or unmark leave. Green days are selected.</div>
+        <div className="text-xs text-slate-400">Tap any date in this period to mark or unmark work leave. Rest days can also be selected. Green days are selected.</div>
         <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => <span key={day} className="py-1">{day}</span>)}</div>
         {leaveCalendarMonths.map(month => <div key={month.key} className="space-y-2"><div className="text-sm font-bold text-slate-200">{month.label}</div><div className="grid grid-cols-7 gap-1">{month.cells.map((date, index) => {
           const row = date ? orderedRows.find(r => r.date === date) : undefined;
-          const selectable = !!row && !row.offDay;
+          const selectable = !!date;
           const selected = !!date && leaveDates.includes(date);
           return <button key={date || 'blank-' + month.key + '-' + index} type="button" disabled={!selectable} aria-pressed={selected} onClick={() => { if (!date) return; setLeaveDates(v => selected ? v.filter(d => d !== date) : [...v, date].sort()); setLeaveReviewed(false); }} className={'min-h-9 rounded-md text-xs tabular-nums ' + (selected ? 'bg-emerald-500 font-bold text-slate-950' : selectable ? 'border border-slate-700 bg-slate-900 text-slate-200' : 'bg-slate-900/40 text-slate-700')}>{date ? Number(date.slice(-2)) : ''}</button>;
         })}</div></div>)}
