@@ -96,3 +96,19 @@ test('French day-first and English month-first numeric dates are supported only 
   assert.equal(readDate('11/13/2026'), '2026-11-13');
   assert.equal(readDate('11/12/2026'), null, 'ambiguous dates are never guessed');
 });
+
+
+test('No Schedule is automatically a zero-hour rest day even when the blue Total is unread', () => {
+  const [r] = parse(photo([['2030-03-01', null, '00:00']]), () => ({ left: 2680, right: 2880, hasText: false }));
+  assert.equal(r.offDay, true);
+  assert.equal(r.worked, '00:00');
+  assert.deepEqual(rowProblems({ ...r, photo: 0 }), []);
+  assert.equal(statusOf({ ...r, photo: 0 }), 'Repos');
+});
+
+test('the four schedule values use top-left and bottom-right, including midnight start', () => {
+  const [r] = parse(photo([['2030-03-01', ['00:00', '03:00', '04:00', '09:00'], '08:00']]));
+  assert.deepEqual(r.times, ['00:00', '09:00']);
+  assert.equal(scheduledMinutes(r.times), 480);
+  assert.deepEqual(r.issues, []);
+});
