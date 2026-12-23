@@ -93,219 +93,27 @@ const clearCcmsPhotos = async() => {
 };
 
 type OcrToken = { text: string; x: number; y: number; h: number };
-type CcmsColumnLayout = { dateX:number; scheduleX:number; hoursX:number|null; exemptX:number|null; totalXs:number[]; workX:number|null; lunchX:number|null; breakX:number|null; adjustmentX:number|null; bulkX:number|null };
-const parseCcmsOfflineOcr = async (dataUrl: string, imageWidth:number, start: string, end: string, knownLayout?: CcmsColumnLayout | null, isLastPhoto = false) => {
-  const base64 = dataUrl.split(',')[1];
-  if (!base64) throw new Error('Could not prepare this photo for free on-device reading.');
-  const result = await CapacitorPluginMlKitTextRecognition.detectText({ base64Image: base64 });
-  const tokens: OcrToken[] = [];
-  for (const block of result.blocks || []) {
-    for (const line of block.lines || []) {
-      if (line.elements?.length) {
-        for (const el of line.elements) {
-          const b = el.boundingBox;
-          tokens.push({ text: el.text, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, h: Math.max(1, b.bottom - b.top) });
-        }
-      } else {
-        const b = line.boundingBox;
-        tokens.push({ text: line.text, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, h: Math.max(1, b.bottom - b.top) });
-      }
-    }
-  }
-  if (!tokens.length) throw new Error('No readable text found. Retake the photo closer, straight-on and in focus.');
-  // Use the actual processed image width, never the rightmost recognised token:
-  // OCR may miss the dark-blue final Total column on an individual photo.
-  const photoRightEdge=Math.max(imageWidth,1);
-  const normalize = (v:string) => v.toLowerCase().replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
-  const dateFor = (raw:string) => {
-    const clean=normalize(raw);
-    const iso=clean.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
-    if (iso) {
-      const value=iso[1]+'-'+pad(Number(iso[2]))+'-'+pad(Number(iso[3]));
-      return value>=start&&value<=end?value:null;
-    }
-    const dm=clean.match(/\b(\d{1,2})[/.\\-](\d{1,2})(?:[/.\\-](\d{2,4}))?\b/);
-    if (!dm) return null;
-    const day=pad(Number(dm[1])), month=pad(Number(dm[2]));
-    const explicit=dm[3] ? (dm[3].length===2?'20'+dm[3]:dm[3]) : '';
-    const candidates=datesBetween(start,end).filter(d=>d.slice(8,10)===day&&d.slice(5,7)===month);
-    return explicit ? candidates.find(d=>d.slice(0,4)===explicit)||null : candidates[0]||null;
-  };
-  const timeValues = (raw:string) => [...normalize(raw).matchAll(/\b((?:[01]?\d|2[0-3]):[0-5]\d|24:00)\b/g)].map(m=>m[1].length===4?'0'+m[1]:m[1]);
-  const median=(values:number[])=>{const a=[...values].sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:12;};
-  const rowGroups: { y:number; tokens:OcrToken[]; text:string }[]=[];
-  const ordered=[...tokens].sort((a,b)=>a.y-b.y||a.x-b.x);
-  for(const token of ordered){
-    let group=rowGroups.find(g=>Math.abs(g.y-token.y)<=Math.max(5,Math.min(14,token.h*0.55)));
-    if(!group){group={y:token.y,tokens:[],text:''};rowGroups.push(group);}
-    group.tokens.push(token);
-    group.y=group.tokens.reduce((sum,t)=>sum+t.y,0)/group.tokens.length;
-  }
-  for(const g of rowGroups)g.text=[...g.tokens].sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ');
-  const dateGroups=rowGroups.map(g=>({...g,date:dateFor(g.text)})).filter(g=>g.date&&g.date>=start&&g.date<=end) as (typeof rowGroups[number]&{date:string})[];
-  const dates=[...new Set(dateGroups.map(g=>g.date))];
-  if(!dates.length&&!isLastPhoto)return {rows:[],scheduled_grand_total:'',worked_grand_total:'',recognizedText:result.text||'',recognizedDates:[] as string[],columnLayout:knownLayout||null};
-
-  // The CCMS headings appear only above the first photographed section.
-  // Read them once, then reuse their horizontal column positions for every
-  // subsequent overlapping photo in this capture batch.
-  let layout: CcmsColumnLayout | null = knownLayout || null;
-  if (!layout) {
-    const firstDateY=Math.min(...dateGroups.map(g=>g.y));
-    const headerBand=Math.max(...tokens.map(t=>t.h))*2.5;
-    // OCR can return punctuation, joined words, or slightly offset boxes for
-    // table headings. Search the heading area immediately above the first
-    // dated row, not only tokens strictly above its baseline.
-    const headerTokens=tokens.filter(t=>t.y<=firstDateY+headerBand);
-    // Use both individual word boxes and complete ML Kit text lines. The
-    // element-level OCR can split or misread a heading even when line.text
-    // contains the complete word (e.g. "Schedule Start Stop").
-    const headerLabelTokens:OcrToken[]=[...headerTokens];
-    for(const block of result.blocks||[]){
-      for(const line of block.lines||[]){
-        const b=line.boundingBox;
-        if(!b||!line.text)continue;
-        const y=(b.top+b.bottom)/2;
-        if(y<=firstDateY+headerBand)headerLabelTokens.push({text:line.text,x:b.left,y,h:Math.max(1,b.bottom-b.top)});
-      }
-    }
-    // Keep label normalisation separate from time/date OCR normalisation.
-    // Correct common OCR substitutions only for heading text.
-    const label=(value:string)=>value.toLocaleLowerCase().normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g,'').replace(/0/g,'o').replace(/1/g,'l')
-      .replace(/5/g,'s').replace(/[^a-z]/g,'');
-    const distance=(a:string,b:string)=>{
-      const prev=Array.from({length:b.length+1},(_,i)=>i);
-      for(let i=1;i<=a.length;i++){
-        let diagonal=prev[0];prev[0]=i;
-        for(let j=1;j<=b.length;j++){
-          const above=prev[j];
-          prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diagonal+(a[i-1]===b[j-1]?0:1));
-          diagonal=above;
-        }
-      }
-      return prev[b.length];
-    };
-    const hasAny=(value:string,aliases:string[])=>{
-      const cleaned=label(value);
-      if(!cleaned)return false;
-      return aliases.some(alias=>cleaned===alias||cleaned.startsWith(alias)||cleaned.includes(alias)||
-        (alias.length>=6&&cleaned.length>=alias.length-1&&cleaned.length<=alias.length+2&&distance(cleaned.slice(0,alias.length),alias)<=1));
-    };
-    const findHeading=(aliases:string[])=>{
-      const wordMatches=headerTokens.filter(t=>hasAny(t.text,aliases));
-      return wordMatches.length?wordMatches:headerLabelTokens.filter(t=>hasAny(t.text,aliases));
-    };
-    const dateCandidates=findHeading(['date','jour','fecha']);
-    const scheduleCandidates=findHeading(['schedule','horaire','planning','programme','plagehoraire','startstop']);
-    if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date/Jour and Schedule/Horaire). The heading words were not recognised clearly enough; no values were guessed.');
-    const findX=(aliases:string[],from=0)=> {
-      const wordMatches=headerTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
-      const found=wordMatches.length?wordMatches:headerLabelTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
-      return found.length?Math.min(...found.map(t=>t.x)):null;
-    };
-    const dateX=Math.min(...dateCandidates.map(t=>t.x));
-    const scheduleX=Math.min(...scheduleCandidates.map(t=>t.x));
-    if(scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
-    const exemptX=findX(['exempt','exempte','exemption','dispense']);
-    const totalWordMatches=headerTokens.filter(t=>hasAny(t.text,['total','totaux']));
-    const totalXs=(totalWordMatches.length?totalWordMatches:headerLabelTokens.filter(t=>hasAny(t.text,['total','totaux']))).map(t=>t.x).sort((a,b)=>a-b);
-    const hoursDetected=findX(['hours','hour','heures','heure']);
-    const hoursX=hoursDetected??(exemptX!==null?scheduleX+(exemptX-scheduleX)*0.55:totalXs.length?scheduleX+(totalXs[0]-scheduleX)*0.4:null);
-    const workX=findX(['work','travail','worked','effectue','effectuees']);
-    const lunchX=findX(['lunch','dejeuner','repas']);
-    const breakX=findX(['break','pause']);
-    const adjustmentX=findX(['adjustment','ajustement','timeadjustment'])??findX(['time','temps']);
-    const bulkX=findX(['bulk','group']);
-    // Store horizontal anchors as ratios, not raw pixels: each phone photo
-    // can have a slightly different crop/zoom even when it shows the same table.
-    layout={
-      dateX:dateX/photoRightEdge,scheduleX:scheduleX/photoRightEdge,
-      hoursX:hoursX===null?null:hoursX/photoRightEdge,exemptX:exemptX===null?null:exemptX/photoRightEdge,
-      totalXs:totalXs.map(x=>x/photoRightEdge),workX:workX===null?null:workX/photoRightEdge,
-      lunchX:lunchX===null?null:lunchX/photoRightEdge,breakX:breakX===null?null:breakX/photoRightEdge,
-      adjustmentX:adjustmentX===null?null:adjustmentX/photoRightEdge,bulkX:bulkX===null?null:bulkX/photoRightEdge
-    };
-  }
-  // Reproject the shared normalized column layout into this photo's coordinates.
-  const pixelLayout:CcmsColumnLayout={
-    dateX:layout.dateX*photoRightEdge,scheduleX:layout.scheduleX*photoRightEdge,
-    hoursX:layout.hoursX===null?null:layout.hoursX*photoRightEdge,exemptX:layout.exemptX===null?null:layout.exemptX*photoRightEdge,
-    totalXs:layout.totalXs.map(x=>x*photoRightEdge),workX:layout.workX===null?null:layout.workX*photoRightEdge,
-    lunchX:layout.lunchX===null?null:layout.lunchX*photoRightEdge,breakX:layout.breakX===null?null:layout.breakX*photoRightEdge,
-    adjustmentX:layout.adjustmentX===null?null:layout.adjustmentX*photoRightEdge,bulkX:layout.bulkX===null?null:layout.bulkX*photoRightEdge
-  };
-  const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=pixelLayout;
-  const scheduledTotalX=totalXs.length?totalXs[0]:null;
-  const workedTotalX=totalXs.length?totalXs[totalXs.length-1]:null;
-  const medianHeight=median(tokens.map(t=>t.h));
-  const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
-  const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
-  const rightOf=(x:number|null)=>x===null?null:boundaries.find(v=>v>x)??null;
-  const rows:CcmsDay[]=[];
-  for(const anchor of sortedDateGroups){
-    const prev=sortedDateGroups.filter(g=>g.y<anchor.y).at(-1);
-    const next=sortedDateGroups.find(g=>g.y>anchor.y);
-    const previousGap=prev?anchor.y-prev.y:Infinity;
-    const nextGap=next?next.y-anchor.y:Infinity;
-    const rowStep=Math.min(previousGap,nextGap);
-    const safeStep=Number.isFinite(rowStep)?rowStep:medianHeight*3;
-    // One date row can span multiple OCR baselines (two schedule intervals).
-    // Split the table vertically at the midpoints between adjacent date rows.
-    const rowTop=prev?(prev.y+anchor.y)/2:anchor.y-safeStep/2;
-    const rowBottom=next?(anchor.y+next.y)/2:anchor.y+safeStep/2;
-    const rowTokens=tokens.filter(t=>t.y>=rowTop&&t.y<rowBottom);
-    const xSorted=[...rowTokens].sort((a,b)=>a.x-b.x);
-    const cell=(left:number|null,right:number|null)=> {
-      if(left===null)return [] as OcrToken[];
-      return xSorted.filter(t=>t.x>=left-(medianHeight*0.2)&&(right===null||t.x<right));
-    };
-    const scheduleTokens=cell(scheduleX,rightOf(scheduleX));
-    const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
-    // CCMS has two distinct Total columns: the first is scheduled total
-    // (after Hours/Exempt); the last, far-right Total is worked total.
-    // Time Adjustment → Time is an adjustment field, NOT worked time.
-    const scheduledTotalTokens=scheduledTotalX===null?[]:cell(scheduledTotalX,rightOf(scheduledTotalX));
-    const scheduledTotalTimes=timeValues(scheduledTotalTokens.map(t=>t.text).join(' '));
-    const workedTotalTokens=workedTotalX===null?[]:cell(workedTotalX,rightOf(workedTotalX));
-    const workedTotalTimes=timeValues(workedTotalTokens.map(t=>t.text).join(' '));
-    const segments:string[]=[];
-    if(scheduleTimes.length===2||scheduleTimes.length===4){
-      for(let i=0;i<scheduleTimes.length;i+=2)segments.push(scheduleTimes[i]+'–'+scheduleTimes[i+1]);
-    }
-    // Only populate a value when its labelled column contains exactly one unambiguous time.
-    const worked=workedTotalTimes.length===1?workedTotalTimes[0]:null;
-    const dailyTotal=worked;
-    const scheduledHours=scheduledTotalTimes.length===1?scheduledTotalTimes[0]:null;
-    const scheduleText=scheduleTokens.map(t=>t.text).join(' ');
-    const status=/no\s*schedule|holiday|repos|day off|off day|absen|conge|congé/i.test(scheduleText+' '+anchor.text)?(scheduleText+' '+anchor.text).match(/no\s*schedule|holiday|repos|day off|off day|absen|conge|congé/i)?.[0]||null:null;
-    rows.push({
-      date:anchor.date,scheduleStart:segments[0]?.split('–')[0]||null,scheduleEnd:segments[segments.length-1]?.split('–')[1]||null,
-      scheduleSegments:segments,scheduledHours,worked,exemption:null,dailyTotal,status,
-      confidence:0,needsReview:!worked||!scheduledHours,
-      note:!worked||!scheduledHours?'The date was recognised, but one or more labelled CCMS time columns were not read unambiguously. Check the original CCMS row.':'Read from the labelled CCMS columns on this phone.'
-    });
-  }
-  const lastDateY=dateGroups.length?Math.max(...dateGroups.map(g=>g.y)):-Infinity;
-  let scheduled_grand_total='';
-  let worked_grand_total='';
-  if(isLastPhoto&&scheduledTotalX!==null&&workedTotalX!==null){
-    const summaryTokens=tokens.filter(t=>dateGroups.length?t.y>lastDateY+medianHeight*0.8:true);
-    const readBottom=(x:number)=>{
-      const right=rightOf(x);
-      const column=summaryTokens.filter(t=>t.x>=x-medianHeight*0.2&&(right===null||t.x<right));
-      if(!column.length)return '';
-      const bottomY=Math.max(...column.map(t=>t.y));
-      const line=column.filter(t=>Math.abs(t.y-bottomY)<=Math.max(5,medianHeight*0.8));
-      const values=timeValues(line.map(t=>t.text).join(' '));
-      return values.length===1?values[0]:'';
-    };
-    scheduled_grand_total=readBottom(scheduledTotalX);
-    worked_grand_total=readBottom(workedTotalX);
-  }
-  return {rows,scheduled_grand_total,worked_grand_total,recognizedText:result.text||'',recognizedDates:dates,columnLayout:layout};
+type CcmsColumnLayout = { dateX:number; scheduleX:number; workedTotalX:number };
+const parseCcmsOfflineOcr = async (dataUrl:string,imageWidth:number,start:string,end:string,knownLayout?:CcmsColumnLayout|null) => {
+ const base64=dataUrl.split(',')[1]; if(!base64)throw new Error('Could not prepare this photo for free on-device reading.');
+ const result=await CapacitorPluginMlKitTextRecognition.detectText({base64Image:base64});
+ const tokens:OcrToken[]=[]; for(const block of result.blocks||[])for(const line of block.lines||[]){if(line.elements?.length){for(const el of line.elements){const q=el.boundingBox;tokens.push({text:el.text,x:(q.left+q.right)/2,y:(q.top+q.bottom)/2,h:Math.max(1,q.bottom-q.top)});}}else{const q=line.boundingBox;tokens.push({text:line.text,x:(q.left+q.right)/2,y:(q.top+q.bottom)/2,h:Math.max(1,q.bottom-q.top)});}}
+ if(!tokens.length)throw new Error('No readable text found. Retake the photo closer, straight-on and in focus.');
+ const width=Math.max(1,imageWidth),norm=(v:string)=>v.toLowerCase().replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1'),label=(v:string)=>v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/0/g,'o').replace(/1/g,'l').replace(/5/g,'s').replace(/[^a-z]/g,'');
+ const allDates=datesBetween(start,end),dateFor=(raw:string)=>{const s=norm(raw),iso=s.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);if(iso){const v=iso[1]+'-'+pad(+iso[2])+'-'+pad(+iso[3]);return v>=start&&v<=end?v:null;}const m=s.match(/\b(\d{1,2})[/.\\-](\d{1,2})(?:[/.\\-](\d{2,4}))?\b/);if(!m)return null;const d=pad(+m[1]),mo=pad(+m[2]),yr=m[3]?(m[3].length===2?'20'+m[3]:m[3]):'';const found=allDates.filter(x=>x.slice(8,10)===d&&x.slice(5,7)===mo);return yr?found.find(x=>x.startsWith(yr))||null:found[0]||null;};
+ const times=(s:string)=>[...norm(s).matchAll(/\b((?:[01]?\d|2[0-3]):[0-5]\d|24:00)\b/g)].map(m=>m[1].length===4?'0'+m[1]:m[1]);
+ const median=(v:number[])=>{const x=[...v].sort((p,q)=>p-q);return x.length?x[Math.floor(x.length/2)]:12;};
+ const groups:{y:number,tokens:OcrToken[],text:string}[]=[];for(const t of [...tokens].sort((p,q)=>p.y-q.y||p.x-q.x)){let g=groups.find(z=>Math.abs(z.y-t.y)<=Math.max(5,Math.min(14,t.h*.55)));if(!g){g={y:t.y,tokens:[],text:''};groups.push(g);}g.tokens.push(t);g.y=g.tokens.reduce((s,x)=>s+x.y,0)/g.tokens.length;}for(const g of groups)g.text=[...g.tokens].sort((p,q)=>p.x-q.x).map(t=>t.text).join(' ');
+ const dated=groups.map(g=>({...g,date:dateFor(g.text)})).filter(g=>g.date) as (typeof groups[number]&{date:string})[],recognizedDates=[...new Set(dated.map(g=>g.date))];if(!dated.length)return {rows:[],recognizedDates,columnLayout:knownLayout||null};
+ let layout=knownLayout||null;if(!layout){const firstY=Math.min(...dated.map(g=>g.y)),band=Math.max(...tokens.map(t=>t.h))*3,head=tokens.filter(t=>t.y<=firstY+band),headAll=[...head];for(const block of result.blocks||[])for(const line of block.lines||[]){const q=line.boundingBox;if(q&&line.text){const y=(q.top+q.bottom)/2;if(y<=firstY+band)headAll.push({text:line.text,x:q.left,y,h:Math.max(1,q.bottom-q.top)});}}
+ const has=(v:string,aliases:string[])=>{const s=label(v);return aliases.some(x=>s===x||s.includes(x));},find=(aliases:string[])=>{const hit=head.filter(t=>has(t.text,aliases));return hit.length?hit:headAll.filter(t=>has(t.text,aliases));};
+ const dh=find(['date','jour','fecha']),sh=find(['schedule','horaire','planning','programme','plagehoraire']),th=find(['total','totaux']);if(!dh.length||!sh.length||!th.length)throw new Error('The first photo must show Date/Jour, Schedule/Horaire and the final Total heading. No values were guessed.');
+ const dx=Math.min(...dh.map(t=>t.x)),sx=Math.min(...sh.map(t=>t.x)),tx=Math.max(...th.map(t=>t.x));if(!(dx<sx&&sx<tx))throw new Error('Could not safely locate Date, Schedule and the far-right final Total columns.');layout={dateX:dx/width,scheduleX:sx/width,workedTotalX:tx/width};}
+ const sx=layout.scheduleX*width,tx=layout.workedTotalX*width,mh=median(tokens.map(t=>t.h)),sorted=[...dated].sort((p,q)=>p.y-q.y),rows:CcmsDay[]=[];
+ for(let i=0;i<sorted.length;i++){const anchor=sorted[i],prev=sorted[i-1],next=sorted[i+1],step=Math.min(prev?anchor.y-prev.y:Infinity,next?next.y-anchor.y:Infinity),safe=Number.isFinite(step)?step:mh*3,top=prev?(prev.y+anchor.y)/2:anchor.y-safe/2,bottom=next?(anchor.y+next.y)/2:anchor.y+safe/2,row=tokens.filter(t=>t.y>=top&&t.y<bottom),sched=row.filter(t=>t.x>=sx&&t.x<tx).sort((p,q)=>p.x-q.x),st=times(sched.map(t=>t.text).join(' ')),wt=times(row.filter(t=>t.x>=tx-mh*.2).map(t=>t.text).join(' ')),valid=st.length===4,segments=valid?[st[0]+'–'+st[1],st[2]+'–'+st[3]]:[],worked=wt.length===1?wt[0]:null,statusText=sched.map(t=>t.text).join(' ')+' '+anchor.text,status=statusText.match(/no\s*schedule|holiday|repos|day off|off day|absen|conge|congé/i)?.[0]||null;
+ rows.push({date:anchor.date,scheduleStart:valid?st[0]:null,scheduleEnd:valid?st[3]:null,scheduleSegments:segments,scheduledHours:null,worked,exemption:null,dailyTotal:worked,status,confidence:0,needsReview:!valid||!worked,note:!valid?'Expected four Schedule times in order: shift start, lunch start, lunch end, shift end.':!worked?'The blue far-right Total value was not read unambiguously.':'Read from Date, four Schedule times and the far-right Total column.'});}
+ return {rows,recognizedDates,columnLayout:layout};
 };
-
 const monthDefault = '2026-12';
 export function CcmsImportPage() {
   const { user } = useAuth();
