@@ -125,8 +125,6 @@ export function CcmsImportPage() {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
-  const [scheduledGrandTotal,setScheduledGrandTotal]=useState('');
-  const [workedGrandTotal,setWorkedGrandTotal]=useState('');
   const [captureFinished,setCaptureFinished]=useState(false);
   const [lateReviewed,setLateReviewed]=useState(false);
   const [lateValues,setLateValues]=useState<Record<string,string>>({});
@@ -143,7 +141,6 @@ export function CcmsImportPage() {
   const missing=range.dates.filter(d=>!seen.has(d));
   const askMissing=captureFinished&&missing.length>0;
   const extractedMinutes=rows.reduce((sum,r)=>sum+(r.worked?toMinutes(r.worked):0),0);
-  const extractedScheduledMinutes=rows.reduce((sum,r)=>sum+(r.scheduledHours?toMinutes(r.scheduledHours):0),0);
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   const columnLayoutRef=useRef<CcmsColumnLayout|null>(null);
   const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
@@ -230,7 +227,7 @@ export function CcmsImportPage() {
     <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage and payroll</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Import your working times from CCMS</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Take photos of your CCMS records. ShiftMatch reads the dates and working times and adds them directly to your daily pointage. Your salary, bonuses and work statistics are then calculated automatically from those imported hours, without entering every day manually.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">CCMS photos → automatic pointage → payroll calculations</div><p className="mt-1 text-sm text-slate-200">Importing your CCMS records is the essential first step: it fills your daily working times and gives ShiftMatch the data needed to calculate your pay and statistics accurately.</p></div></section></div>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">1. Select the payroll month</h2>
-      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);columnLayoutRef.current=null;setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setSavedPhotos([]);void clearCcmsPhotos();setAnalysisProgress(0);setAnalysisErrors([]);setScheduledGrandTotal('');setWorkedGrandTotal('');setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
+      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);columnLayoutRef.current=null;setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setSavedPhotos([]);void clearCcmsPhotos();setAnalysisProgress(0);setAnalysisErrors([]);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
       <div className="rounded-xl bg-slate-950 p-3"><div className="text-xs text-slate-400">Select this exact date range in CCMS</div><div className="mt-1 text-xl font-bold tabular-nums">{range.start} → {range.end}</div><p className="text-xs text-slate-500 mt-1">Includes the previous calendar month for LLS and the 23rd–22nd TP payroll cycle.</p></div>
       <ol className="list-decimal pl-5 space-y-1 text-sm text-slate-300"><li>Set Start Date to <b>{range.start}</b> and End Date to <b>{range.end}</b> in CCMS.</li><li>Capture the table from top to bottom, picture by picture, without skipping rows.</li><li>Keep taking pictures until the full table and bottom summary have both appeared. ShiftMatch reads the period grand total from the bottom line in your final photo.</li></ol>
     </section>
