@@ -21,6 +21,7 @@ export function OfferMarketplacePage() {
   const [contactingOffer, setContactingOffer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preferredRanges, setPreferredRanges] = useState<Array<[string, string]>>([]);
+  const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
   const [timeFilter, setTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'overnight' | 'preferred'>('all');
 
   useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
@@ -75,6 +76,7 @@ export function OfferMarketplacePage() {
   };
 
   const filteredOffers = offers.filter((offer) => {
+    if (contractFilter !== 'all' && String(offer.profile?.weekly_hours ?? 40) !== contractFilter) return false;
     if (timeFilter === 'all') return true;
     if (timeFilter === 'preferred') return preferredRanges.some(([from,to]) => from <= offer.start_time && to > offer.start_time);
     if (timeFilter === 'overnight') return offer.is_overnight;
@@ -98,6 +100,7 @@ export function OfferMarketplacePage() {
         <Link to="/matches" className="btn-secondary">Matches</Link>
         <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
         </div>
+        <select aria-label="Filter offers by weekly contract" className="input-field w-auto py-2" value={contractFilter} onChange={(e) => setContractFilter(e.target.value as typeof contractFilter)}><option value="all">All weekly contracts</option><option value="40">40 hours/week</option><option value="28">28 hours/week</option></select>
         <select aria-label="Filter offers by shift time" className="input-field w-auto py-2" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as typeof timeFilter)}><option value="all">All shift times</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="overnight">Overnight</option><option value="preferred" disabled={preferredRanges.length === 0}>My preferred times</option></select>
       </div>
       {error && <div role="alert" className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
@@ -110,7 +113,7 @@ export function OfferMarketplacePage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2"><PersonAvatar name={(offer.profile?.first_name || "") + " " + (offer.profile?.last_name || "")} avatarUrl={offer.profile?.avatar_url} size="lg" onClick={offer.is_own_offer ? undefined : () => void contactPublisher(offer)} />{offer.is_own_offer ? <span className="font-bold">{offer.profile?.first_name} {offer.profile?.last_name}</span> : <button type="button" onClick={() => void contactPublisher(offer)} className="font-bold text-left hover:text-brand-600">{offer.profile?.first_name} {offer.profile?.last_name}</button>}</div>
-                  <div className="text-xs text-slate-500">{offer.is_own_offer ? 'Your published offer' : 'Published offer'} · Week of {formatWeekRange(offer.week_start)}</div>
+                  <div className="text-xs text-slate-500">{offer.is_own_offer ? 'Your published offer' : 'Published offer'} · {offer.profile?.weekly_hours ?? 40}h/week · Week of {formatWeekRange(offer.week_start)}</div>
                 </div>
                   <span className="rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 px-2.5 py-1 text-xs font-semibold">Available</span>
               </div>
