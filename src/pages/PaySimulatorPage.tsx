@@ -120,9 +120,7 @@ function Stat({ label, value, accent = 'text-slate-900 dark:text-white', hint }:
 export function PaySimulatorPage() {
   const { user, profile } = useAuth();
   const [tab, setTab] = useState<'dashboard'|'pointage'|'settings'>('dashboard');
-  const [state, setState] = useState<SavedState>(() => {
-    try { const raw = localStorage.getItem(KEY + ':' + (user?.id || 'device')); return raw ? { ...defaultState, ...JSON.parse(raw) } : defaultState; } catch { return defaultState; }
-  });
+  const [state, setState] = useState<SavedState>(defaultState);
   const [filter, setFilter] = useState<'all'|'tp'|'lls'|'late'|'sunday'>('all');
   const [saved, setSaved] = useState(true);
   const [cloudReady, setCloudReady] = useState(false);
@@ -131,38 +129,47 @@ export function PaySimulatorPage() {
   useEffect(() => {
     let active = true;
     setCloudReady(false);
-    if (!user?.id || !supabase) { setCloudReady(true); return; }
+    setSaved(false);
+    if (!user?.id || !supabase) { setCloudError('Sign in to sync your pay simulator online.'); setCloudReady(true); return () => { active = false; }; }
     (async () => {
-      const { data, error } = await supabase.from('pay_simulator_months')
-        .select('period_key,payload').eq('user_id', user.id).order('period_key', { ascending: false });
+      const { data, error } = await supabase.from('pay_simulator_months').select('period_key,payload').eq('user_id', user.id).order('period_key', { ascending: false });
       if (!active) return;
-      if (error) { setCloudError('Cloud sync unavailable: ' + error.message); setCloudReady(true); return; }
-      const keys = (data || []).map((row: any) => String(row.period_key));
-      setHistory(keys);
-      const current = (data || []).find((row: any) => row.period_key === state.period);
+      if (error) { setCloudError('Cloud load failed: ' + error.message); setSaved(false); setCloudReady(true); return; }
+      const rows = data || [];
+      setHistory(rows.map((row: any) => String(row.period_key)));
+      const current = rows.find((row: any) => row.period_key === defaultState.period);
       if (current?.payload) {
         const payload = current.payload as SavedState;
         setState({ ...defaultState, ...payload, settings: { ...defaults, ...(payload.settings || {}) } });
+        setCloudError('');
+      } else {
+        let legacy: SavedState | null = null;
+        for (const key of [KEY + ':' + user.id, KEY + ':device']) {
+          try { const raw = localStorage.getItem(key); if (raw) { legacy = JSON.parse(raw) as SavedState; break; } } catch { /* ignore malformed legacy cache */ }
+        }
+        if (legacy) setState({ ...defaultState, ...legacy, settings: { ...defaults, ...(legacy.settings || {}) } });
+        else setState(defaultState);
+        setCloudError('');
       }
       setCloudReady(true);
     })();
     return () => { active = false; };
-  // Load once per signed-in account; period changes are handled by the selector below.
   }, [user?.id]);
   useEffect(() => {
-    try { localStorage.setItem(KEY + ':' + (user?.id || 'device'), JSON.stringify(state)); setSaved(true); }
-    catch { setSaved(false); }
     if (!cloudReady || !user?.id || !supabase) return;
-    const periodStart = state.period + '-01';
-    const lastDay = new Date(Number(state.period.slice(0,4)), Number(state.period.slice(5,7)), 0).getDate();
-    const periodEnd = state.period + '-' + String(lastDay).padStart(2, '0');
-    supabase.from('pay_simulator_months').upsert({
-      user_id: user.id, period_key: state.period, period_start: periodStart,
-      period_end: periodEnd, payload: state, updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id,period_key' }).then(({ error }) => {
+    setSaved(false);
+    const timer = window.setTimeout(async () => {
+      const periodStart = state.period + '-01';
+      const lastDay = new Date(Number(state.period.slice(0,4)), Number(state.period.slice(5,7)), 0).getDate();
+      const periodEnd = state.period + '-' + String(lastDay).padStart(2, '0');
+      const { error } = await supabase.from('pay_simulator_months').upsert({
+        user_id: user.id, period_key: state.period, period_start: periodStart,
+        period_end: periodEnd, payload: state, updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id,period_key' });
       if (error) { setCloudError('Cloud save failed: ' + error.message); setSaved(false); }
       else { setCloudError(''); setHistory(items => Array.from(new Set([state.period, ...items])).sort().reverse()); setSaved(true); }
-    });
+    }, 700);
+    return () => window.clearTimeout(timer);
   }, [state, user?.id, cloudReady]);
   const updateSettings = (patch: Partial<Settings>) => setState(s => ({ ...s, settings: { ...s.settings, ...patch } }));
   const updateDay = (date: string, patch: Partial<DayEntry>) => setState(s => ({ ...s, days: s.days.map(d => d.date === date ? { ...d, ...patch } : d) }));
@@ -240,7 +247,7 @@ export function PaySimulatorPage() {
   const fmt = (n:number) => money(n)+' DT';
   const headerName = profile ? [profile.first_name,profile.last_name].filter(Boolean).join(' ') : 'Payroll';
   return <div className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><Link to="/" className="text-xs text-amber-300 hover:underline">← Back to ShiftMatch</Link><p className="mt-2 text-xs uppercase tracking-[.22em] text-amber-400">ShiftMatch · Personal finance tool</p><h1 className="text-2xl sm:text-3xl font-bold text-white">Pay Simulator</h1><p className="mt-1 text-sm text-slate-400">{headerName} · Estimation in Tunisian dinars (DT)</p></div><div className="rounded-full border border-emerald-700/60 bg-emerald-950/50 px-3 py-1.5 text-xs text-emerald-300">{saved?(user?.id?'Saved to your ShiftMatch account':'Saved on this device'):'Save failed'}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><Link to="/" className="text-xs text-amber-300 hover:underline">← Back to ShiftMatch</Link><p className="mt-2 text-xs uppercase tracking-[.22em] text-amber-400">ShiftMatch · Personal finance tool</p><h1 className="text-2xl sm:text-3xl font-bold text-white">Pay Simulator</h1><p className="mt-1 text-sm text-slate-400">{headerName} · Estimation in Tunisian dinars (DT)</p></div><div className={"rounded-full border px-3 py-1.5 text-xs "+(saved?"border-emerald-700/60 bg-emerald-950/50 text-emerald-300":"border-red-700/60 bg-red-950/50 text-red-300")}>{!user?.id?"Sign in required":!cloudReady?"Loading cloud data…":saved?"Saved online to your account":cloudError||"Cloud save failed"}</div></div>
     <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-slate-900 to-amber-950/30 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-xs uppercase tracking-widest text-amber-300">Payroll period</div><div className="mt-1 font-semibold text-white">TP · 23 Nov – 22 Dec 2026 <span className="text-slate-500">|</span> LLS · 1–30 Nov 2026</div><p className="mt-1 text-xs text-slate-400">52 daily entries · Africa/Tunis</p></div><div className="text-right"><div className="text-xs text-slate-400">Estimated bank transfer</div><div className="text-2xl font-bold text-amber-300 tabular-nums">{fmt(totals.net)}</div></div></div></div>
     <div className="flex flex-wrap items-center gap-2"><label className="text-xs text-slate-400">Payroll month <select className="input-field ml-2 py-2" value={state.period} onChange={e=>{const key=e.target.value;if(key===state.period)return; if(supabase&&user?.id){supabase.from('pay_simulator_months').select('payload').eq('user_id',user.id).eq('period_key',key).maybeSingle().then(({data})=>{if(data?.payload)setState({...defaultState,...data.payload,period:key});else setState({...defaultState,period:key});});}else setState({...defaultState,period:key});}}> {Array.from(new Set([state.period,...history])).sort().reverse().map(k=><option key={k} value={k}>{k}</option>)}</select></label>{setTabButton('dashboard','▦ Dashboard')}{setTabButton('pointage','◷ Pointage')}{setTabButton('settings','⚙ KPI & Paramètres')}</div>
     {tab==='dashboard' && <div className="space-y-5">
@@ -261,7 +268,7 @@ export function PaySimulatorPage() {
     {tab==='pointage' && <div className="space-y-4">
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Daily pointage · TP payroll cycle</h2><p className="text-xs text-slate-500 mt-1">TP cycle: 23 Nov – 22 Dec 2026 (up to the next 23rd). Compare scheduled net hours against actual worked hours for every day. One-hour break is deducted from scheduled shifts.</p></div><div className="flex flex-wrap gap-2"><button className="btn-secondary border-slate-700 bg-slate-800 text-slate-200" onClick={fillHours}>Fill 08:00 (working days)</button><button className="btn-secondary border-red-900 bg-red-950/40 text-red-300" onClick={resetPointage}>Reset</button></div></div>
       <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-slate-700 bg-slate-950/70 p-3">
-        {(() => { const tp=state.days.filter(d=>d.date>='2026-11-23'&&d.date<='2026-12-22'); const scheduled=tp.reduce((a,d)=>a+scheduledNetMinutes(d),0); const actual=tp.reduce((a,d)=>a+mins(d.worked),0); const delta=actual-scheduled; return <><div><div className="text-[11px] text-slate-400">TP scheduled</div><b className="text-lg text-white tabular-nums">{timeFromMins(scheduled)}</b></div><div><div className="text-[11px] text-slate-400">TP actually worked</div><b className="text-lg text-white tabular-nums">{timeFromMins(actual)}</b></div><div><div className="text-[11px] text-slate-400">Difference · worked − planned</div><b className={'text-lg tabular-nums '+(delta<0?'text-red-400':delta>0?'text-emerald-300':'text-white')}>{delta>0?'+':''}{timeFromMins(Math.abs(delta))}</b></div><div><div className="text-[11px] text-slate-400">Days in TP cycle</div><b className="text-lg text-white tabular-nums">{tp.length}</b></div></>; })()}
+        {(() => { const tp=state.days.filter(d=>d.date>='2026-11-23'&&d.date<='2026-12-22'); const scheduled=tp.reduce((a,d)=>a+scheduledNetMinutes(d),0); const actual=tp.reduce((a,d)=>a+mins(d.worked),0); const delta=actual-scheduled; return <><div><div className="text-[11px] text-slate-400">TP scheduled</div><b className="text-lg text-white tabular-nums">{timeFromMins(scheduled)}</b></div><div><div className="text-[11px] text-slate-400">TP actually worked</div><b className="text-lg text-white tabular-nums">{timeFromMins(actual)}</b></div><div><div className="text-[11px] text-slate-400">Difference · worked − planned</div><b className={'text-lg tabular-nums '+(delta<0?'text-red-400':delta>0?'text-emerald-300':'text-white')}>{delta>0?'+':delta<0?'-':''}{timeFromMins(Math.abs(delta))}</b></div><div><div className="text-[11px] text-slate-400">Days in TP cycle</div><b className="text-lg text-white tabular-nums">{tp.length}</b></div></>; })()}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">{([['all','All (52d)'],['tp','TP'],['lls','LLS'],['late','Delays'],['sunday','Sundays']] as const).map(([key,label])=><button key={key} onClick={()=>setFilter(key)} className={'rounded-full px-3 py-1.5 text-xs font-semibold '+(filter===key?'bg-amber-400 text-slate-950':'bg-slate-800 text-slate-300')}>{label}</button>)}</div></div>
       <div className="space-y-2">{filteredDays.map(d=>{const dow=new Date(d.date+'T12:00:00Z').getUTCDay();const isSunday=dow===0;const tag=d.date>='2026-11-23'?'TP':d.date>='2026-11-01'?'LLS':'';return <div key={d.date} className={'rounded-xl border p-3 '+(isSunday?'border-amber-500/40 bg-amber-950/20':'border-slate-800 bg-slate-900')}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 min-w-[135px]"><b className="text-sm">{dateLabel(d.date)}</b><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{d.date>='2026-11-23'&&d.date<='2026-11-30'?'LLS+TP':tag||'—'}</span>{isSunday&&<span className="rounded-md bg-amber-400/20 px-2 py-1 text-[10px] text-amber-300">DIM</span>}</div><select className="input-field max-w-[155px] py-2" value={d.status} onChange={e=>updateDay(d.date,{status:e.target.value as DayStatus,...(e.target.value!=='Présent'?{worked:'00:00'}:{})})}>{(['Présent','Absent','Congé payé','Congé maladie','Repos'] as DayStatus[]).map(v=><option key={v}>{v}</option>)}</select></div><div className="mt-3 grid grid-cols-2 gap-2">
@@ -269,7 +276,7 @@ export function PaySimulatorPage() {
 <TimeField label={'Scheduled end'+(firstAvailableDayOfWeek(state.days,d.date)===d.date?' · sets week default':' · editable')} value={d.shiftEnd || '17:00'} maxHour={23} onChange={value=>setScheduledTime(d.date,'shiftEnd',value)}/>
 <TimeField label="Actual worked · HH:MM" value={d.worked || '00:00'} onChange={value=>updateDuration(d.date,'worked',value)}/>
 <TimeField label="Late · HH:MM" value={d.delay || '00:00'} className={mins(d.delay)>0?'[&_input]:text-red-400':''} onChange={value=>updateDuration(d.date,'delay',value)}/>
-</div><div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-950/70 px-3 py-2 text-xs"><span className="text-slate-400">Scheduled net: <b className="text-slate-100 tabular-nums">{timeFromMins(scheduledNetMinutes(d))}</b></span><span className="text-slate-400">Actually worked: <b className="text-slate-100 tabular-nums">{timeFromMins(mins(d.worked))}</b></span><span className="text-slate-400">Difference: <b className={'tabular-nums '+(mins(d.worked)-scheduledNetMinutes(d)<0?'text-red-400':mins(d.worked)-scheduledNetMinutes(d)>0?'text-emerald-300':'text-slate-100')}>{mins(d.worked)-scheduledNetMinutes(d)>0?'+':''}{timeFromMins(Math.abs(mins(d.worked)-scheduledNetMinutes(d)))}</b></span></div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400"><span>Night 150%: <b className="text-slate-200">{timeFromMins(automaticNightHours(d)*60)}</b></span><span>HS 125%: <b className="text-slate-200">{isNationalHoliday(d.date)?'00:00':timeFromMins(automaticOvertime(d)*60)}</b></span><span>Holiday paid at 200%: <b className="text-slate-200">{isNationalHoliday(d.date)&&d.status==='Présent'?timeFromMins(mins(d.worked)):'00:00'}</b></span></div></div>})}</div>
+</div><div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-950/70 px-3 py-2 text-xs"><span className="text-slate-400">Scheduled net: <b className="text-slate-100 tabular-nums">{timeFromMins(scheduledNetMinutes(d))}</b></span><span className="text-slate-400">Actually worked: <b className="text-slate-100 tabular-nums">{timeFromMins(mins(d.worked))}</b></span><span className="text-slate-400">Difference: <b className={'tabular-nums '+(mins(d.worked)-scheduledNetMinutes(d)<0?'text-red-400':mins(d.worked)-scheduledNetMinutes(d)>0?'text-emerald-300':'text-slate-100')}>{mins(d.worked)-scheduledNetMinutes(d)>0?'+':mins(d.worked)-scheduledNetMinutes(d)<0?'-':''}{timeFromMins(Math.abs(mins(d.worked)-scheduledNetMinutes(d)))}</b></span></div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400"><span>Night 150%: <b className="text-slate-200">{timeFromMins(automaticNightHours(d)*60)}</b></span><span>HS 125%: <b className="text-slate-200">{isNationalHoliday(d.date)?'00:00':timeFromMins(automaticOvertime(d)*60)}</b></span><span>Holiday paid at 200%: <b className="text-slate-200">{isNationalHoliday(d.date)&&d.status==='Présent'?timeFromMins(mins(d.worked)):'00:00'}</b></span></div></div>})}</div>
     </div>}
     {tab==='settings' && <div className="space-y-4">
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-4"><div><h2 className="font-bold">Flexibility tracker · 4 TP weeks</h2><p className="text-xs text-slate-500 mt-1">A week is lost if cumulative delay exceeds 00:30 or at least one absence is recorded.</p></div><div className="flex items-center justify-between"><b className="text-amber-300">{totals.flexWeeks}/4 qualifying weeks</b><b>{fmt(totals.flex)} / {fmt(state.settings.flexibility*4)}</b></div><div className="h-2 rounded-full bg-slate-800 overflow-hidden"><div className="h-full bg-amber-400" style={{width:(totals.flexWeeks/4*100)+'%'}}/></div><p className="text-xs text-slate-500">Assiduité bonus: {totals.absences>=4?'Lost (4+ absences)':'Eligible'} · {totals.absences} absence(s)</p></section>
