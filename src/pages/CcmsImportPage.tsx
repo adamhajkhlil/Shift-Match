@@ -394,7 +394,6 @@ export function CcmsImportPage() {
         <div className="text-xs text-slate-400">Tap any date in this period to mark or unmark work leave. Rest days can also be selected. Green days are selected.</div>
         <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => <span key={day} className="py-1">{day}</span>)}</div>
         {leaveCalendarMonths.map(month => <div key={month.key} className="space-y-2"><div className="text-sm font-bold text-slate-200">{month.label}</div><div className="grid grid-cols-7 gap-1">{month.cells.map((date, index) => {
-          const row = date ? orderedRows.find(r => r.date === date) : undefined;
           const selectable = !!date;
           const selected = !!date && leaveDates.includes(date);
           return <button key={date || 'blank-' + month.key + '-' + index} type="button" disabled={!selectable} aria-pressed={selected} onClick={() => { if (!date) return; setLeaveDates(v => selected ? v.filter(d => d !== date) : [...v, date].sort()); setLeaveReviewed(false); }} className={'min-h-9 rounded-md text-xs tabular-nums ' + (selected ? 'bg-emerald-500 font-bold text-slate-950' : selectable ? 'border border-slate-700 bg-slate-900 text-slate-200' : 'bg-slate-900/40 text-slate-700')}>{date ? Number(date.slice(-2)) : ''}</button>;
