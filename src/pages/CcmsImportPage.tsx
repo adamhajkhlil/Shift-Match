@@ -91,7 +91,7 @@ export function CcmsImportPage() {
   };
   const analyseAll=async()=>{
     if(!queuedFiles.length||busy)return;
-    setBusy(true);setError('');setMessage('');setAnalysisProgress(0);setAnalysisErrors([]);
+    setBusy(true);setError('');setMessage('');setAnalysisProgress(0);setAnalysisTotal(queuedFiles.length);setAnalysisErrors([]);
     const files=[...queuedFiles];let ok=0;let rowCount=0;const failures:string[]=[];
     for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i]);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));}setAnalysisProgress(i+1);}
     setPhotos(ok);setAnalysisErrors(failures);setQueuedFiles([]);setCaptureFinished(true);
