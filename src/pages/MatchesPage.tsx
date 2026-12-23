@@ -211,13 +211,13 @@ export function MatchesPage() {
               <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Their offered shift</div>
                 <div className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">{formatTimeHHMM(current.colleague_offer.start_time)}–{formatTimeHHMM(current.colleague_offer.end_time)}</div>
-                <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">Off: {formatShortDay(current.colleague_offer.day_off_1)}, {formatShortDay(current.colleague_offer.day_off_2)}</div>
+                <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">Off: {[current.colleague_offer.day_off_1, current.colleague_offer.day_off_2, current.colleague_offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}</div>
               </div>
               <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Your preference match</div>
-                <div className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{current.my_matched_pref === 1 ? 'First preference' : current.my_matched_pref === 2 ? 'Second preference' : 'Third preference'} matches their offer.</div>
+                <div className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{current.my_matched_pref ? `${current.my_matched_pref === 1 ? 'First' : current.my_matched_pref === 2 ? 'Second' : 'Third'} preference matches their offer.` : 'Their shift does not match one of your preferred shift times.'}</div>
                 <div className={`mt-1 text-xs font-medium ${current.my_days_off_match ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                  {current.my_days_off_match ? 'Your preferred days off also match.' : 'Shift hours match; days off are not an exact match.'}
+                  {current.my_days_off_match ? 'At least one of your preferred days off matches.' : 'Your preferred days off do not overlap.'}
                 </div>
               </div>
               <Link to={`/matches/${current.id}`} className="block text-center text-xs font-semibold text-brand-600 dark:text-brand-300">View full match details</Link>
