@@ -56,7 +56,7 @@ function historicalIrpp(gross: number) {
 }
 function isMonday(date: string) { return new Date(date+'T12:00:00Z').getUTCDay() === 1; }
 function formatTimeDigits(value: string) {
-  const digits = value.replace(/\\D/g, '').slice(0, 4);
+  const digits = value.replace(/\D/g, '').slice(0, 4);
   return digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits;
 }
 function firstAvailableDayOfWeek(days: DayEntry[], date: string) {
