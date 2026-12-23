@@ -318,7 +318,7 @@ export function PaySimulatorPage() {
   });
   const setTabButton = (key: typeof tab, label: string) => <button type="button" onClick={()=>setTab(key)} className={'rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors '+(tab===key?'bg-amber-400 text-slate-950 shadow':'bg-slate-800 text-slate-300 hover:bg-slate-700')}>{label}</button>;
   const restore = () => { if (window.confirm('Restore all simulator settings and pointage to defaults?')) setState(defaultState); };
-  const resetPointage = () => { if (window.prompt('This permanently replaces all daily pointage entries in this period. Type RESET to continue:') === 'RESET') setState(s=>({...s,days:makeDays()})); };
+  const resetPointage = () => { if (window.prompt('This permanently replaces all daily pointage entries in this period. Type RESET to continue:') === 'RESET') setState(s=>({...s,days:makeDays(s.period)})); };
   const fmt = (n:number) => money(n)+' DT';
   const headerName = profile ? [profile.first_name,profile.last_name].filter(Boolean).join(' ') : 'Payroll';
   return <div className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
