@@ -280,8 +280,8 @@ export type ReviewRow = CcmsRow & { photo: number; scheduleText?: string; choice
 export const isDuration = (v: string | null) => !!v && /^([01]?\d|2[0-3]):[0-5]\d$/.test(v);
 
 /** Attendance is inferred from the blue daily total. Leave is applied separately by the employee. */
-export const statusOf = (r: ReviewRow): DayStatus =>
-  r.offDay ? 'Repos' : r.worked && isDuration(r.worked) && toMinutes(r.worked) === 0 ? 'Absent' : 'Présent';
+export const statusOf = (r: ReviewRow): DayStatus | '' =>
+  r.offDay ? 'Repos' : !isDuration(r.worked) ? '' : toMinutes(r.worked!) === 0 ? 'Absent' : 'Présent';
 
 export function rowProblems(r: ReviewRow): string[] {
   const out = [...r.issues];
