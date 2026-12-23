@@ -269,7 +269,7 @@ export function makeBlueProbe(img: Pixels): BlueProbe {
         const luminance = red * 0.3 + green * 0.6 + blueChannel * 0.1;
         const chroma = Math.max(red, green, blueChannel) - Math.min(red, green, blueChannel);
         // Neutral grey/white glyphs remain detectable even when CCMS fades 00:00 text.
-        if (luminance > 65 && chroma < 65) bright++;
+        if (luminance > 145 && chroma < 65) bright++;
       }
     }
     if (!lefts.length) return null;
