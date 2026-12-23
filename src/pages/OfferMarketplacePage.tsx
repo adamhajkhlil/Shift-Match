@@ -63,6 +63,7 @@ export function OfferMarketplacePage() {
   };
 
   const requestSwap = async (offer: MarketplaceOffer) => {
+    if (!offer.can_request_same_contract) return;
     setBusyOffer(offer.id);
     setError(null);
     try {
