@@ -109,7 +109,11 @@ export function parseCcmsPhoto(
     : mdyEvidence > 0 && dmyEvidence === 0 ? 'mdy' : null;
   const byDate = new Map<string, Tok>();
   for (const { t, parts } of datePartsByToken) {
-    const date = parts.iso || (localFormat ? parts[localFormat] : null);
+    const dmyInRange = !!parts.dmy && parts.dmy >= start && parts.dmy <= end;
+    const mdyInRange = !!parts.mdy && parts.mdy >= start && parts.mdy <= end;
+    const date = parts.iso || (dmyInRange && !mdyInRange ? parts.dmy
+      : mdyInRange && !dmyInRange ? parts.mdy
+      : localFormat ? parts[localFormat] : null);
     if (date && date >= start && date <= end) byDate.set(date, t);
   }
   const anchors = [...byDate.entries()].map(([date, t]) => ({ ...t, date })).sort((p, q) => p.y - q.y);
