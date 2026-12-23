@@ -60,6 +60,7 @@ export interface Profile {
   avatar_url: string | null;
   status: AccountStatus;
   availability_note: string | null;
+  weekly_hours: 28 | 40;
   notification_preferences: NotificationPreferences;
   created_at: string;
   updated_at: string;
