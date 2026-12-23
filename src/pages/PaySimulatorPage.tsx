@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -23,8 +23,14 @@ const defaults: Settings = {
   otherDeductions: 0, paidLeaveHours: 0, sickLeaveHours: 0, irppMode: 'estimate', manualIrpp: 0, familyDeduction: 0,
 };
 const money = (n: number) => new Intl.NumberFormat('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(Number.isFinite(n) ? n : 0);
-const hours = (v: string) => { const [h, m] = (v || '0:0').split(':').map(Number); return (h || 0) + (m || 0) / 60; };
-const mins = (v: string) => Math.round(hours(v) * 60);
+const parseTimeParts = (value: string) => {
+  const parts = String(value || '0:0').split(':');
+  const h = Number.parseInt(parts[0] || '0', 10);
+  const m = Number.parseInt(parts[1] || '0', 10);
+  return { h: Number.isFinite(h) ? Math.max(0, h) : 0, m: Number.isFinite(m) ? Math.max(0, Math.min(59, m)) : 0 };
+};
+const hours = (v: string) => { const { h, m } = parseTimeParts(v); return h + m / 60; };
+const mins = (v: string) => { const { h, m } = parseTimeParts(v); return h * 60 + m; };
 const timeFromMins = (n: number) => { const x = Math.max(0, Math.round(n)); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 function makeDays(): DayEntry[] {
@@ -141,7 +147,7 @@ export function PaySimulatorPage() {
       }) };
     });
   };
-  const updateDuration = (date: string, field: 'worked' | 'delay', value: string) => updateDay(date, { [field]: formatTimeDigits(value) });
+  const updateDuration = (date: string, field: 'worked' | 'delay', value: string) => updateDay(date, { [field]: value });
   const totals = useMemo(() => {
     const s = state.settings;
     const tpDays = state.days.filter(d => d.date >= '2026-11-23' && d.date <= '2026-12-22');
@@ -215,10 +221,10 @@ export function PaySimulatorPage() {
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Daily pointage · 52 days</h2><p className="text-xs text-slate-500 mt-1">Set start and end once per week. The 1-hour break is deducted automatically. Enter worked time and lateness as HH:MM durations.</p></div><div className="flex flex-wrap gap-2"><button className="btn-secondary border-slate-700 bg-slate-800 text-slate-200" onClick={fillHours}>Fill 08:00 (working days)</button><button className="btn-secondary border-red-900 bg-red-950/40 text-red-300" onClick={resetPointage}>Reset</button></div></div>
       <div className="mt-4 flex flex-wrap gap-2">{([['all','All (52d)'],['tp','TP'],['lls','LLS'],['late','Delays'],['sunday','Sundays']] as const).map(([key,label])=><button key={key} onClick={()=>setFilter(key)} className={'rounded-full px-3 py-1.5 text-xs font-semibold '+(filter===key?'bg-amber-400 text-slate-950':'bg-slate-800 text-slate-300')}>{label}</button>)}</div></div>
       <div className="space-y-2">{filteredDays.map(d=>{const dow=new Date(d.date+'T12:00:00Z').getUTCDay();const isSunday=dow===0;const tag=d.date>='2026-11-23'?'TP':d.date>='2026-11-01'?'LLS':'';return <div key={d.date} className={'rounded-xl border p-3 '+(isSunday?'border-amber-500/40 bg-amber-950/20':'border-slate-800 bg-slate-900')}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 min-w-[135px]"><b className="text-sm">{dateLabel(d.date)}</b><span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{d.date>='2026-11-23'&&d.date<='2026-11-30'?'LLS+TP':tag||'—'}</span>{isSunday&&<span className="rounded-md bg-amber-400/20 px-2 py-1 text-[10px] text-amber-300">DIM</span>}</div><select className="input-field max-w-[155px] py-2" value={d.status} onChange={e=>updateDay(d.date,{status:e.target.value as DayStatus,...(e.target.value!=='Présent'?{worked:'00:00'}:{})})}>{(['Présent','Absent','Congé payé','Congé maladie','Repos'] as DayStatus[]).map(v=><option key={v}>{v}</option>)}</select></div><div className="mt-3 grid grid-cols-2 gap-2">
-<label><span className="text-[10px] uppercase text-amber-300">Scheduled start{firstAvailableDayOfWeek(state.days,d.date)===d.date?' · sets week default':' · editable'}</span><input className="input-field py-2" type="text" inputMode="numeric" placeholder="08:00" value={d.shiftStart || '08:00'} onChange={e=>setScheduledTime(d.date,'shiftStart',formatTimeDigits(e.target.value))}/></label>
-<label><span className="text-[10px] uppercase text-amber-300">Scheduled end{firstAvailableDayOfWeek(state.days,d.date)===d.date?' · sets week default':' · editable'}</span><input className="input-field py-2" type="text" inputMode="numeric" placeholder="17:00" value={d.shiftEnd || '17:00'} onChange={e=>setScheduledTime(d.date,'shiftEnd',formatTimeDigits(e.target.value))}/></label>
-<label><span className="text-[10px] uppercase text-slate-500">Actual worked · HH:MM</span><input className="input-field py-2" type="text" inputMode="numeric" placeholder="08:00" value={d.worked} onChange={e=>updateDuration(d.date,'worked',e.target.value)}/></label>
-<label><span className="text-[10px] uppercase text-slate-500">Late · HH:MM</span><input className={'input-field py-2 '+(mins(d.delay)>0?'text-red-400':'')} type="text" inputMode="numeric" placeholder="00:00" value={d.delay} onChange={e=>updateDuration(d.date,'delay',e.target.value)}/></label>
+<TimeField label={'Scheduled start'+(firstAvailableDayOfWeek(state.days,d.date)===d.date?' · sets week default':' · editable')} value={d.shiftStart || '08:00'} maxHour={23} onChange={value=>setScheduledTime(d.date,'shiftStart',value)}/>
+<TimeField label={'Scheduled end'+(firstAvailableDayOfWeek(state.days,d.date)===d.date?' · sets week default':' · editable')} value={d.shiftEnd || '17:00'} maxHour={23} onChange={value=>setScheduledTime(d.date,'shiftEnd',value)}/>
+<TimeField label="Actual worked · HH:MM" value={d.worked || '00:00'} onChange={value=>updateDuration(d.date,'worked',value)}/>
+<TimeField label="Late · HH:MM" value={d.delay || '00:00'} className={mins(d.delay)>0?'[&_input]:text-red-400':''} onChange={value=>updateDuration(d.date,'delay',value)}/>
 </div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400"><span>Night 150%: <b className="text-slate-200">{timeFromMins(automaticNightHours(d)*60)}</b></span><span>HS 125%: <b className="text-slate-200">{isNationalHoliday(d.date)?'00:00':timeFromMins(automaticOvertime(d)*60)}</b></span><span>HS 200% (public holiday): <b className="text-slate-200">{isNationalHoliday(d.date)?timeFromMins(automaticOvertime(d)*60):'00:00'}</b></span></div></div>})}</div>
     </div>}
     {tab==='settings' && <div className="space-y-4">
