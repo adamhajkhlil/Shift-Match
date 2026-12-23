@@ -102,11 +102,11 @@ export function CcmsImportPage() {
   const analyseAll=async()=>{
     if(!queuedFiles.length||busy)return;
     setBusy(true);setError('');setMessage('');setAnalysisProgress(0);setAnalysisTotal(queuedFiles.length);setAnalysisErrors([]);
-    const files=[...queuedFiles];let ok=0;let rowCount=0;const failures:string[]=[];
-    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i]);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));}setAnalysisProgress(i+1);}
-    setPhotos(ok);setAnalysisErrors(failures);setQueuedFiles([]);setCaptureFinished(true);
-    if(failures.length)setError(failures.length+' of '+files.length+' photo(s) failed. '+failures.slice(0,3).join(' | '));
-    setMessage(ok+' of '+files.length+' photos analysed · '+rowCount+' date row(s) read'+(failures.length?' · '+failures.length+' failed':''));
+    const files=[...queuedFiles];let ok=0;let rowCount=0;const failures:string[]=[];const failedFiles:File[]=[];
+    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i]);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));failedFiles.push(files[i]);}setAnalysisProgress(i+1);}
+    setPhotos(v=>v+ok);setAnalysisErrors(failures);setQueuedFiles(failedFiles);setCaptureFinished(failedFiles.length===0);
+    if(failures.length)setError(failures.length+' of '+files.length+' photo(s) failed. Failed photos are kept so you can retry. '+failures.slice(0,3).join(' | '));
+    setMessage(ok+' of '+files.length+' photos analysed · '+rowCount+' date row(s) read'+(failures.length?' · '+failures.length+' failed and kept for retry':''));
     setBusy(false);
   };
   const takePhoto=async()=>{
