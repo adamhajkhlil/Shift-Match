@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { Capacitor } from '@capacitor/core';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
@@ -56,8 +58,8 @@ export function CcmsImportPage() {
   const extractedMinutes=rows.reduce((sum,r)=>sum+toMinutes(r.dailyTotal||r.worked),0);
   const diff=grandTotal?extractedMinutes-toMinutes(grandTotal):null;
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
-  const invoke=async(file:File)=>{
-    setBusy(true);setError('');setMessage('');
+  const invoke=async(file:File,alreadyBusy=false)=>{
+    if(!alreadyBusy)setBusy(true);setError('');setMessage('');
     try{
       const data=await imageData(file);
       const {data:result,error:fnError}=await requireSupabase().functions.invoke('ccms-photo-import',{body:{action:'auto_detect',image:data,period_start:range.start,period_end:range.end}});
@@ -83,7 +85,22 @@ export function CcmsImportPage() {
     }catch(e){
       const text=e instanceof Error?e.message:String(e);
       setError(text.includes('OPENAI_API_KEY')?'AI reading is not configured yet. The server needs its private OpenAI API key before photos can be analysed.':text);
-    }finally{setBusy(false);}
+    }finally{if(!alreadyBusy)setBusy(false);}
+  };
+  const takePhoto=async()=>{
+    if(!Capacitor.isNativePlatform()){cameraInputRef.current?.click();return;}
+    setBusy(true);setError('');
+    try{
+      const photo=await Camera.getPhoto({quality:100,resultType:CameraResultType.Uri,source:CameraSource.Camera,correctOrientation:true,saveToGallery:false});
+      if(!photo.webPath)throw new Error('The camera did not return a photo. Please try again.');
+      const response=await fetch(photo.webPath);
+      if(!response.ok)throw new Error('Could not read the captured photo. Please try again.');
+      const blob=await response.blob();
+      const file=new File([blob],'ccms-'+Date.now()+'.'+(photo.format||'jpg'),{type:blob.type||'image/jpeg'});
+      setCaptureFinished(false);
+      await invoke(file,true);
+    }catch(e){setError(e instanceof Error?e.message:'Could not open the phone camera.');}
+    finally{setBusy(false);}
   };
   const submit=async()=>{
     if(!user)return;
@@ -138,7 +155,7 @@ export function CcmsImportPage() {
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <div className="flex items-center justify-between gap-2"><h2 className="font-bold">2. Capture CCMS table pictures</h2><span className="text-xs text-slate-400">{photos} analysed</span></div>
       <p className="text-sm text-slate-400">Take overlapping photos from top to bottom.</p>
-      <button type="button" disabled={busy} onClick={()=>cameraInputRef.current?.click()} className="w-full rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center text-lg font-extrabold text-slate-950 disabled:opacity-50">📷 {busy?'Analysing…':'Take photo'}</button>
+      <button type="button" disabled={busy} onClick={()=>void takePhoto()} className="w-full rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center text-lg font-extrabold text-slate-950 disabled:opacity-50">📷 {busy?'Analysing…':'Take photo'}</button>
       <input ref={cameraInputRef} className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}} />
       <label className="block rounded-xl border border-slate-600 bg-slate-950 p-3 text-center cursor-pointer"><span className="font-semibold text-slate-200">Choose from gallery</span><input className="sr-only" type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}}/></label>
       <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{range.dates.length}</b><div className="text-[10px] text-slate-500">Dates expected</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{seen.size}</b><div className="text-[10px] text-slate-500">Dates read</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{missing.length}</b><div className="text-[10px] text-slate-500">Missing dates</div></div></div>
