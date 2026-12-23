@@ -162,7 +162,16 @@ export function parseCcmsPhoto(
     let times: string[] = [];
     if (count === 4) {
       // The cell has TWO lines. Separate the lines first, then read each left to right.
-      const items = group.flatMap(t => readTimes(t.text).map((time, k) => ({ time, x: t.left + k, y: t.sy })));
+      const items = group.flatMap(t => {
+        const normalized = t.text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
+        const matches = [...normalized.matchAll(/(?<!\\d)(\\d{1,2})\\s?[:;.]\\s?([0-5]\\d)(?!\\d)/g)];
+        return matches.flatMap(m => {
+          const hour = Number(m[1]);
+          if (!(hour < 24 || (hour === 24 && m[2] === '00'))) return [];
+          const offset = (m.index! + m[0].length / 2) / Math.max(1, normalized.length);
+          return [{ time: String(hour).padStart(2, '0') + ':' + m[2], x: t.left + offset * (t.right - t.left), y: t.sy }];
+        });
+      });
       items.sort((p, q) => p.y - q.y);
       const lines = [items.slice(0, 2), items.slice(2)];
       if (lines[1][0].y - lines[0][1].y > h * 0.45) {
