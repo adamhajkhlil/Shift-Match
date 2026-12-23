@@ -123,6 +123,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
   const adjustmentTotalX=totalXs.length>1?totalXs[totalXs.length-1]:null;
   const medianHeight=median(tokens.map(t=>t.h));
   const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
+  const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
+  const rightOf=(x:number|null)=>x===null?null:boundaries.find(v=>v>x)??null;
   const rows:CcmsDay[]=[];
   for(const anchor of sortedDateGroups){
     const prev=sortedDateGroups.filter(g=>g.y<anchor.y).at(-1);
@@ -135,8 +137,6 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
       if(left===null)return [] as OcrToken[];
       return xSorted.filter(t=>t.x>=left-(medianHeight*0.2)&&(right===null||t.x<right));
     };
-    const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
-    const rightOf=(x:number|null)=>x===null?null:boundaries.find(v=>v>x)??null;
     const scheduleTokens=cell(scheduleX,rightOf(scheduleX));
     const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
     const workTokens=cell(workX,rightOf(workX));
