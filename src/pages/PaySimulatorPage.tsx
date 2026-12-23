@@ -222,7 +222,7 @@ export function PaySimulatorPage() {
     } finally { setRecoveringCloud(false); }
   };
   const selectPayrollMonth = (period: string) => {
-    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period) || period === state.period) return;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || period === state.period) return;
     const existing = monthlyRecords.find(record => record.period === period);
     setState(existing ? { ...defaultState, ...existing, period, settings: { ...defaults, ...(existing.settings || {}) } } : { ...defaultState, period, days: makeDays(period), settings: { ...state.settings } });
     setCloudError(''); setSaved(false);
