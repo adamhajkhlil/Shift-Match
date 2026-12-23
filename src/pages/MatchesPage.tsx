@@ -182,7 +182,7 @@ export function MatchesPage() {
         <div className="mx-auto max-w-lg">
           <div className="mb-2 flex items-center justify-between px-1 text-xs text-slate-500 dark:text-slate-400">
             <span>Match {reviewed + 1} of {available.length}</span>
-            <span>{current.category === 'great' ? '★ Great match' : 'Good match'}</span>
+            <span>{current.category === 'great' ? '★ Perfect match' : 'Good match'}</span>
           </div>
           <div
             onTouchStart={(event) => setTouchStart(event.changedTouches[0]?.clientX ?? null)}
@@ -202,7 +202,7 @@ export function MatchesPage() {
               <h2 className="mt-3 text-center text-2xl font-extrabold">{current.colleague.first_name} {current.colleague.last_name}</h2>
               <p className="mt-1 text-center text-sm text-white/80">{current.colleague.weekly_hours ?? 40}h/week · Week of {formatWeekRange(current.week_start)}</p>
               <div className="mt-4 flex justify-center gap-2">
-                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">{current.category === 'great' ? 'Great compatibility' : 'Good compatibility'}</span>
+                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">{current.category === 'great' ? 'Perfect compatibility' : 'Good compatibility'}</span>
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">Preference {current.my_matched_pref}</span>
               </div>
             </div>
