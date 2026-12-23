@@ -99,14 +99,14 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
   });
   const rowMap=new Map<string,CcmsDay>();
   for (const g of parsedGroups) {
-    const date=dateFor(g.text);
+    const date=dateFor(normalized(g.text));
     if (!date) continue;
     const times=g.times;
     const scheduleCount=times.length>=7?4:2;
     const scheduleTimes=times.slice(0,Math.min(scheduleCount,times.length));
     const workIndex=scheduleCount;
     const worked=times.length>workIndex+1?times[workIndex]:null;
-    const dailyTotal=times.length>=3?times[times.length-1]:null;
+    const dailyTotal=times.length>=4?times[times.length-1]:null;
     const segments:string[]=[];
     for(let i=0;i+1<scheduleTimes.length;i+=2) segments.push(scheduleTimes[i]+'–'+scheduleTimes[i+1]);
     const status=/holiday|repos|day off|off day|absen/i.test(g.text)?g.text.match(/holiday|repos|day off|off day|absen/i)?.[0]||null:null;
@@ -252,8 +252,8 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">4. Review extracted pointage</h2>
-      <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Scheduled</th><th>Worked</th><th>Daily total</th><th>AI check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td>{r.scheduledHours||'—'}</td><td><input aria-label={"Worked time "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.worked||""} onChange={e=>updateRowValue(r.date,"worked",e.target.value)}/></td><td><input aria-label={"Daily total "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.dailyTotal||""} onChange={e=>updateRowValue(r.date,"dailyTotal",e.target.value)}/></td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':Math.round(r.confidence*100)+'%'}</td></tr>)}</tbody></table></div>
-      {orderedRows.filter(r=>r.needsReview||!r.worked).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setCaptureFinished(false);setTotalPhotoDone(false);}} className="btn-secondary w-full">Capture clearer pictures for flagged dates</button>}
+      <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Scheduled</th><th>Worked</th><th>Daily total</th><th>OCR check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td>{r.scheduledHours||'—'}</td><td><input aria-label={"Worked time "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.worked||""} onChange={e=>updateRowValue(r.date,"worked",e.target.value)}/></td><td><input aria-label={"Daily total "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.dailyTotal||""} onChange={e=>updateRowValue(r.date,"dailyTotal",e.target.value)}/></td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':Math.round(r.confidence*100)+'%'}</td></tr>)}</tbody></table></div>
+      {orderedRows.filter(r=>r.needsReview||!r.worked).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setCaptureFinished(false);setTotalPhotoDone(false);}} className="btn-secondary w-full">Retake unclear pictures</button>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">5. Manual late arrivals</h2><p className="text-sm text-slate-400">CCMS does not show the late duration on this page. Enter it separately for the dates that were late; leave the rest at 00:00.</p>
