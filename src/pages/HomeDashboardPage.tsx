@@ -155,7 +155,7 @@ export function HomeDashboardPage() {
                 {offer.is_overnight && <span className="ml-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">Overnight</span>}
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-400">
-                Days off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
+                Days off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
               </div>
               <div className="text-xs text-slate-500">
                 {(offer.shift_span_minutes / 60).toFixed(0)}h shift ({(offer.paid_minutes / 60).toFixed(0)}h paid{profile?.weekly_hours === 28 ? ' · no lunch break' : ' + 1h break'})
@@ -176,7 +176,7 @@ export function HomeDashboardPage() {
                     <div className="text-sm text-slate-700 dark:text-slate-100">3rd choice: {formatTimeHHMM(pref.pref3_start_time)}–{formatTimeHHMM(pref.pref3_end_time)}</div>
                   )}
                   <div className="text-xs text-slate-600 dark:text-slate-200 pt-1">
-                    Preferred days off: {[pref.pref_day_off_1, pref.pref_day_off_2, pref.pref_day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
+                    Preferred days off: {[pref.pref_day_off_1, pref.pref_day_off_2, pref.pref_day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
                   </div>
                 </>
               ) : (
