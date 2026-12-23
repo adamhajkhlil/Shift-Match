@@ -1,7 +1,7 @@
 /** CCMS parser tests with synthetic word boxes (no real employee data). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCcmsPhoto, mergeRows, isValidSchedule, rowProblems, statusOf, readTimes, readDate } from '../../src/utils/ccmsParser.ts';
+import { parseCcmsPhoto, mergeRows, isValidSchedule, scheduledMinutes, rowProblems, statusOf, readTimes, readDate } from '../../src/utils/ccmsParser.ts';
 
 const W = 3000, H = 2250;
 const blue = () => ({ left: 2680, right: 2880, hasText: false });
@@ -30,23 +30,26 @@ test('two-line schedule is read line by line on tilted photos, without headings'
   for (const slope of [-0.025, -0.01, 0, 0.012, 0.025]) {
     const rows = parse(photo(days, { slope }));
     assert.equal(rows.length, 14);
-    rows.forEach((r, i) => { assert.deepEqual(r.times, S); assert.equal(r.worked, days[i][2]); assert.deepEqual(r.issues, []); });
+    rows.forEach((r, i) => { assert.deepEqual(r.times, [S[0], S[3]]); assert.equal(r.worked, days[i][2]); assert.deepEqual(r.issues, []); });
   }
 });
 test('columns do not depend on the framing of a first photo', () => {
   const [r] = parse(photo(days.slice(0, 6), { shift: 120, zoom: 0.93 }), () => ({ left: 2600, right: 2800, hasText: true }));
-  assert.deepEqual(r.times, S);
+  assert.deepEqual(r.times, [S[0], S[3]]);
   assert.equal(r.worked, '08:10');
 });
 test('midnight values are kept as written and never re-ordered', () => {
   const rows = parse(photo([['2030-03-01', ['00:00', '05:00', '06:00', '09:00'], '08:00'], ['2030-03-02', ['15:00', '18:00', '19:00', '24:00'], '08:00']]));
-  assert.deepEqual(rows[0].times, ['00:00', '05:00', '06:00', '09:00']);
-  assert.equal(rows[1].times[3], '24:00');
+  assert.deepEqual(rows[0].times, ['00:00', '09:00']);
+  assert.deepEqual(rows[1].times, ['15:00', '24:00']);
 });
 test('impossible schedules are rejected', () => {
-  assert.equal(isValidSchedule(['15:00', '09:00', '14:00', '18:00']), false);
-  assert.equal(isValidSchedule(['20:00', '15:00', '24:00', '19:00']), false);
-  assert.equal(isValidSchedule(['22:00', '01:00', '02:00', '07:00']), true);
+  assert.equal(isValidSchedule(['15:00', '09:00']), false);
+  assert.equal(isValidSchedule(['20:00', '19:00']), false);
+  assert.equal(isValidSchedule(['22:00', '07:00']), true);
+  assert.equal(scheduledMinutes(['09:00', '18:00']), 480);
+  assert.equal(scheduledMinutes(['00:00', '09:00']), 480);
+  assert.equal(scheduledMinutes(['15:00', '24:00']), 480);
 });
 test('a misread digit is flagged by the Hours column', () => {
   const [r] = parse(photo([['2030-03-01', ['13:06', '17:00', '18:00', '22:00'], '08:09']]));
@@ -57,7 +60,7 @@ test('No Schedule is explicit, but adjacent black Total never substitutes for a 
   assert.equal(rows[0].offDay, true);
   assert.equal(rows[0].worked, null, 'black adjacent Total is check-only and cannot fill the blue value');
   assert.equal(statusOf({ ...rows[0], photo: 0 }), 'Repos');
-  assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'scheduled-day status must be selected, not inferred');
+  assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'unread blue Total cannot be guessed as present or absent');
 });
 test('unread blue text stays empty, and the other Total is not substituted', () => {
   const boxes = photo([['2030-03-01', S, '08:30']]).filter(b => b.left < 2700);
@@ -81,10 +84,11 @@ test('common OCR letter and punctuation confusions', () => {
   assert.deepEqual(readTimes('O9:OO 14.00'), ['09:00', '14:00']);
   assert.deepEqual(readTimes('24:30 99:00'), []);
 });
-test('worked time never auto-selects a day status', () => {
-  const row = { date: '2030-03-01', times: S, offDay: false, worked: '08:00', issues: [], y: 0, photo: 0 };
-  assert.equal(statusOf(row), '');
-  assert.ok(rowProblems(row).includes('Choose the status of this day'));
+test('attendance is inferred: positive worked time is present and zero is absent', () => {
+  const row = { date: '2030-03-01', times: [S[0], S[3]], offDay: false, worked: '08:00', issues: [], y: 0, photo: 0 };
+  assert.equal(statusOf(row), 'Présent');
+  assert.equal(statusOf({ ...row, worked: '00:00' }), 'Absent');
+  assert.equal(rowProblems(row).some(x => x.includes('status')), false);
 });
 
 test('French day-first and English month-first numeric dates are supported only with clear format evidence', () => {
