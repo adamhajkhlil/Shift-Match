@@ -50,7 +50,7 @@ export async function fetchMyMatches(userId: string, weekStart?: string): Promis
   const userIds = Array.from(new Set(rows.flatMap((m) => [m.user_a_id, m.user_b_id])));
   const offerIds = Array.from(new Set(rows.flatMap((m) => [m.offer_a_id, m.offer_b_id])));
   const [profilesRes, offersRes] = await Promise.all([
-    sb.from('profiles').select('id, first_name, last_name, avatar_url').in('id', userIds),
+    sb.from('profiles').select('id, first_name, last_name, avatar_url, weekly_hours').in('id', userIds),
     sb.from('weekly_offers').select('*').in('id', offerIds),
   ]);
   if (profilesRes.error) throw profilesRes.error;
@@ -142,7 +142,7 @@ export async function fetchSwapById(swapId: string): Promise<SwapRequest | null>
 }
 
 export interface MarketplaceOffer extends WeeklyOffer {
-  profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
+  profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'weekly_hours'>;
   is_own_offer: boolean;
   publisher_prefers_this_time: boolean;
 }
@@ -151,7 +151,7 @@ export async function fetchPublishedOffers(weekStart: string, excludeUserId: str
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('weekly_offers')
-    .select('*, profile:user_id(id, first_name, last_name, avatar_url)')
+    .select('*, profile:user_id(id, first_name, last_name, avatar_url, weekly_hours)')
     .eq('week_start', weekStart)
     .eq('status', 'published')
     .order('start_time', { ascending: true });
