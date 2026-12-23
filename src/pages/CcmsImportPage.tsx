@@ -17,7 +17,6 @@ type CcmsDay = {
   needsReview: boolean;
   note: string | null;
 };
-type Extraction = { rows: CcmsDay[]; pageDates: string[]; warnings: string[] };
 const pad = (n:number) => String(n).padStart(2,'0');
 const datesBetween = (start:string,end:string) => {
   const out:string[]=[]; const d=new Date(start+'T12:00:00Z'); const last=new Date(end+'T12:00:00Z');
@@ -43,7 +42,6 @@ export function CcmsImportPage() {
   const [lateValues,setLateValues]=useState<Record<string,string>>({});
   const [approved,setApproved]=useState(false);
   const [reviewOpen,setReviewOpen]=useState(false);
-  const [lastPhotoName,setLastPhotoName]=useState('');
   const [missingPhoto,setMissingPhoto]=useState<string[]>([]);
   const range=useMemo(()=>{
     const [y,m]=period.split('-').map(Number);
@@ -75,7 +73,7 @@ export function CcmsImportPage() {
         setMessage((incoming.length||0)+' date row(s) read from this picture.');
       }else{
         setGrandTotal(String(result.grand_total||''));
-        setTotalPhotoDone(true);setLastPhotoName(file.name);
+        setTotalPhotoDone(true);
         setMessage('Final CCMS period total read. Ready to reconcile.');
       }
     }catch(e){
