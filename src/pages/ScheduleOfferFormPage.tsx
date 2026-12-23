@@ -184,7 +184,7 @@ export function ScheduleOfferFormPage() {
         </div>
         <p className={`text-xs font-medium ${offerValidation.valid ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600'}`}>
           {offerValidation.valid
-            ? `Valid ${(offerValidation.durationMinutes / 60).toFixed(0)}h span (${(offerValidation.paidMinutes / 60).toFixed(0)}h paid + ${breakMins}m break)${offerValidation.isOvernight ? ' · Overnight shift across midnight' : ''}`
+            ? `Valid ${(offerValidation.durationMinutes / 60).toFixed(0)}h shift (${(offerValidation.paidMinutes / 60).toFixed(0)}h paid${breakMins ? ` + ${breakMins}m break` : ' · no lunch break'})${offerValidation.isOvernight ? ' · Overnight shift across midnight' : ''}`
             : offerValidation.error}
         </p>
 
