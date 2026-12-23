@@ -32,7 +32,7 @@ const imageData = async(file:File):Promise<string>=>{
   let bitmap:ImageBitmap;
   try{bitmap=await createImageBitmap(file);}catch{throw new Error('Could not read this photo. Please retake it as a JPG or choose another image.');}
   try{
-    const maxSide=1600;
+    const maxSide=3000;
     const scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(bitmap.width*scale));
@@ -41,10 +41,10 @@ const imageData = async(file:File):Promise<string>=>{
     if(!ctx)throw new Error('Could not prepare the photo for analysis.');
     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    let quality=0.68;
+    let quality=0.9;
     let data=canvas.toDataURL('image/jpeg',quality);
-    while(data.length>3_500_000&&quality>0.42){quality-=0.08;data=canvas.toDataURL('image/jpeg',quality);}
-    if(data.length>3_500_000)throw new Error('Photo is still too large after compression. Please crop the table area and retake it.');
+    while(data.length>8_000_000&&quality>0.55){quality-=0.07;data=canvas.toDataURL('image/jpeg',quality);}
+    if(data.length>8_000_000)throw new Error('Photo is still too large after compression. Please crop the table area and retake it.');
     return data;
   }finally{bitmap.close();}
 };
@@ -195,7 +195,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
       return wordMatches.length?wordMatches:headerLabelTokens.filter(t=>hasAny(t.text,aliases));
     };
     const dateCandidates=findHeading(['date','jour','fecha']);
-    const scheduleCandidates=findHeading(['schedule','horaire','planning','programme','plagehoraire']);
+    const scheduleCandidates=findHeading(['schedule','horaire','planning','programme','plagehoraire','startstop']);
     if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date/Jour and Schedule/Horaire). The heading words were not recognised clearly enough; no values were guessed.');
     const findX=(aliases:string[],from=0)=> {
       const wordMatches=headerTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
@@ -205,14 +205,14 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     const dateX=Math.min(...dateCandidates.map(t=>t.x));
     const scheduleX=Math.min(...scheduleCandidates.map(t=>t.x));
     if(scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
-    const hoursX=findX(['hours','hour','heures','heure']);
+    const hoursX=findX(['hours','hour','heures','heure','h']);
     const exemptX=findX(['exempt','exempte','exemption','dispense']);
     const totalWordMatches=headerTokens.filter(t=>hasAny(t.text,['total','totaux']));
     const totalXs=(totalWordMatches.length?totalWordMatches:headerLabelTokens.filter(t=>hasAny(t.text,['total','totaux']))).map(t=>t.x).sort((a,b)=>a-b);
     const workX=findX(['work','travail','worked','effectue','effectuees']);
     const lunchX=findX(['lunch','dejeuner','repas']);
     const breakX=findX(['break','pause']);
-    const adjustmentX=findX(['adjustment','ajustement']);
+    const adjustmentX=findX(['adjustment','ajustement','timeadjustment']);
     const bulkX=findX(['bulk','group']);
     // Store horizontal anchors as ratios, not raw pixels: each phone photo
     // can have a slightly different crop/zoom even when it shows the same table.
@@ -233,7 +233,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     adjustmentX:layout.adjustmentX===null?null:layout.adjustmentX*photoRightEdge,bulkX:layout.bulkX===null?null:layout.bulkX*photoRightEdge
   };
   const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=pixelLayout;
-  const dailyTotalX=totalXs.length?totalXs[0]:null;
+  const dailyTotalX=totalXs.length?totalXs[totalXs.length-1]:null;
   const medianHeight=median(tokens.map(t=>t.h));
   const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
   const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
@@ -254,7 +254,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
     const hoursTokens=cell(hoursX,rightOf(hoursX));
     const hoursTimes=timeValues(hoursTokens.map(t=>t.text).join(' '));
-    const workTokens=cell(workX,rightOf(workX));
+    const workedColumnX=adjustmentX??workX;
+    const workTokens=cell(workedColumnX,rightOf(workedColumnX));
     const workTimes=timeValues(workTokens.map(t=>t.text).join(' '));
     const dailyTotalTokens=dailyTotalX===null?[]:cell(dailyTotalX,rightOf(dailyTotalX));
     const dailyTotalTimes=timeValues(dailyTotalTokens.map(t=>t.text).join(' '));
@@ -281,13 +282,9 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
   if(isLastPhoto){
     const grandTotalX=totalXs.length?totalXs[totalXs.length-1]:null;
     const grandTotalRight=grandTotalX===null?null:rightOf(grandTotalX);
-    const bottomGroups=rowGroups.filter(g=>g.y>lastDateY+medianHeight*0.7).sort((a,b)=>b.y-a.y);
-    for(const group of bottomGroups){
-      const lineTokens=tokens.filter(t=>Math.abs(t.y-group.y)<=Math.max(medianHeight*0.65,3));
-      const columnTokens=grandTotalX===null?[]:lineTokens.filter(t=>t.x>=grandTotalX-medianHeight*0.2&&(grandTotalRight===null||t.x<grandTotalRight));
-      const values=timeValues(columnTokens.map(t=>t.text).join(' '));
-      if(values.length===1){grandTotal=values[0];break;}
-    }
+    const bottomTokens=grandTotalX===null?[]:tokens.filter(t=>t.y>lastDateY+medianHeight*0.45&&t.x>=grandTotalX-medianHeight*0.25&&(grandTotalRight===null||t.x<grandTotalRight));
+    const bottomTimes=bottomTokens.sort((a,b)=>b.y-a.y).flatMap(t=>timeValues(t.text));
+    if(bottomTimes.length)grandTotal=bottomTimes[0];
   }
   return {rows,grand_total:grandTotal,recognizedText:result.text||'',recognizedDates:dates,columnLayout:layout};
 };
@@ -425,7 +422,7 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Automatic CCMS grand-total detection</h2>
-      <p className="text-sm text-slate-400">Photos are read on your phone using free offline text recognition. The final picture must include the bottom summary; ShiftMatch reads its far-right Total value automatically.</p><div className="text-sm">CCMS period grand total <span className="ml-2 font-bold tabular-nums">{grandTotal||'Waiting for final photo bottom line'}</span></div>
+      <p className="text-sm text-slate-400">Photos are read on your phone using free offline text recognition. CCMS photos are processed at higher resolution. ShiftMatch reads worked time from Time Adjustment → Time and the daily final Total from the far-right Total column.</p><div className="text-sm">CCMS period grand total <span className="ml-2 font-bold tabular-nums">{grandTotal||'Waiting for final photo bottom line'}</span></div>
       {grandTotal?<div className="rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 flex items-center justify-between"><span className="text-sm text-emerald-200">Grand total detected in your uploaded pictures</span><b className="tabular-nums text-emerald-200">{grandTotal}</b></div>:<div className="rounded-lg bg-slate-950 p-3 text-sm text-slate-300">{captureFinished&&missing.length===0?'No grand total was found. Capture the bottom summary and analyse that photo.':'Grand total not detected yet. It will be checked when you analyse the queued pictures.'}</div>}
       
     </section>
