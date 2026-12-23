@@ -32,10 +32,30 @@ export function readTimes(text: string): string[] {
   return out;
 }
 
-export function readDate(text: string): string | null {
+const validIsoDate = (year: number, month: number, day: number): string | null => {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
+    ? year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0') : null;
+};
+
+type DateParts = { iso?: string; dmy?: string; mdy?: string };
+const dateParts = (text: string): DateParts => {
   const s = text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
-  const m = s.match(/(20\d\d)\s?[-–—./]\s?(\d\d)\s?[-–—./]\s?(\d\d)/);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+  const iso = s.match(/(20\d\d)\s?[-–—./]\s?(\d{1,2})\s?[-–—./]\s?(\d{1,2})/);
+  if (iso) return { iso: validIsoDate(Number(iso[1]), Number(iso[2]), Number(iso[3])) ?? undefined };
+  const local = s.match(/(?<!\d)(\d{1,2})\s?[-–—./]\s?(\d{1,2})\s?[-–—./]\s?(20\d\d)(?!\d)/);
+  if (!local) return {};
+  const a = Number(local[1]), b = Number(local[2]), year = Number(local[3]);
+  return { dmy: validIsoDate(year, b, a) ?? undefined, mdy: validIsoDate(year, a, b) ?? undefined };
+};
+
+/** Read unambiguous ISO, day-first or month-first dates. Ambiguous local dates need photo-level format evidence. */
+export function readDate(text: string): string | null {
+  const p = dateParts(text);
+  if (p.iso) return p.iso;
+  if (p.dmy && !p.mdy) return p.dmy;
+  if (p.mdy && !p.dmy) return p.mdy;
+  return null;
 }
 
 /** Four times must move forward in the order shown (one midnight crossing is allowed). Never re-orders them. */
@@ -80,10 +100,17 @@ export function parseCcmsPhoto(
 ): CcmsRow[] {
   const toks: Tok[] = boxes.map(b => ({ ...b, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, h: Math.max(1, b.bottom - b.top) }));
 
+  const datePartsByToken = toks.map(t => ({ t, parts: dateParts(t.text) }))
+    .filter(x => x.t.x < width * 0.4 && (x.parts.iso || x.parts.dmy || x.parts.mdy));
+  const dmyEvidence = datePartsByToken.filter(x => !x.parts.iso && !!x.parts.dmy && !x.parts.mdy).length;
+  const mdyEvidence = datePartsByToken.filter(x => !x.parts.iso && !!x.parts.mdy && !x.parts.dmy).length;
+  // A local numeric date is resolved only when this photo contains unambiguous evidence of its format.
+  const localFormat: 'dmy' | 'mdy' | null = dmyEvidence > 0 && mdyEvidence === 0 ? 'dmy'
+    : mdyEvidence > 0 && dmyEvidence === 0 ? 'mdy' : null;
   const byDate = new Map<string, Tok>();
-  for (const t of toks) {
-    const date = readDate(t.text);
-    if (date && date >= start && date <= end && t.x < width * 0.4) byDate.set(date, t);
+  for (const { t, parts } of datePartsByToken) {
+    const date = parts.iso || (localFormat ? parts[localFormat] : null);
+    if (date && date >= start && date <= end) byDate.set(date, t);
   }
   const anchors = [...byDate.entries()].map(([date, t]) => ({ ...t, date })).sort((p, q) => p.y - q.y);
   if (!anchors.length) return [];
