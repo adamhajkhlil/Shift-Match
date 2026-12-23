@@ -1,7 +1,7 @@
 /** CCMS parser tests with synthetic word boxes (no real employee data). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCcmsPhoto, mergeRows, isValidSchedule, rowProblems, statusOf, readTimes } from '../../src/utils/ccmsParser.ts';
+import { parseCcmsPhoto, mergeRows, isValidSchedule, rowProblems, statusOf, readTimes, readDate } from '../../src/utils/ccmsParser.ts';
 
 const W = 3000, H = 2250;
 const blue = () => ({ left: 2680, right: 2880, hasText: false });
