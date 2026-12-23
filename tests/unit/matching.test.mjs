@@ -1,8 +1,3 @@
-/**
- * ShiftMatch Automated Matching Engine Test Suite
- * Tests all 10 required scenarios plus edge cases using Node 18 built-in test runner.
- * Mirrors supabase/migrations/0003_functions_and_matching.sql & src/utils/matching.ts exactly.
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -10,262 +5,70 @@ function normTime(t) {
   const [h, m] = t.trim().split(':');
   return `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
 }
-
-function daysOffMatchExact(a1, a2, b1, b2) {
-  return (a1 === b1 && a2 === b2) || (a1 === b2 && a2 === b1);
+const daySet = (...values) => values.filter(Boolean);
+function overlap(a, b) { const set = new Set(b); return a.some((d) => set.has(d)); }
+function exact(a, b) { return a.length === b.length && [...a].sort().every((d, i) => d === [...b].sort()[i]); }
+function pref(candidate, start, end) {
+  for (const [n, from, to] of [[1,candidate.pref1StartTime,candidate.pref1EndTime],[2,candidate.pref2StartTime,candidate.pref2EndTime],[3,candidate.pref3StartTime,candidate.pref3EndTime]]) {
+    if (from && to && normTime(from) === start && normTime(to) === end) return n;
+  }
+  return null;
 }
-
 function evaluateReciprocalMatch(a, b) {
-  if (a.userId === b.userId) return null;
-  if (a.weekStart !== b.weekStart) return null;
+  if (a.userId === b.userId || a.weekStart !== b.weekStart) return null;
   if (a.accountStatus !== 'approved' || b.accountStatus !== 'approved') return null;
-  const eligible = new Set(['published', 'matched']);
-  if (!eligible.has(a.offerStatus) || !eligible.has(b.offerStatus)) return null;
-
-  const aStart = normTime(a.startTime);
-  const aEnd = normTime(a.endTime);
-  const bStart = normTime(b.startTime);
-  const bEnd = normTime(b.endTime);
-
-  let userAMatchedPref = null;
-  if (normTime(a.pref1StartTime) === bStart && normTime(a.pref1EndTime) === bEnd) {
-    userAMatchedPref = 1;
-  } else if (
-    a.pref2StartTime &&
-    a.pref2EndTime &&
-    normTime(a.pref2StartTime) === bStart &&
-    normTime(a.pref2EndTime) === bEnd
-  ) {
-    userAMatchedPref = 2;
-  }
-
-  let userBMatchedPref = null;
-  if (normTime(b.pref1StartTime) === aStart && normTime(b.pref1EndTime) === aEnd) {
-    userBMatchedPref = 1;
-  } else if (
-    b.pref2StartTime &&
-    b.pref2EndTime &&
-    normTime(b.pref2StartTime) === aStart &&
-    normTime(b.pref2EndTime) === aEnd
-  ) {
-    userBMatchedPref = 2;
-  }
-
-  if (userAMatchedPref === null || userBMatchedPref === null) return null;
-
-  const daysOffMatchA = daysOffMatchExact(a.prefDayOff1, a.prefDayOff2, b.dayOff1, b.dayOff2);
-  const daysOffMatchB = daysOffMatchExact(b.prefDayOff1, b.prefDayOff2, a.dayOff1, a.dayOff2);
-
-  return {
-    category: daysOffMatchA && daysOffMatchB ? 'great' : 'good',
-    userAMatchedPref,
-    userBMatchedPref,
-    daysOffMatchA,
-    daysOffMatchB,
-  };
+  if ((a.weeklyHours ?? 40) !== (b.weeklyHours ?? 40)) return null;
+  if (!['published','matched'].includes(a.offerStatus) || !['published','matched'].includes(b.offerStatus)) return null;
+  const ap = pref(a, normTime(b.startTime), normTime(b.endTime));
+  const bp = pref(b, normTime(a.startTime), normTime(a.endTime));
+  const aOff = daySet(a.prefDayOff1,a.prefDayOff2,a.prefDayOff3);
+  const bOff = daySet(b.prefDayOff1,b.prefDayOff2,b.prefDayOff3);
+  const aDays = overlap(aOff, daySet(b.dayOff1,b.dayOff2,b.dayOff3));
+  const bDays = overlap(bOff, daySet(a.dayOff1,a.dayOff2,a.dayOff3));
+  if (!aDays || !bDays) return null;
+  const aExact = exact(aOff, daySet(b.dayOff1,b.dayOff2,b.dayOff3));
+  const bExact = exact(bOff, daySet(a.dayOff1,a.dayOff2,a.dayOff3));
+  return { category: aExact && bExact && ap !== null && bp !== null ? 'great' : 'good', userAMatchedPref: ap, userBMatchedPref: bp, daysOffMatchA: aDays, daysOffMatchB: bDays };
+}
+const WEEK='2026-12-21', SAT='2026-12-26', SUN='2026-12-27', FRI='2026-12-25', THU='2026-12-24', WED='2026-12-23';
+function candidate(overrides={}) {
+  return {userId:'a',weeklyHours:40,accountStatus:'approved',weekStart:WEEK,offerStatus:'published',startTime:'13:00',endTime:'22:00',dayOff1:SAT,dayOff2:SUN,pref1StartTime:'09:00',pref1EndTime:'18:00',pref2StartTime:null,pref2EndTime:null,pref3StartTime:null,pref3EndTime:null,prefDayOff1:SAT,prefDayOff2:SUN,...overrides};
 }
 
-const WEEK_1 = '2026-12-21';
-const WEEK_2 = '2026-12-28';
-const SAT = '2026-12-26';
-const SUN = '2026-12-27';
-const FRI = '2026-12-25';
-const THU = '2026-12-24';
-
-function makeCandidate(overrides = {}) {
-  return {
-    userId: 'user-a',
-    accountStatus: 'approved',
-    weekStart: WEEK_1,
-    offerStatus: 'published',
-    startTime: '13:00',
-    endTime: '22:00',
-    dayOff1: SAT,
-    dayOff2: SUN,
-    pref1StartTime: '09:00',
-    pref1EndTime: '18:00',
-    pref2StartTime: null,
-    pref2EndTime: null,
-    prefDayOff1: SAT,
-    prefDayOff2: SUN,
-    ...overrides,
-  };
-}
-
-test('Scenario 1: Reciprocal hours + exact days off match => GREAT MATCH', () => {
-  const a = makeCandidate({ userId: 'a' });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-  });
-  const res = evaluateReciprocalMatch(a, b);
-  assert.ok(res);
-  assert.equal(res.category, 'great');
-  assert.equal(res.userAMatchedPref, 1);
-  assert.equal(res.userBMatchedPref, 1);
-  assert.equal(res.daysOffMatchA, true);
-  assert.equal(res.daysOffMatchB, true);
+test('40h reciprocal shift + both exact days off => perfect match',()=>{
+ const a=candidate({userId:'a'}), b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',pref1StartTime:'13:00',pref1EndTime:'22:00'});
+ const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great'); assert.equal(r.userAMatchedPref,1); assert.equal(r.userBMatchedPref,1);
 });
-
-test('Scenario 2: Reciprocal hours + different days off => GOOD MATCH', () => {
-  const a = makeCandidate({ userId: 'a', dayOff1: THU, dayOff2: FRI, prefDayOff1: SAT, prefDayOff2: SUN });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    dayOff1: THU,
-    dayOff2: FRI,
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-    prefDayOff1: SAT,
-    prefDayOff2: SUN,
-  });
-  const res = evaluateReciprocalMatch(a, b);
-  assert.ok(res);
-  assert.equal(res.category, 'good');
+test('one or more overlapping days off => good match even when shift times differ',()=>{
+ const a=candidate({userId:'a',dayOff1:THU,dayOff2:FRI,prefDayOff1:SAT,prefDayOff2:SUN,pref1StartTime:'06:00',pref1EndTime:'15:00'});
+ const b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',dayOff1:THU,dayOff2:WED,prefDayOff1:FRI,prefDayOff2:SAT,pref1StartTime:'14:00',pref1EndTime:'23:00'});
+ const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'good'); assert.equal(r.userAMatchedPref,null); assert.equal(r.userBMatchedPref,null);
 });
-
-test('Scenario 3: One-way match (A wants B, B does not want A) => NO MATCH', () => {
-  const a = makeCandidate({ userId: 'a' });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '06:00',
-    pref1EndTime: '15:00',
-  });
-  assert.equal(evaluateReciprocalMatch(a, b), null);
+test('no shared preferred days off => no match even if shift times match',()=>{
+ const a=candidate({userId:'a',prefDayOff1:SAT,prefDayOff2:SUN});
+ const b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',pref1StartTime:'13:00',pref1EndTime:'22:00',prefDayOff1:THU,prefDayOff2:FRI,dayOff1:THU,dayOff2:FRI});
+ assert.equal(evaluateReciprocalMatch(a,b),null);
 });
-
-test('Scenario 4: Only one employee receives desired schedule => NO MATCH', () => {
-  const a = makeCandidate({ userId: 'a', pref1StartTime: '09:00', pref1EndTime: '18:00' });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '14:00',
-    pref1EndTime: '23:00',
-  });
-  assert.equal(evaluateReciprocalMatch(a, b), null);
+test('28h matches only 28h and uses three days off and 7-hour spans',()=>{
+ const a=candidate({userId:'a',weeklyHours:28,endTime:'20:00',dayOff1:FRI,dayOff2:SAT,dayOff3:SUN,prefDayOff1:FRI,prefDayOff2:SAT,prefDayOff3:SUN,pref1StartTime:'09:00',pref1EndTime:'16:00'});
+ const b=candidate({userId:'b',weeklyHours:28,startTime:'09:00',endTime:'16:00',dayOff1:FRI,dayOff2:SAT,dayOff3:SUN,prefDayOff1:FRI,prefDayOff2:SAT,prefDayOff3:SUN,pref1StartTime:'13:00',pref1EndTime:'20:00'});
+ assert.equal(evaluateReciprocalMatch(a,b).category,'great');
+ assert.equal(evaluateReciprocalMatch(a,{...b,weeklyHours:40}),null);
 });
-
-test('Scenario 5: Offers belong to different weeks => NO MATCH', () => {
-  const a = makeCandidate({ userId: 'a', weekStart: WEEK_1 });
-  const b = makeCandidate({
-    userId: 'b',
-    weekStart: WEEK_2,
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-  });
-  assert.equal(evaluateReciprocalMatch(a, b), null);
+test('three-day exact set is order independent',()=>{
+ const a=candidate({userId:'a',weeklyHours:28,dayOff1:FRI,dayOff2:SAT,dayOff3:SUN,prefDayOff1:FRI,prefDayOff2:SAT,prefDayOff3:SUN});
+ const b=candidate({userId:'b',weeklyHours:28,startTime:'09:00',endTime:'16:00',pref1StartTime:'13:00',pref1EndTime:'20:00',dayOff1:SUN,dayOff2:FRI,dayOff3:SAT,prefDayOff1:SUN,prefDayOff2:SAT,prefDayOff3:FRI});
+ const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great');
 });
-
-test('Scenario 6: Preference 1 prioritized over Preference 2', () => {
-  const a = makeCandidate({
-    userId: 'a',
-    pref1StartTime: '09:00',
-    pref1EndTime: '18:00',
-    pref2StartTime: '09:00',
-    pref2EndTime: '18:00',
-  });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '06:00',
-    pref1EndTime: '15:00',
-    pref2StartTime: '13:00',
-    pref2EndTime: '22:00',
-  });
-  const res = evaluateReciprocalMatch(a, b);
-  assert.ok(res);
-  assert.equal(res.userAMatchedPref, 1);
-  assert.equal(res.userBMatchedPref, 2);
+test('different weeks, unapproved users, and withdrawn offers cannot match',()=>{
+ const a=candidate({userId:'a'}), b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',pref1StartTime:'13:00',pref1EndTime:'22:00'});
+ assert.equal(evaluateReciprocalMatch(a,{...b,weekStart:'2026-12-28'}),null);
+ assert.equal(evaluateReciprocalMatch(a,{...b,accountStatus:'suspended'}),null);
+ assert.equal(evaluateReciprocalMatch(a,{...b,offerStatus:'withdrawn'}),null);
+ assert.equal(evaluateReciprocalMatch(a,{...a,userId:'a'}),null);
 });
-
-test('Scenario 7: Withdrawn offer => NO MATCH', () => {
-  const a = makeCandidate({ userId: 'a', offerStatus: 'withdrawn' });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-  });
-  assert.equal(evaluateReciprocalMatch(a, b), null);
-});
-
-test('Scenario 8: Suspended user => NO MATCH', () => {
-  const a = makeCandidate({ userId: 'a' });
-  const b = makeCandidate({
-    userId: 'b',
-    accountStatus: 'suspended',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-  });
-  assert.equal(evaluateReciprocalMatch(a, b), null);
-});
-
-test('Scenario 9: Overnight shifts match reciprocally => GREAT MATCH', () => {
-  const a = makeCandidate({
-    userId: 'a',
-    startTime: '22:00',
-    endTime: '07:00',
-    pref1StartTime: '23:00',
-    pref1EndTime: '08:00',
-  });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '23:00',
-    endTime: '08:00',
-    pref1StartTime: '22:00',
-    pref1EndTime: '07:00',
-  });
-  const res = evaluateReciprocalMatch(a, b);
-  assert.ok(res);
-  assert.equal(res.category, 'great');
-});
-
-test('Scenario 10: Only ONE preferred day off matches => GOOD MATCH (not GREAT)', () => {
-  const a = makeCandidate({ userId: 'a', dayOff1: FRI, dayOff2: SAT, prefDayOff1: SAT, prefDayOff2: SUN });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    dayOff1: THU,
-    dayOff2: SUN,
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-    prefDayOff1: FRI,
-    prefDayOff2: SAT,
-  });
-  const res = evaluateReciprocalMatch(a, b);
-  assert.ok(res);
-  assert.equal(res.category, 'good');
-  assert.equal(res.daysOffMatchA, false);
-  assert.equal(res.daysOffMatchB, true);
-});
-
-test('Edge case: User cannot match with themselves', () => {
-  const a = makeCandidate({ userId: 'same-user', pref1StartTime: '13:00', pref1EndTime: '22:00' });
-  assert.equal(evaluateReciprocalMatch(a, a), null);
-});
-
-test('Edge case: Completed swap is not matched as available opportunity', () => {
-  const a = makeCandidate({ userId: 'a', offerStatus: 'completed' });
-  const b = makeCandidate({
-    userId: 'b',
-    startTime: '09:00',
-    endTime: '18:00',
-    pref1StartTime: '13:00',
-    pref1EndTime: '22:00',
-  });
-  assert.equal(evaluateReciprocalMatch(a, b), null);
+test('preference ranking supports the third preferred shift',()=>{
+ const a=candidate({userId:'a',pref1StartTime:'06:00',pref1EndTime:'15:00',pref2StartTime:'07:00',pref2EndTime:'16:00',pref3StartTime:'09:00',pref3EndTime:'18:00'});
+ const b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',pref1StartTime:'13:00',pref1EndTime:'22:00'});
+ const r=evaluateReciprocalMatch(a,b); assert.equal(r.userAMatchedPref,3);
 });
