@@ -164,7 +164,7 @@ export function parseCcmsPhoto(
       // The cell has TWO lines. Separate the lines first, then read each left to right.
       const items = group.flatMap(t => {
         const normalized = t.text.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
-        const matches = [...normalized.matchAll(/(?<!\\d)(\\d{1,2})\\s?[:;.]\\s?([0-5]\\d)(?!\\d)/g)];
+        const matches = [...normalized.matchAll(/(?<!\d)(\d{1,2})\s?[:;.]\s?([0-5]\d)(?!\d)/g)];
         return matches.flatMap(m => {
           const hour = Number(m[1]);
           if (!(hour < 24 || (hour === 24 && m[2] === '00'))) return [];
