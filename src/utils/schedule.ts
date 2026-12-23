@@ -40,7 +40,7 @@ export function isOvernightShift(startTime: string, endTime: string): boolean {
   return timeToMinutes(endTime) <= timeToMinutes(startTime);
 }
 
-/** Validate a shift offer or preference against configured shift span & break */
+/** Validate a shift offer or preference against the selected contract's shift span and break. */
 export function validateShiftSpan(
   startTime: string,
   endTime: string,
@@ -59,7 +59,7 @@ export function validateShiftSpan(
         durationMinutes,
         paidMinutes,
         isOvernight: overnight,
-        error: `Shift must be exactly ${expectedHrs} hours total (including ${breakMinutes} min break). Selected shift is ${actualHrs} hours.`,
+        error: `Shift must be exactly ${expectedHrs} hours total (${breakMinutes ? `including ${breakMinutes} min break` : 'with no break'}). Selected shift is ${actualHrs} hours.`,
       };
     }
     return { valid: true, durationMinutes, paidMinutes, isOvernight: overnight };
