@@ -146,6 +146,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
   // The CCMS headings appear only above the first photographed section.
   // Read them once, then reuse their horizontal column positions for every
   // subsequent overlapping photo in this capture batch.
+  const photoRightEdge=Math.max(...tokens.map(t=>t.x),1);
   let layout: CcmsColumnLayout | null = knownLayout || null;
   if (!layout) {
     const firstDateY=Math.min(...dateGroups.map(g=>g.y));
@@ -213,9 +214,25 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     const breakX=findX(['break','pause']);
     const adjustmentX=findX(['adjustment','ajustement']);
     const bulkX=findX(['bulk','group']);
-    layout={dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX};
+    // Store horizontal anchors as ratios, not raw pixels: each phone photo
+    // can have a slightly different crop/zoom even when it shows the same table.
+    layout={
+      dateX:dateX/photoRightEdge,scheduleX:scheduleX/photoRightEdge,
+      hoursX:hoursX===null?null:hoursX/photoRightEdge,exemptX:exemptX===null?null:exemptX/photoRightEdge,
+      totalXs:totalXs.map(x=>x/photoRightEdge),workX:workX===null?null:workX/photoRightEdge,
+      lunchX:lunchX===null?null:lunchX/photoRightEdge,breakX:breakX===null?null:breakX/photoRightEdge,
+      adjustmentX:adjustmentX===null?null:adjustmentX/photoRightEdge,bulkX:bulkX===null?null:bulkX/photoRightEdge
+    };
   }
-  const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=layout;
+  // Reproject the shared normalized column layout into this photo's coordinates.
+  const pixelLayout:CcmsColumnLayout={
+    dateX:layout.dateX*photoRightEdge,scheduleX:layout.scheduleX*photoRightEdge,
+    hoursX:layout.hoursX===null?null:layout.hoursX*photoRightEdge,exemptX:layout.exemptX===null?null:layout.exemptX*photoRightEdge,
+    totalXs:layout.totalXs.map(x=>x*photoRightEdge),workX:layout.workX===null?null:layout.workX*photoRightEdge,
+    lunchX:layout.lunchX===null?null:layout.lunchX*photoRightEdge,breakX:layout.breakX===null?null:layout.breakX*photoRightEdge,
+    adjustmentX:layout.adjustmentX===null?null:layout.adjustmentX*photoRightEdge,bulkX:layout.bulkX===null?null:layout.bulkX*photoRightEdge
+  };
+  const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=pixelLayout;
   const dailyTotalX=totalXs.length?totalXs[0]:null;
   const medianHeight=median(tokens.map(t=>t.h));
   const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
