@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseCcmsPhoto, mergeRows, isValidSchedule, scheduledMinutes, rowProblems, statusOf, readTimes, readDate } from '../../src/utils/ccmsParser.ts';
 
 const W = 3000, H = 2250;
-const blue = () => ({ left: 2680, right: 2880, hasText: false });
+const blue = () => ({ left: 2680, right: 2880, hasText: true });
 const box = (text, x, y, w = 56) => ({ text, left: x - w / 2, right: x + w / 2, top: y - 11, bottom: y + 11 });
 
 /** days: [date, times | null, blueTotal, hoursShown]. slope tilts the rows like a hand-held photo. */
@@ -122,4 +122,13 @@ test('two OCR line boxes preserve horizontal order for the 2×2 schedule', () =>
   const [r] = parse([...withoutSchedule, line('00:00 03:00', 485), line('04:00 09:00', 515)]);
   assert.deepEqual(r.times, ['00:00', '09:00']);
   assert.equal(scheduledMinutes(r.times), 480);
+});
+
+
+test('a faded greyed-out blue Total is interpreted as 00:00 worked time', () => {
+  const [r] = parse(photo([['2030-03-01', S, '00:00']]), () => ({ left: 2680, right: 2880, hasText: false }));
+  assert.deepEqual(r.times, [S[0], S[3]]);
+  assert.equal(r.worked, '00:00');
+  assert.equal(statusOf({ ...r, photo: 0 }), 'Absent');
+  assert.deepEqual(rowProblems({ ...r, photo: 0 }), []);
 });

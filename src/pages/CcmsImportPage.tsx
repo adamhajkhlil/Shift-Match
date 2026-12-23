@@ -19,6 +19,11 @@ const datesBetween = (start: string, end: string) => {
   return out;
 };
 const fromMinutes = (v: number) => pad(Math.floor(v / 60)) + ':' + pad(v % 60);
+const formatTimeDigits = (value: string) => {
+  const digits = value.replace(/\D/g, '').slice(0, 4);
+  return digits.length <= 2 ? digits : digits.slice(0, 2) + ':' + digits.slice(2);
+};
+const timeInputProps = { inputMode: 'numeric' as const, maxLength: 5, onFocus: (event: any) => event.currentTarget.select() };
 
 /** Draws the photo (the original file is never modified) at a size suited to on-device OCR. */
 const toCanvas = async (file: File): Promise<HTMLCanvasElement> => {
@@ -251,6 +256,15 @@ export function CcmsImportPage() {
     setReviewOpen(false);
     setRows(current => current.map(r => r.date === date ? { ...r, ...change } : r));
   };
+  const patchScheduleTime = (row: ReviewRow, side: 'start' | 'end', raw: string) => {
+    const current = (row.scheduleText ?? row.times.join(' ')).split(/\s+/).filter(Boolean);
+    const start = side === 'start' ? formatTimeDigits(raw) : (current[0] || '');
+    const end = side === 'end' ? formatTimeDigits(raw) : (current[1] || '');
+    const scheduleText = [start, end].filter(Boolean).join(' ');
+    const times = readTimes(scheduleText);
+    patchRow(row.date, { scheduleText, times: times.length === 2 ? times : [], offDay: false,
+      issues: row.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) });
+  };
   const addByHand = (date: string) => setRows(current => current.some(r => r.date === date) ? current
     : [...current, { date, times: [], offDay: false, worked: null, issues: [], y: 0, photo: -1, manual: true }]);
   const showPhoto = async (row: ReviewRow) => {
@@ -338,9 +352,10 @@ export function CcmsImportPage() {
         const problems = rowProblems(r);
         return <div key={r.date} className={'rounded-lg border p-2 text-xs space-y-2 ' + (problems.length ? 'border-amber-700 bg-amber-950/20' : 'border-slate-800')}>
           <div className="flex justify-between gap-2"><b className="tabular-nums">{r.date}</b><span className={problems.length ? 'text-amber-300' : 'text-emerald-300'}>{problems.length ? 'Check needed' : 'Reviewed'}</span></div>
-          <div className="grid grid-cols-[1fr_5rem] gap-2">
-            <input aria-label={'Schedule ' + r.date} className="input-field text-xs" placeholder={r.offDay ? 'No Schedule' : '09:00 18:00'} value={r.scheduleText ?? r.times.join(' ')} onChange={e => { const value=e.target.value; const off=/no\s*schedule|sans\s*horaire|repos/i.test(value); const t = readTimes(value); patchRow(r.date, { scheduleText: value, times: t.length === 2 ? t : [], offDay: off, issues: r.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) }); }} />
-            <input aria-label={'Blue Total ' + r.date} className="input-field text-xs" placeholder="HH:MM" value={r.worked || ''} onChange={e => patchRow(r.date, { worked: e.target.value || null, issues: r.issues.filter(i => !/Blue Total|Worked time/.test(i)) })} />
+          <div className="grid grid-cols-[1fr_1fr_5rem] gap-2">
+            <input {...timeInputProps} aria-label={'Shift start ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="Start" value={(r.scheduleText ?? r.times.join(' ')).split(/\s+/)[0] || ''} onChange={e => patchScheduleTime(r, 'start', e.target.value)} />
+            <input {...timeInputProps} aria-label={'Shift end ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="End" value={(r.scheduleText ?? r.times.join(' ')).split(/\s+/)[1] || ''} onChange={e => patchScheduleTime(r, 'end', e.target.value)} />
+            <input {...timeInputProps} aria-label={'Blue Total ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="Total" value={r.worked || ''} onChange={e => patchRow(r.date, { worked: formatTimeDigits(e.target.value) || null, issues: r.issues.filter(i => !/Blue Total|Worked time/.test(i)) })} />
           </div>
           {problems.map(p => <p key={p} className="text-amber-200">{p}</p>)}
           <div className="flex gap-3">{r.photo >= 0 && <button type="button" onClick={() => void showPhoto(r)} className="underline">Show in photo</button>}{r.issues.length > 0 && <button type="button" onClick={() => patchRow(r.date, { issues: [] })} className="underline">I checked: values are correct</button>}</div>
@@ -350,14 +365,14 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">4. Manual late arrivals</h2><p className="text-sm text-slate-400">CCMS does not show the late duration on this page. Enter it only for the dates you were late.</p>
-      {orderedRows.filter(r => statusOf(r) !== 'Repos').map(r => <label key={'late-' + r.date} className="flex items-center justify-between gap-3 text-sm"><span>{r.date}</span><input aria-label={'Late duration ' + r.date} className="input-field w-28 text-right tabular-nums" placeholder="00:00" value={lateValues[r.date] || ''} onChange={e => setLateValues(v => ({ ...v, [r.date]: e.target.value }))} /></label>)}
+      {orderedRows.filter(r => statusOf(r) !== 'Repos').map(r => <label key={'late-' + r.date} className="flex items-center justify-between gap-3 text-sm"><span>{r.date}</span><input aria-label={'Late duration ' + r.date} className="input-field w-28 text-right tabular-nums" placeholder="00:00" value={lateValues[r.date] || ''} onFocus={e => e.currentTarget.select()} inputMode="numeric" maxLength={5} onChange={e => setLateValues(v => ({ ...v, [r.date]: formatTimeDigits(e.target.value) }))} /></label>)}
       {badLate && <p className="text-xs text-amber-300">Late durations must be written as HH:MM.</p>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">5. Leave and additional overtime days</h2>
       <p className="text-sm text-slate-400">The normal week is 5 scheduled days and 2 days off (Monday–Sunday). Select only leave dates. If you worked an extra day off as overtime, select it and enter its start, end and worked total.</p>
       <div className="space-y-2"><b className="text-sm">Did you take any leave?</b>{orderedRows.filter(r => !r.offDay).map(r => <label key={'leave-'+r.date} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={leaveDates.includes(r.date)} onChange={e => setLeaveDates(v => e.target.checked ? [...v,r.date] : v.filter(d => d!==r.date))}/>{r.date}</label>)}<label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={leaveReviewed} onChange={e=>setLeaveReviewed(e.target.checked)}/> I confirm the leave dates above (or no leave).</label></div>
-      <div className="space-y-2 border-t border-slate-700 pt-3"><b className="text-sm">Any additional overtime day?</b>{orderedRows.filter(r => r.offDay).map(r => <div key={'ot-'+r.date} className="space-y-2 rounded-lg bg-slate-950 p-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overtimeDates.includes(r.date)} onChange={e=>setOvertimeDates(v=>e.target.checked?[...v,r.date]:v.filter(d=>d!==r.date))}/>{r.date} · add as overtime</label>{overtimeDates.includes(r.date) && <div className="grid grid-cols-3 gap-2"><input aria-label={'Overtime start '+r.date} className="input-field text-xs" placeholder="Start" value={overtimeValues[r.date]?.start||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:e.target.value,end:v[r.date]?.end||'',worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime end '+r.date} className="input-field text-xs" placeholder="End" value={overtimeValues[r.date]?.end||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:e.target.value,worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime worked '+r.date} className="input-field text-xs" placeholder="Worked HH:MM" value={overtimeValues[r.date]?.worked||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:v[r.date]?.end||'',worked:e.target.value}}))}/></div>}</div>)}</div>
+      <div className="space-y-2 border-t border-slate-700 pt-3"><b className="text-sm">Any additional overtime day?</b>{orderedRows.filter(r => r.offDay).map(r => <div key={'ot-'+r.date} className="space-y-2 rounded-lg bg-slate-950 p-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overtimeDates.includes(r.date)} onChange={e=>setOvertimeDates(v=>e.target.checked?[...v,r.date]:v.filter(d=>d!==r.date))}/>{r.date} · add as overtime</label>{overtimeDates.includes(r.date) && <div className="grid grid-cols-3 gap-2"><input aria-label={'Overtime start '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="Start" value={overtimeValues[r.date]?.start||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:formatTimeDigits(e.target.value),end:v[r.date]?.end||'',worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime end '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="End" value={overtimeValues[r.date]?.end||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:formatTimeDigits(e.target.value),worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime worked '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="Worked" value={overtimeValues[r.date]?.worked||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:v[r.date]?.end||'',worked:formatTimeDigits(e.target.value)}}))}/></div>}</div>)}</div>
       {badOvertime && <p className="text-xs text-amber-300">Complete valid start, end and worked times for every additional overtime day.</p>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
