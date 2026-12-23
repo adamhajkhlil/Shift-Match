@@ -31,6 +31,7 @@ import { TeamManagementPage } from './pages/management/TeamManagementPage';
 import { InstallAppPage } from './pages/InstallAppPage';
 import { AppPermissionsPage } from './pages/AppPermissionsPage';
 import { PaySimulatorPage } from './pages/PaySimulatorPage';
+import { CcmsImportPage } from './pages/CcmsImportPage';
 
 import { OwnerSetupPage } from './pages/management/OwnerSetupPage';
 import { ManagementDashboardPage } from './pages/management/ManagementDashboardPage';
@@ -64,6 +65,7 @@ export default function App() {
 
             <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />
             <Route path="/pay-simulator" element={<WithShell><PaySimulatorPage /></WithShell>} />
+            <Route path="/pay-simulator/ccms-import" element={<WithShell><CcmsImportPage /></WithShell>} />
             <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
             <Route path="/schedule/new" element={<WithShell><ScheduleOfferFormPage /></WithShell>} />
             <Route path="/matches" element={<WithShell><MatchesPage /></WithShell>} />
