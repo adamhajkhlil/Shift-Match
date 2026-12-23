@@ -69,56 +69,102 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
     }
   }
   if (!tokens.length) throw new Error('No readable text found. Retake the photo closer, straight-on and in focus.');
-  tokens.sort((a,b)=>a.y-b.y||a.x-b.x);
-  const groups: { y:number; tokens:OcrToken[] }[] = [];
-  for (const token of tokens) {
-    let group = groups.find(g => Math.abs(g.y-token.y) <= Math.max(9, Math.min(20, token.h*0.75)));
-    if (!group) { group={y:token.y,tokens:[]}; groups.push(group); }
-    group.tokens.push(token);
-    group.y=group.tokens.reduce((sum,t)=>sum+t.y,0)/group.tokens.length;
-  }
-  const normalized = (v:string) => v.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
+  const normalize = (v:string) => v.toLowerCase().replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
   const dateFor = (raw:string) => {
-    const iso=raw.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    const clean=normalize(raw);
+    const iso=clean.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
     if (iso) {
       const value=iso[1]+'-'+pad(Number(iso[2]))+'-'+pad(Number(iso[3]));
       return value>=start&&value<=end?value:null;
     }
-    const dm=raw.match(/\b(\d{1,2})[/.\\-](\d{1,2})(?:[/.\\-](\d{2,4}))?\b/);
+    const dm=clean.match(/\b(\d{1,2})[/.\\-](\d{1,2})(?:[/.\\-](\d{2,4}))?\b/);
     if (!dm) return null;
     const day=pad(Number(dm[1])), month=pad(Number(dm[2]));
     const explicit=dm[3] ? (dm[3].length===2?'20'+dm[3]:dm[3]) : '';
     const candidates=datesBetween(start,end).filter(d=>d.slice(8,10)===day&&d.slice(5,7)===month);
     return explicit ? candidates.find(d=>d.slice(0,4)===explicit)||null : candidates[0]||null;
   };
-  const timeValues = (raw:string) => [...normalized(raw).matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(m=>pad(Number(m[1]))+':'+m[2]);
-  const parsedGroups = groups.map(g=>{
-    const sorted=[...g.tokens].sort((a,b)=>a.x-b.x);
-    const text=sorted.map(t=>t.text).join(' ');
-    return {text, times:timeValues(text), y:g.y};
-  });
-  const rowMap=new Map<string,CcmsDay>();
-  for (const g of parsedGroups) {
-    const date=dateFor(normalized(g.text));
-    if (!date) continue;
-    const times=g.times;
-    const scheduleCount=times.length>=7?4:2;
-    const scheduleTimes=times.slice(0,Math.min(scheduleCount,times.length));
-    const workIndex=scheduleCount;
-    const worked=times.length>workIndex+1?times[workIndex]:null;
-    const dailyTotal=times.length>=4?times[times.length-1]:null;
+  const timeValues = (raw:string) => [...normalize(raw).matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(m=>pad(Number(m[1]))+':'+m[2]);
+  const median=(values:number[])=>{const a=[...values].sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:12;};
+  const rowGroups: { y:number; tokens:OcrToken[]; text:string }[]=[];
+  const ordered=[...tokens].sort((a,b)=>a.y-b.y||a.x-b.x);
+  for(const token of ordered){
+    let group=rowGroups.find(g=>Math.abs(g.y-token.y)<=Math.max(5,Math.min(14,token.h*0.55)));
+    if(!group){group={y:token.y,tokens:[],text:''};rowGroups.push(group);}
+    group.tokens.push(token);
+    group.y=group.tokens.reduce((sum,t)=>sum+t.y,0)/group.tokens.length;
+  }
+  for(const g of rowGroups)g.text=[...g.tokens].sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ');
+  const dateGroups=rowGroups.map(g=>({...g,date:dateFor(g.text)})).filter(g=>g.date&&g.date>=start&&g.date<=end) as (typeof rowGroups[number]&{date:string})[];
+  const dates=[...new Set(dateGroups.map(g=>g.date))];
+  if(!dates.length) return {rows:[],grand_total:'',recognizedText:result.text||'',recognizedDates:[] as string[]};
+
+  // Read the table's own column headings and use their horizontal positions.
+  // Never infer a column from the order in which OCR happens to return times.
+  const headerCandidates=rowGroups.filter(g=>/date/i.test(g.text)&&/schedule/i.test(g.text));
+  const header=headerCandidates.sort((a,b)=>a.y-b.y)[0];
+  if(!header) throw new Error('The date rows were detected, but the CCMS column headings (Date and Schedule) were not clear enough to map times safely. No values were guessed.');
+  const headerTokens=header.tokens;
+  const findX=(patterns:RegExp[],from=0)=> {
+    const found=headerTokens.filter(t=>t.x>=from&&patterns.some(p=>p.test(normalize(t.text))));
+    return found.length?Math.min(...found.map(t=>t.x)):null;
+  };
+  const dateX=findX([/^date$/]);
+  const scheduleX=findX([/^schedule$/]);
+  const hoursX=findX([/^hours?$/]);
+  const exemptX=findX([/^exempt/]);
+  const totalXs=headerTokens.filter(t=>/^total$/i.test(normalize(t.text))).map(t=>t.x).sort((a,b)=>a-b);
+  const workX=findX([/^work$/]);
+  const lunchX=findX([/^lunch$/]);
+  const breakX=findX([/^break$/]);
+  const adjustmentX=findX([/^time$/,/^adjustment$/]);
+  const bulkX=findX([/^bulk$/]);
+  const finalTotalX=totalXs.length?totalXs[totalXs.length-1]:null;
+  const medianHeight=median(tokens.map(t=>t.h));
+  const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
+  const rows:CcmsDay[]=[];
+  for(const anchor of sortedDateGroups){
+    const prev=sortedDateGroups.filter(g=>g.y<anchor.y).at(-1);
+    const next=sortedDateGroups.find(g=>g.y>anchor.y);
+    const gap=Math.min(prev?anchor.y-prev.y:Infinity,next?next.y-anchor.y:Infinity);
+    const halfBand=Number.isFinite(gap)?Math.max(medianHeight*0.8,Math.min(gap*0.42,medianHeight*2.8)):medianHeight*2;
+    const rowTokens=tokens.filter(t=>Math.abs(t.y-anchor.y)<=halfBand);
+    const xSorted=[...rowTokens].sort((a,b)=>a.x-b.x);
+    const cell=(left:number|null,right:number|null)=> {
+      if(left===null)return [] as OcrToken[];
+      return xSorted.filter(t=>t.x>=left-(medianHeight*0.2)&&(right===null||t.x<right));
+    };
+    const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
+    const rightOf=(x:number|null)=>x===null?null:boundaries.find(v=>v>x)??null;
+    const scheduleTokens=cell(scheduleX,rightOf(scheduleX));
+    const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
+    const workTokens=cell(workX,rightOf(workX));
+    const workTimes=timeValues(workTokens.map(t=>t.text).join(' '));
+    const finalTotalTokens=finalTotalX===null?[]:cell(finalTotalX,null);
+    const finalTotalTimes=timeValues(finalTotalTokens.map(t=>t.text).join(' '));
     const segments:string[]=[];
-    for(let i=0;i+1<scheduleTimes.length;i+=2) segments.push(scheduleTimes[i]+'–'+scheduleTimes[i+1]);
-    const status=/holiday|repos|day off|off day|absen/i.test(g.text)?g.text.match(/holiday|repos|day off|off day|absen/i)?.[0]||null:null;
-    rowMap.set(date,{
-      date,scheduleStart:scheduleTimes[0]||null,scheduleEnd:scheduleTimes[scheduleTimes.length-1]||null,
+    if(scheduleTimes.length===2||scheduleTimes.length===4){
+      for(let i=0;i<scheduleTimes.length;i+=2)segments.push(scheduleTimes[i]+'–'+scheduleTimes[i+1]);
+    }
+    // Only populate a value when its labelled column contains exactly one unambiguous time.
+    const worked=workTimes.length===1?workTimes[0]:null;
+    const dailyTotal=finalTotalTimes.length===1?finalTotalTimes[0]:null;
+    const status=/holiday|repos|day off|off day|absen/i.test(anchor.text)?anchor.text.match(/holiday|repos|day off|off day|absen/i)?.[0]||null:null;
+    rows.push({
+      date:anchor.date,scheduleStart:segments[0]?.split('–')[0]||null,scheduleEnd:segments[segments.length-1]?.split('–')[1]||null,
       scheduleSegments:segments,scheduledHours:null,worked,exemption:null,dailyTotal,status,
-      confidence:0.65,needsReview:true,note:'Read locally on this phone. Verify the worked time and daily total against CCMS.'
+      confidence:0,needsReview:!worked||!dailyTotal,
+      note:!worked||!dailyTotal?'The date was recognised, but one or more labelled CCMS time columns were not read unambiguously. Check the original CCMS row.':'Read from the labelled CCMS columns on this phone.'
     });
   }
-  const totalGroup=[...parsedGroups].reverse().find(g=>/grand\s*total|period\s*total|overall\s*total|total\s*hours|\btotal\b/i.test(g.text)&&g.times.length);
-  const grandTotal=totalGroup?.times[totalGroup.times.length-1]||'';
-  return { rows:[...rowMap.values()].sort((a,b)=>a.date.localeCompare(b.date)), grand_total:grandTotal, recognizedText:result.text||'' };
+  const lastDateY=Math.max(...dateGroups.map(g=>g.y));
+  const totalGroup=rowGroups.filter(g=>g.y>lastDateY&&/grand\s*total|period\s*total|overall\s*total|total\s*hours|\btotal\b/i.test(g.text)&&timeValues(g.text).length).sort((a,b)=>a.y-b.y).at(-1);
+  let grandTotal='';
+  if(totalGroup){
+    const totalTimes=timeValues(totalGroup.text);
+    if(totalTimes.length===1)grandTotal=totalTimes[0];
+  }
+  return {rows,grand_total:grandTotal,recognizedText:result.text||'',recognizedDates:dates};
 };
 
 const monthDefault = '2026-12';
@@ -127,6 +173,7 @@ export function CcmsImportPage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [period,setPeriod]=useState(monthDefault);
   const [rows,setRows]=useState<CcmsDay[]>([]);
+  const [recognizedDates,setRecognizedDates]=useState<string[]>([]);
   const [photos,setPhotos]=useState(0);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -145,10 +192,10 @@ export function CcmsImportPage() {
     const end=new Date(Date.UTC(y,m-1,22)).toISOString().slice(0,10);
     return {start,end,dates:datesBetween(start,end)};
   },[period]);
-  const seen=new Set(rows.map(r=>r.date));
+  const seen=new Set(recognizedDates);
   const missing=range.dates.filter(d=>!seen.has(d));
   const askMissing=captureFinished&&missing.length>0;
-  const extractedMinutes=rows.reduce((sum,r)=>sum+toMinutes(r.dailyTotal||r.worked),0);
+  const extractedMinutes=rows.reduce((sum,r)=>sum+(r.dailyTotal?toMinutes(r.dailyTotal):0),0);
   const diff=grandTotal?extractedMinutes-toMinutes(grandTotal):null;
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
@@ -161,7 +208,8 @@ export function CcmsImportPage() {
     const data=await imageData(file);
     const result=await parseCcmsOfflineOcr(data,range.start,range.end);
     const incoming=result.rows as CcmsDay[];
-    if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end)map.set(r.date,r);});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
+    if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end){const prior=map.get(r.date);map.set(r.date,prior?{...prior,...r,worked:r.worked||prior.worked,dailyTotal:r.dailyTotal||prior.dailyTotal,scheduleSegments:r.scheduleSegments.length?r.scheduleSegments:prior.scheduleSegments,scheduleStart:r.scheduleStart||prior.scheduleStart,scheduleEnd:r.scheduleEnd||prior.scheduleEnd,needsReview:!(r.worked||prior.worked)||!(r.dailyTotal||prior.dailyTotal)}:r);}});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
+    if(result.recognizedDates?.length)setRecognizedDates(current=>[...new Set([...current,...result.recognizedDates])]);
     if(result.grand_total){setGrandTotal(result.grand_total);setTotalPhotoDone(true);}
     if(!incoming.length&&!result.grand_total)throw new Error('The free on-device reader could not find a date row or period total in this photo. No paid API was used. Retake it closer and in focus.');
     return incoming.length;
@@ -185,7 +233,7 @@ export function CcmsImportPage() {
   };
   const submit=async()=>{
     if(!user)return;
-    if(missing.length||!totalPhotoDone||diff!==0||!lateReviewed||orderedRows.some(r=>r.needsReview||!r.worked))return;
+    if(missing.length||!totalPhotoDone||diff!==0||!lateReviewed||orderedRows.some(r=>r.needsReview||!r.worked||!r.dailyTotal))return;
     setBusy(true);setError('');
     try{
       const sb=requireSupabase();
@@ -225,12 +273,12 @@ export function CcmsImportPage() {
   };
   const setLate=(date:string,value:string)=>setLateValues(v=>({...v,[date]:value}));
   const updateRowValue=(date:string,field:'worked'|'dailyTotal',value:string)=>setRows(current=>current.map(r=>{if(r.date!==date)return r;const next={...r,[field]:value||null};const reviewed=!!next.worked&&!!next.dailyTotal;return {...next,needsReview:!reviewed,confidence:reviewed?1:r.confidence,note:reviewed?'Manually checked against CCMS.':r.note};}));
-  const ready=missing.length===0&&captureFinished&&totalPhotoDone&&diff===0&&lateReviewed&&orderedRows.length===range.dates.length&&!orderedRows.some(r=>r.needsReview||!r.worked);
+  const ready=missing.length===0&&captureFinished&&totalPhotoDone&&diff===0&&lateReviewed&&orderedRows.length===range.dates.length&&!orderedRows.some(r=>r.needsReview||!r.worked||!r.dailyTotal);
   return <main className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
     <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage and payroll</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Import your working times from CCMS</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Take photos of your CCMS records. ShiftMatch reads the dates and working times and adds them directly to your daily pointage. Your salary, bonuses and work statistics are then calculated automatically from those imported hours, without entering every day manually.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">CCMS photos → automatic pointage → payroll calculations</div><p className="mt-1 text-sm text-slate-200">Importing your CCMS records is the essential first step: it fills your daily working times and gives ShiftMatch the data needed to calculate your pay and statistics accurately.</p></div></section></div>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">1. Select the payroll month</h2>
-      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);setRows([]);setPhotos(0);setQueuedFiles([]);setAnalysisProgress(0);setAnalysisErrors([]);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
+      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);setRows([]);setRecognizedDates([]);setPhotos(0);setQueuedFiles([]);setAnalysisProgress(0);setAnalysisErrors([]);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
       <div className="rounded-xl bg-slate-950 p-3"><div className="text-xs text-slate-400">Select this exact date range in CCMS</div><div className="mt-1 text-xl font-bold tabular-nums">{range.start} → {range.end}</div><p className="text-xs text-slate-500 mt-1">Includes the previous calendar month for LLS and the 23rd–22nd TP payroll cycle.</p></div>
       <ol className="list-decimal pl-5 space-y-1 text-sm text-slate-300"><li>Set Start Date to <b>{range.start}</b> and End Date to <b>{range.end}</b> in CCMS.</li><li>Capture the table from top to bottom, picture by picture, without skipping rows.</li><li>Keep taking pictures until the full table and bottom summary have both appeared. ShiftMatch detects the period grand total automatically from any uploaded picture.</li></ol>
     </section>
@@ -252,17 +300,17 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">4. Review extracted pointage</h2>
-      <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Scheduled</th><th>Worked</th><th>Daily total</th><th>OCR check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td>{r.scheduledHours||'—'}</td><td><input aria-label={"Worked time "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.worked||""} onChange={e=>updateRowValue(r.date,"worked",e.target.value)}/></td><td><input aria-label={"Daily total "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.dailyTotal||""} onChange={e=>updateRowValue(r.date,"dailyTotal",e.target.value)}/></td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':Math.round(r.confidence*100)+'%'}</td></tr>)}</tbody></table></div>
-      {orderedRows.filter(r=>r.needsReview||!r.worked).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setCaptureFinished(false);setTotalPhotoDone(false);}} className="btn-secondary w-full">Retake unclear pictures</button>}
+      <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Scheduled</th><th>Worked</th><th>Daily total</th><th>OCR check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td>{r.scheduledHours||'—'}</td><td><input aria-label={"Worked time "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.worked||""} onChange={e=>updateRowValue(r.date,"worked",e.target.value)}/></td><td><input aria-label={"Daily total "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.dailyTotal||""} onChange={e=>updateRowValue(r.date,"dailyTotal",e.target.value)}/></td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':'Column-mapped'}</td></tr>)}</tbody></table></div>
+      {orderedRows.filter(r=>r.needsReview||!r.worked||!r.dailyTotal).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setCaptureFinished(false);setTotalPhotoDone(false);}} className="btn-secondary w-full">Retake unclear pictures</button>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">5. Manual late arrivals</h2><p className="text-sm text-slate-400">CCMS does not show the late duration on this page. Enter it separately for the dates that were late; leave the rest at 00:00.</p>
       {orderedRows.map(r=><label key={'late-'+r.date} className="flex items-center justify-between gap-3 text-sm"><span>{r.date}</span><input aria-label={'Late duration '+r.date} className="input-field w-28 text-right tabular-nums" placeholder="00:00" value={lateValues[r.date]||''} onChange={e=>setLate(r.date,e.target.value)}/></label>)}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
-      <h2 className="font-bold">6. Reconciliation & submission</h2><div className="flex justify-between text-sm"><span className="text-slate-400">Sum of extracted daily totals</span><b className="tabular-nums">{fromMinutes(extractedMinutes)}</b></div><div className="flex justify-between text-sm"><span className="text-slate-400">CCMS selected-period grand total</span><b className="tabular-nums">{grandTotal||'Not captured'}</b></div><div className="flex justify-between text-sm"><span className="text-slate-400">Difference</span><b className={diff===0?'text-emerald-300':'text-amber-300'}>{diff===null?'—':(diff>0?'+':'')+fromMinutes(diff)}</b></div>
+      <h2 className="font-bold">6. Reconciliation & submission</h2><div className="flex justify-between text-sm"><span className="text-slate-400">Sum of extracted CCMS Total-column values</span><b className="tabular-nums">{fromMinutes(extractedMinutes)}</b></div><div className="flex justify-between text-sm"><span className="text-slate-400">CCMS selected-period grand total</span><b className="tabular-nums">{grandTotal||'Not captured'}</b></div><div className="flex justify-between text-sm"><span className="text-slate-400">Difference</span><b className={diff===0?'text-emerald-300':'text-amber-300'}>{diff===null?'—':(diff>0?'+':'')+fromMinutes(diff)}</b></div>
       {error&&<p role="alert" className="rounded-lg bg-red-950/40 p-3 text-sm text-red-300">{error}</p>}{diff!==null&&diff!==0&&<div className="rounded-lg border border-amber-700/50 bg-amber-950/30 p-3"><b className="text-sm text-amber-200">The totals do not match.</b><p className="mt-1 text-xs text-slate-300">Do not submit. Review the flagged dates above. If no individual row is flagged, recapture the relevant table pictures and the final total picture so the reading can be checked again.</p><button type="button" onClick={()=>{setCaptureFinished(false);setTotalPhotoDone(false);}} className="mt-2 btn-secondary w-full">Recheck CCMS pictures</button></div>}{message&&<p role="status" className="text-sm text-emerald-300">{message}</p>}
-      {!ready&&<p className="text-xs text-amber-300">Submission is locked until every date is captured, uncertain rows are resolved, and the final CCMS grand total exactly matches.</p>}
+      {!ready&&<p className="text-xs text-amber-300">Submission is locked until every date is actually recognised in the photos, both Work and final Total columns are verified for every day, late arrivals are reviewed, and the final CCMS grand total exactly matches.</p>}
       <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={lateReviewed} onChange={e=>setLateReviewed(e.target.checked)} className="mt-0.5"/> I checked every date and entered all late arrivals manually; dates without lateness are 00:00.</label><label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" checked={reviewOpen} onChange={e=>setReviewOpen(e.target.checked)} className="mt-0.5"/> I reviewed the simplified daily results and approve saving this pointage.</label>
       <button type="button" disabled={!ready||!reviewOpen||busy||approved} onClick={()=>void submit()} className="btn-primary w-full disabled:opacity-40">{busy?'Saving…':approved?'Submitted and saved':'Confirm & submit pointage'}</button>
       {approved&&<p className="text-sm text-emerald-300">The verified records are saved online and available to the payroll simulator.</p>}
