@@ -197,6 +197,10 @@ export function parseCcmsPhoto(
 
     const blueValues = timed.filter(inBlue).flatMap(t => readTimes(t.text));
     let worked: string | null = blueValues.length === 1 ? blueValues[0] : null;
+    // CCMS greys out the blue Total when the daily worked value is 00:00.
+    // A blue cell with no visible (including faint grey) digits is therefore an explicit zero,
+    // not an unread value that should be sent back for manual entry.
+    if (blue && !blue.hasText) worked = '00:00';
     // The black Total just left of the blue column, used only as a cross-check.
     const adj = blue ? [...left].reverse().find(t => t.x > blue!.left - width * 0.12) : undefined;
     const adjValue = adj ? readTimes(adj.text).slice(-1)[0] : undefined;
@@ -261,7 +265,11 @@ export function makeBlueProbe(img: Pixels): BlueProbe {
       for (let x = l + 6; x < r - 6; x++) {
         const i = (yy * width + x) * 4;
         total++;
-        if (data[i] * 0.3 + data[i + 1] * 0.6 + data[i + 2] * 0.1 > 105) bright++;
+        const red = data[i], green = data[i + 1], blueChannel = data[i + 2];
+        const luminance = red * 0.3 + green * 0.6 + blueChannel * 0.1;
+        const chroma = Math.max(red, green, blueChannel) - Math.min(red, green, blueChannel);
+        // Neutral grey/white glyphs remain detectable even when CCMS fades 00:00 text.
+        if (luminance > 65 && chroma < 65) bright++;
       }
     }
     if (!lefts.length) return null;
