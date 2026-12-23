@@ -89,6 +89,7 @@ export async function upsertOfferAndPreferences(input: {
   endTime: string;
   dayOff1: string;
   dayOff2: string;
+  dayOff3?: string | null;
   status: 'draft' | 'published';
   notes?: string;
   pref1StartTime: string;
@@ -99,6 +100,7 @@ export async function upsertOfferAndPreferences(input: {
   pref3EndTime?: string | null;
   prefDayOff1: string;
   prefDayOff2: string;
+  prefDayOff3?: string | null;
 }) {
   const sb = requireSupabase();
   const weekEnd = addDaysISO(input.weekStart, 6);
@@ -111,6 +113,7 @@ export async function upsertOfferAndPreferences(input: {
     end_time: formatTimeHHMM(input.endTime),
     day_off_1: input.dayOff1,
     day_off_2: input.dayOff2,
+    day_off_3: input.dayOff3 || null,
     status: input.status,
     notes: input.notes?.trim() || null,
   };
@@ -144,6 +147,7 @@ export async function upsertOfferAndPreferences(input: {
     pref3_end_time: input.pref3EndTime ? formatTimeHHMM(input.pref3EndTime) : null,
     pref_day_off_1: input.prefDayOff1,
     pref_day_off_2: input.prefDayOff2,
+    pref_day_off_3: input.prefDayOff3 || null,
   };
 
   const { data: pref, error: prefErr } = await sb
