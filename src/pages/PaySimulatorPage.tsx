@@ -140,7 +140,8 @@ export function PaySimulatorPage() {
     const overtime = hs125 * s.hourlyRate * 1.25 + hs200 * s.hourlyRate * 2;
     const paidLeave = s.paidLeaveHours * s.hourlyRate; const sickLeave = s.sickLeaveHours * s.hourlyRate;
     const sunday = tpDays.filter(d=>new Date(d.date+'T12:00:00Z').getUTCDay()===0 && hours(d.worked)>0).length * 20;
-    const plannedExtraPay = Math.max(0,s.plannedExtraHours) * s.hourlyRate;\n    const gross = base + plannedExtraPay + presence + transport + attendance + flex + minutesBonus + qualityBonus + interpretation + nightBonus + overtime + paidLeave + sickLeave + sunday + s.exceptionalBonus;
+    const plannedExtraPay = Math.max(0,s.plannedExtraHours) * s.hourlyRate;
+    const gross = base + plannedExtraPay + presence + transport + attendance + flex + minutesBonus + qualityBonus + interpretation + nightBonus + overtime + paidLeave + sickLeave + sunday + s.exceptionalBonus;
     const cnss = gross * s.cnss / 100;
     const tickets = (s.ticketMode === 'auto' ? tpDays.filter(d=>d.status==='Présent' && hours(d.worked)>0).length : Math.max(0,Math.floor(s.manualTickets))) * s.ticketValue;
     const taxable = Math.max(0, gross - cnss + tickets);
