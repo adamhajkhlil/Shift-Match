@@ -60,7 +60,7 @@ test('No Schedule is explicit, but adjacent black Total never substitutes for a 
   assert.equal(rows[0].offDay, true);
   assert.equal(rows[0].worked, null, 'black adjacent Total is check-only and cannot fill the blue value');
   assert.equal(statusOf({ ...rows[0], photo: 0 }), 'Repos');
-  assert.equal(statusOf({ ...rows[1], photo: 0 }), 'Absent', 'zero blue Total means absent');
+  assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'unread blue Total cannot be guessed as present or absent');
 });
 test('unread blue text stays empty, and the other Total is not substituted', () => {
   const boxes = photo([['2030-03-01', S, '08:30']]).filter(b => b.left < 2700);
