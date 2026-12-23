@@ -11,7 +11,7 @@ import { PersonAvatar } from '../components/PersonAvatar';
 import { fetchPermanentSchedulePreferences } from '../services/scheduleService';
 
 export function OfferMarketplacePage() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
@@ -32,7 +32,7 @@ export function OfferMarketplacePage() {
     void fetchPermanentSchedulePreferences(user.id).then((p) => { if (active && p) setPreferredRanges([[p.pref1_start_time,p.pref1_end_time],[p.pref2_start_time || '',p.pref2_end_time || ''],[p.pref3_start_time || '',p.pref3_end_time || '']].filter(([a,b]) => Boolean(a && b)) as Array<[string,string]>); }).catch(() => undefined);
     const load = async () => {
       try {
-        const rows = await fetchPublishedOffers(weekStart, user.id, 28);
+        const rows = await fetchPublishedOffers(weekStart, user.id, profile?.weekly_hours ?? 40);
         if (active) { setOffers(rows); setError(null); }
       } catch (err) {
         if (active) setError(friendlyErrorMessage(err));
@@ -46,7 +46,7 @@ export function OfferMarketplacePage() {
       if (document.visibilityState === 'visible') void load();
     }, 20000);
     return () => { active = false; window.clearInterval(poll); };
-  }, [user, weekStart]);
+  }, [user, weekStart, profile?.weekly_hours]);
 
   const contactPublisher = async (offer: MarketplaceOffer) => {
     if (!offer.profile?.id) return;
@@ -130,8 +130,8 @@ export function OfferMarketplacePage() {
                   <button type="button" className="btn-secondary" disabled={contactingOffer !== null} onClick={() => void contactPublisher(offer)}>
                     {contactingOffer === offer.id ? 'Opening chat…' : 'Message Publisher'}
                   </button>
-                  <button type="button" className="btn-primary" disabled={busyOffer !== null} onClick={() => void requestSwap(offer)}>
-                    {busyOffer === offer.id ? 'Sending request…' : 'Select Offer & Request Swap'}
+                  <button type="button" className="btn-primary" disabled={busyOffer !== null || !offer.can_request_same_contract} onClick={() => void requestSwap(offer)}>
+                    {busyOffer === offer.id ? 'Sending request…' : offer.can_request_same_contract ? 'Select Offer & Request Swap' : 'Different contract — cannot select'}
                   </button>
                 </div>
               )}
