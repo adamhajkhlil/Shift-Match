@@ -55,11 +55,12 @@ test('a misread digit is flagged by the Hours column', () => {
   const [r] = parse(photo([['2030-03-01', ['13:06', '17:00', '18:00', '22:00'], '08:09']]));
   assert.ok(r.issues.length);
 });
-test('No Schedule is explicit, but adjacent black Total never substitutes for a missing blue value', () => {
+test('No Schedule is explicit and automatically zero-hour; adjacent black Total is never substituted', () => {
   const rows = parse(photo([['2030-03-01', null, '00:00'], ['2030-03-02', S, '00:00']], { showZero: false }));
   assert.equal(rows[0].offDay, true);
-  assert.equal(rows[0].worked, null, 'black adjacent Total is check-only and cannot fill the blue value');
+  assert.equal(rows[0].worked, '00:00', 'a no-schedule row is a zero-hour rest day even when the blue cell is unread');
   assert.equal(statusOf({ ...rows[0], photo: 0 }), 'Repos');
+  assert.deepEqual(rowProblems({ ...rows[0], photo: 0 }), []);
   assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'unread blue Total cannot be guessed as present or absent');
 });
 test('unread blue text stays empty, and the other Total is not substituted', () => {
@@ -95,4 +96,30 @@ test('French day-first and English month-first numeric dates are supported only 
   assert.equal(readDate('13/11/2026'), '2026-11-13');
   assert.equal(readDate('11/13/2026'), '2026-11-13');
   assert.equal(readDate('11/12/2026'), null, 'ambiguous dates are never guessed');
+});
+
+
+test('No Schedule is automatically a zero-hour rest day even when the blue Total is unread', () => {
+  const [r] = parse(photo([['2030-03-01', null, '00:00']]), () => ({ left: 2680, right: 2880, hasText: false }));
+  assert.equal(r.offDay, true);
+  assert.equal(r.worked, '00:00');
+  assert.deepEqual(rowProblems({ ...r, photo: 0 }), []);
+  assert.equal(statusOf({ ...r, photo: 0 }), 'Repos');
+});
+
+test('the four schedule values use top-left and bottom-right, including midnight start', () => {
+  const [r] = parse(photo([['2030-03-01', ['00:00', '03:00', '04:00', '09:00'], '08:00']]));
+  assert.deepEqual(r.times, ['00:00', '09:00']);
+  assert.equal(scheduledMinutes(r.times), 480);
+  assert.deepEqual(r.issues, []);
+});
+
+
+test('two OCR line boxes preserve horizontal order for the 2×2 schedule', () => {
+  const base = photo([['2030-03-01', S, '08:00']]);
+  const withoutSchedule = base.filter(b => !(b.left > 600 && b.left < 900));
+  const line = (text, y) => ({ text, left: 630, right: 810, top: y - 11, bottom: y + 11 });
+  const [r] = parse([...withoutSchedule, line('00:00 03:00', 485), line('04:00 09:00', 515)]);
+  assert.deepEqual(r.times, ['00:00', '09:00']);
+  assert.equal(scheduledMinutes(r.times), 480);
 });
