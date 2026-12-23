@@ -25,6 +25,8 @@ export function ProfileSettingsPage() {
     return saved === 'fr' || saved === 'ar' ? saved : 'en';
   });
 
+  useEffect(() => { setWeeklyHours(profile?.weekly_hours === 28 ? 28 : 40); }, [profile?.weekly_hours]);
+
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
