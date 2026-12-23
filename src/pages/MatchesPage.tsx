@@ -211,7 +211,7 @@ export function MatchesPage() {
               <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Their offered shift</div>
                 <div className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">{formatTimeHHMM(current.colleague_offer.start_time)}–{formatTimeHHMM(current.colleague_offer.end_time)}</div>
-                <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">Off: {[current.colleague_offer.day_off_1, current.colleague_offer.day_off_2, current.colleague_offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}</div>
+                <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">Off: {[current.colleague_offer.day_off_1, current.colleague_offer.day_off_2, current.colleague_offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}</div>
               </div>
               <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-4">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Your preference match</div>
