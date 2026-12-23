@@ -13,6 +13,7 @@ export function ProfileSettingsPage() {
   const [firstName, setFirstName] = useState(profile?.first_name || '');
   const [lastName, setLastName] = useState(profile?.last_name || '');
   const [phone, setPhone] = useState(profile?.phone || '');
+  const [weeklyHours, setWeeklyHours] = useState<28 | 40>(profile?.weekly_hours === 28 ? 28 : 40);
   const [showPhone, setShowPhone] = useState(Boolean(profile?.show_phone_to_colleagues));
   const [note, setNote] = useState(profile?.availability_note || '');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -45,6 +46,7 @@ export function ProfileSettingsPage() {
         phone: phone.trim() || null,
         show_phone_to_colleagues: showPhone,
         availability_note: note.trim() || null,
+        weekly_hours: weeklyHours,
         ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       });
       await refreshAuth();
@@ -89,6 +91,8 @@ export function ProfileSettingsPage() {
             Allow approved colleagues to see my phone number in the directory
           </label>
         </div>
+
+        <div className="space-y-2"><label className="label-text">Weekly contract</label><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setWeeklyHours(40)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 40 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>40 hours / week</button><button type="button" onClick={() => setWeeklyHours(28)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 28 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>28 hours / week</button></div></div>
 
         <div>
           <label className="label-text">Availability status note</label>
