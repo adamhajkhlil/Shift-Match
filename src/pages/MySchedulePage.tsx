@@ -163,6 +163,9 @@ export function MySchedulePage() {
                       {pref.pref2_start_time && pref.pref2_end_time && (
                         <div className="text-sm text-slate-700 dark:text-slate-100">Pref 2: <span className="font-semibold">{formatTimeHHMM(pref.pref2_start_time)}–{formatTimeHHMM(pref.pref2_end_time)}</span></div>
                       )}
+                      {pref.pref3_start_time && pref.pref3_end_time && (
+                        <div className="text-sm text-slate-700 dark:text-slate-100">Pref 3: <span className="font-semibold">{formatTimeHHMM(pref.pref3_start_time)}–{formatTimeHHMM(pref.pref3_end_time)}</span></div>
+                      )}
                       <div className="text-xs text-slate-600 dark:text-slate-200 mt-0.5">
                         Off: {[pref.pref_day_off_1, pref.pref_day_off_2, pref.pref_day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
                       </div>
