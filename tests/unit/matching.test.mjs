@@ -25,7 +25,7 @@ function evaluateReciprocalMatch(a, b) {
   const bOff = daySet(b.prefDayOff1,b.prefDayOff2,b.prefDayOff3);
   const aDays = overlap(aOff, daySet(b.dayOff1,b.dayOff2,b.dayOff3));
   const bDays = overlap(bOff, daySet(a.dayOff1,a.dayOff2,a.dayOff3));
-  if (!aDays || !bDays) return null;
+  if (!aDays && !bDays) return null;
   const aExact = exact(aOff, daySet(b.dayOff1,b.dayOff2,b.dayOff3));
   const bExact = exact(bOff, daySet(a.dayOff1,a.dayOff2,a.dayOff3));
   return { category: aExact && bExact && ap !== null && bp !== null ? 'great' : 'good', userAMatchedPref: ap, userBMatchedPref: bp, daysOffMatchA: aDays, daysOffMatchB: bDays };
