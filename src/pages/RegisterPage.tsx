@@ -17,6 +17,7 @@ export function RegisterPage() {
   const [firstName, setFirstName] = useState(defaultFirst);
   const [lastName, setLastName] = useState(defaultLast);
   const [phone, setPhone] = useState('');
+  const [weeklyHours, setWeeklyHours] = useState<28 | 40>(40);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +46,7 @@ export function RegisterPage() {
         lastName,
         phone,
         avatarUrl,
+        weeklyHours,
       });
       // The database trigger creates the management alert. Ask the authenticated
       // dispatcher to deliver that exact pending-registration alert to managers.
@@ -130,6 +132,8 @@ export function RegisterPage() {
           />
           <p className="mt-1 text-xs text-slate-500">Hidden from colleagues by default unless you opt in via Profile settings.</p>
         </div>
+
+        <div className="space-y-2"><label className="label-text">Weekly contract</label><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setWeeklyHours(40)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 40 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>40 hours / week</button><button type="button" onClick={() => setWeeklyHours(28)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 28 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>28 hours / week</button></div><p className="text-xs text-slate-500">You can change this later from Home, Schedule, Matches, Offers, or Profile Settings.</p></div>
 
         <button type="submit" disabled={saving} className="btn-primary w-full py-3">
           {saving ? 'Creating account…' : 'Submit for Approval'}
