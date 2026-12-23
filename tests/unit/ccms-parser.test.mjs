@@ -52,12 +52,12 @@ test('a misread digit is flagged by the Hours column', () => {
   const [r] = parse(photo([['2030-03-01', ['13:06', '17:00', '18:00', '22:00'], '08:09']]));
   assert.ok(r.issues.length);
 });
-test('day off, and a faint zero confirmed by the Total beside it', () => {
+test('No Schedule is explicit, but adjacent black Total never substitutes for a missing blue value', () => {
   const rows = parse(photo([['2030-03-01', null, '00:00'], ['2030-03-02', S, '00:00']], { showZero: false }));
   assert.equal(rows[0].offDay, true);
-  assert.equal(rows[0].worked, '00:00');
+  assert.equal(rows[0].worked, null, 'black adjacent Total is check-only and cannot fill the blue value');
   assert.equal(statusOf({ ...rows[0], photo: 0 }), 'Repos');
-  assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'the app must not guess absent or leave');
+  assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'scheduled-day status must be selected, not inferred');
 });
 test('unread blue text stays empty, and the other Total is not substituted', () => {
   const boxes = photo([['2030-03-01', S, '08:30']]).filter(b => b.left < 2700);
@@ -80,4 +80,9 @@ test('a gap filled by a second photo keeps that photo\'s warnings', () => {
 test('common OCR letter and punctuation confusions', () => {
   assert.deepEqual(readTimes('O9:OO 14.00'), ['09:00', '14:00']);
   assert.deepEqual(readTimes('24:30 99:00'), []);
+});
+test('worked time never auto-selects a day status', () => {
+  const row = { date: '2030-03-01', times: S, offDay: false, worked: '08:00', issues: [], y: 0, photo: 0 };
+  assert.equal(statusOf(row), '');
+  assert.ok(rowProblems(row).includes('Choose the status of this day'));
 });
