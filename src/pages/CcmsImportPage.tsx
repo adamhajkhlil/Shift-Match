@@ -73,7 +73,8 @@ export function CcmsImportPage() {
   const diff=grandTotal?extractedMinutes-toMinutes(grandTotal):null;
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
   const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
-  const [analysisProgress,setAnalysisProgress]=useState(0);\n  const [analysisTotal,setAnalysisTotal]=useState(0);
+  const [analysisProgress,setAnalysisProgress]=useState(0);
+  const [analysisTotal,setAnalysisTotal]=useState(0);
   const [analysisErrors,setAnalysisErrors]=useState<string[]>([]);
   const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setCaptureFinished(false);setError('');setMessage('');};
   const analyseOne=async(file:File)=>{
