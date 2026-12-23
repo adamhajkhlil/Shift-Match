@@ -146,7 +146,7 @@ export interface MatchRecord {
 }
 
 export interface EnrichedMatch extends MatchRecord {
-  colleague: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
+  colleague: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'weekly_hours'>;
   colleague_offer: WeeklyOffer;
   my_offer: WeeklyOffer;
   my_matched_pref: 1 | 2 | 3;
