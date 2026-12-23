@@ -17,14 +17,18 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const action = body.action;
     const image = body.image;
-    if (!["analyze_page", "read_grand_total"].includes(action) || typeof image !== "string" || !image.startsWith("data:image/")) {
+    if (!["analyze_page", "read_grand_total", "auto_detect"].includes(action) || typeof image !== "string" || !image.startsWith("data:image/")) {
       return json({ error: "Invalid image import request." }, 400);
     }
     if (image.length > 12_000_000) return json({ error: "Image is too large. Please use a screenshot or a smaller photo." }, 413);
     const isTotal = action === "read_grand_total";
+    const isAuto = action === "auto_detect";
+    const rowsInstruction = `Extract every visible daily row from this Teleperformance CCMS Time Detail table. Selected date range is ${body.period_start} through ${body.period_end}. Return rows:[{date:"YYYY-MM-DD",schedule_start:"HH:MM or empty",schedule_end:"HH:MM or empty",schedule_segments:["each scheduled interval as shown"],scheduled_hours:"HH:MM or empty",worked:"HH:MM or empty",exemption:"HH:MM or empty",daily_total:"HH:MM or empty",status:"plain-language status or empty",confidence:0.0,note:""}]. Read only visible rows; never invent missing dates or times. The Schedule Start Stop column may contain two intervals; preserve both in schedule_segments and use earliest start/latest end in schedule_start/end. The far-right dark-blue Total is the daily total; do not confuse it with the period grand total. Work/Work, Lunch and Break are separate columns. 'worked' should represent the actual Work total, not scheduled hours, not lunch/break, and not a daily aggregate that includes adjustments. If the actual worked figure is not legible, leave worked empty and explain in note. Read date labels carefully. Confidence is 0..1 and should be below 0.8 if any key field is uncertain.`;
     const instruction = isTotal
-      ? "Read ONLY the selected-period GRAND TOTAL displayed at the bottom/right/bottom summary of this CCMS Time Detail page. Do not return any daily total. Return JSON {grand_total: string, confidence: number, note: string}. Use HH:MM exactly. If not visible or uncertain, grand_total must be empty."
-      : `Extract every visible daily row from this Teleperformance CCMS Time Detail table. Selected date range is ${body.period_start} through ${body.period_end}. Return JSON only: {rows:[{date:"YYYY-MM-DD",schedule_start:"HH:MM or empty",schedule_end:"HH:MM or empty",schedule_segments:["each scheduled interval as shown"],scheduled_hours:"HH:MM or empty",worked:"HH:MM or empty",exemption:"HH:MM or empty",daily_total:"HH:MM or empty",status:"plain-language status or empty",confidence:0.0,note:""}],page_dates:["YYYY-MM-DD"],warnings:[]}. Read only visible rows; never invent missing dates or times. The Schedule Start Stop column may contain two intervals; preserve both in schedule_segments and use earliest start/latest end in schedule_start/end. The far-right dark-blue Total is the daily total; do not confuse it with the period grand total. Work/Work, Lunch and Break are separate columns. 'worked' should represent the actual Work total, not scheduled hours, not lunch/break, and not a daily aggregate that includes adjustments. If the actual worked figure is not legible, leave worked empty and explain in note. Read date labels carefully. Confidence is 0..1 and should be below 0.8 if any key field is uncertain.`;
+      ? "Read ONLY the selected-period GRAND TOTAL displayed in the bottom summary of this CCMS Time Detail page. Do not return any daily total. Return JSON {grand_total: string, confidence: number, note: string}. Use HH:MM exactly. If not visible or uncertain, grand_total must be empty."
+      : isAuto
+        ? `Inspect this picture and automatically classify its content. It may show daily table rows, the selected-period grand-total summary at the bottom, or both. Return JSON only: {image_type:"daily_rows"|"grand_total"|"both"|"other", grand_total:"HH:MM or empty", rows:[...]}. ${rowsInstruction} Also search the whole image for the selected-period GRAND TOTAL (the overall total for the selected date range, normally in the bottom summary). Do NOT mistake any single day's far-right dark-blue Total for the period grand total. Only fill grand_total when the overall period total is clearly visible; otherwise use an empty string. A single picture may contain both daily rows and the grand total, so return both when present. If the picture contains neither, image_type="other".`
+        : `Return JSON only: {rows:[...]}. ${rowsInstruction}`;
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -49,6 +53,8 @@ Deno.serve(async (req: Request) => {
       if (!/^\d{1,3}:\d{2}$/.test(total)) return json({ error: "The period grand total is not clearly visible. Please take a clearer picture of the bottom summary." }, 422);
       return json({ grand_total: total, confidence: Number(parsed.confidence || 0), note: String(parsed.note || "") });
     }
+    const total = String(parsed.grand_total || "");
+    const validGrandTotal = /^\d{1,3}:\d{2}$/.test(total) ? total : "";
     const rows = Array.isArray(parsed.rows) ? parsed.rows : [];
     const clean = rows.filter((r: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ""))).map((r: any) => ({
       date: String(r.date), scheduleStart: String(r.schedule_start || "") || null,
@@ -60,7 +66,16 @@ Deno.serve(async (req: Request) => {
       needsReview: Number(r.confidence || 0) < 0.8 || !r.worked,
       note: String(r.note || "") || null
     })).filter((r: any) => r.date >= body.period_start && r.date <= body.period_end);
-    return json({ rows: clean, pageDates: clean.map((r: any) => r.date), warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [] });
+    if (isAuto && !clean.length && !validGrandTotal) {
+      return json({ rows: [], grand_total: "", image_type: "other", note: "No CCMS daily rows or period grand total could be read from this picture." });
+    }
+    return json({
+      rows: clean,
+      pageDates: clean.map((r: any) => r.date),
+      grand_total: validGrandTotal,
+      image_type: isAuto ? String(parsed.image_type || (clean.length && validGrandTotal ? "both" : clean.length ? "daily_rows" : validGrandTotal ? "grand_total" : "other")) : "daily_rows",
+      warnings: Array.isArray(parsed.warnings) ? parsed.warnings : []
+    });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Could not analyse this picture. Please try again." }, 500);
   }
