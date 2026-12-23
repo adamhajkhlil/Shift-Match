@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -31,7 +31,7 @@ const parseTimeParts = (value: string) => {
 };
 const hours = (v: string) => { const { h, m } = parseTimeParts(v); return h + m / 60; };
 const mins = (v: string) => { const { h, m } = parseTimeParts(v); return h * 60 + m; };
-const timeFromMins = (n: number) => { const x = Math.max(0, Math.round(n)); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+const timeFromMins = (n: number) => { const x = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 function makeDays(): DayEntry[] {
   const result: DayEntry[] = [];
@@ -68,20 +68,21 @@ function normalizeTimeSegment(value: string, max: number) {
 function TimeField({ label, value, onChange, maxHour = 99, className = '' }: {
   label: string; value: string; onChange: (value: string) => void; maxHour?: number; className?: string;
 }) {
+  const activeSegment = useRef<'hour' | 'minute' | null>(null);
   const [hour, setHour] = useState(() => String(parseTimeParts(value).h).padStart(2, '0'));
   const [minute, setMinute] = useState(() => String(parseTimeParts(value).m).padStart(2, '0'));
   useEffect(() => {
     const parts = parseTimeParts(value);
-    setHour(String(parts.h).padStart(2, '0'));
-    setMinute(String(parts.m).padStart(2, '0'));
+    if (activeSegment.current !== 'hour') setHour(String(parts.h).padStart(2, '0'));
+    if (activeSegment.current !== 'minute') setMinute(String(parts.m).padStart(2, '0'));
   }, [value]);
   const publish = (h: string, m: string) => onChange((h || '0') + ':' + (m || '0'));
   return <label className={'block min-w-0 '+className}>
     <span className="text-[10px] uppercase text-amber-300">{label}</span>
     <div className="mt-1 flex items-center gap-1.5">
-      <input aria-label={label+' hours'} title="Hours" className="input-field py-2 text-center tabular-nums" style={{width:'3.5rem'}} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={hour} onFocus={e=>e.currentTarget.select()} onChange={e=>{const next=e.target.value.replace(/\\D/g,'').slice(0,2);setHour(next);publish(next,minute);}} onBlur={()=>{const next=normalizeTimeSegment(hour,maxHour);setHour(next);publish(next,minute);}}/>
+      <input aria-label={label+' hours'} title="Hours" className="input-field py-2 text-center tabular-nums" style={{width:'3.5rem'}} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={hour} onFocus={e=>{activeSegment.current='hour';e.currentTarget.select();}} onChange={e=>{const next=e.target.value.replace(/\\D/g,'').slice(0,2);setHour(next);publish(next,minute);}} onBlur={()=>{const next=normalizeTimeSegment(hour,maxHour);setHour(next);publish(next,minute);activeSegment.current=null;}}/>
       <span className="font-bold text-slate-300">:</span>
-      <input aria-label={label+' minutes'} title="Minutes" className="input-field py-2 text-center tabular-nums" style={{width:'3.5rem'}} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={minute} onFocus={e=>e.currentTarget.select()} onChange={e=>{const next=e.target.value.replace(/\\D/g,'').slice(0,2);setMinute(next);publish(hour,next);}} onBlur={()=>{const next=normalizeTimeSegment(minute,59);setMinute(next);publish(hour,next);}}/>
+      <input aria-label={label+' minutes'} title="Minutes" className="input-field py-2 text-center tabular-nums" style={{width:'3.5rem'}} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={minute} onFocus={e=>{activeSegment.current='minute';e.currentTarget.select();}} onChange={e=>{const next=e.target.value.replace(/\\D/g,'').slice(0,2);setMinute(next);publish(hour,next);}} onBlur={()=>{const next=normalizeTimeSegment(minute,59);setMinute(next);publish(hour,next);activeSegment.current=null;}}/>
     </div>
   </label>;
 }
@@ -91,11 +92,11 @@ function firstAvailableDayOfWeek(days: DayEntry[], date: string) {
 }
 function weekKey(date: string) { const d=new Date(date+'T12:00:00Z'); const day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day); return iso(d); }
 function isNationalHoliday(date: string) { return ['2026-03-20','2026-03-21','2026-05-27','2026-05-28','2026-05-01','2026-07-25','2026-08-25','2026-12-17'].includes(date); }
-function scheduledWorkMinutes(day: DayEntry) { const [sh,sm]=(day.shiftStart||'08:00').split(':').map(Number); const [eh,em]=(day.shiftEnd||'17:00').split(':').map(Number); let span=eh*60+em-(sh*60+sm); if(span<0) span+=1440; return Math.max(0,span-60); }
+function scheduledWorkMinutes(day: DayEntry) { const {h:sh,m:sm}=parseTimeParts(day.shiftStart||'08:00'); const {h:eh,m:em}=parseTimeParts(day.shiftEnd||'17:00'); let span=eh*60+em-(sh*60+sm); if(span<0) span+=1440; return Math.max(0,span-60); }
 function automaticOvertime(day: DayEntry) { return day.status==='Présent' ? Math.max(0,mins(day.worked)-scheduledWorkMinutes(day))/60 : 0; }
 function automaticNightHours(day: DayEntry) {
  if(day.status!=='Présent'||mins(day.worked)<=0)return 0;
- const [sh,sm]=(day.shiftStart||'08:00').split(':').map(Number); const [eh,em]=(day.shiftEnd||'17:00').split(':').map(Number);
+ const {h:sh,m:sm}=parseTimeParts(day.shiftStart||'08:00'); const {h:eh,m:em}=parseTimeParts(day.shiftEnd||'17:00');
  const start=sh*60+sm+mins(day.delay); let end=eh*60+em; if(end<=sh*60+sm)end+=1440;
  const breakStart=sh*60+sm+240, breakEnd=breakStart+60;
  const actualEnd=Math.min(end,start+mins(day.worked)+60); let total=0;
