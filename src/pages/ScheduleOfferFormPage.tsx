@@ -13,12 +13,14 @@ import {
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function ScheduleOfferFormPage() {
-  const { user, settings } = useAuth();
+  const { user, settings, profile } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
-  const expectedSpan = settings?.shift_span_minutes ?? 540;
-  const breakMins = settings?.break_duration_minutes ?? 60;
+  const weeklyHours = profile?.weekly_hours === 28 ? 28 : 40;
+  const expectedSpan = weeklyHours === 28 ? 420 : (settings?.shift_span_minutes ?? 540);
+  const breakMins = weeklyHours === 28 ? 0 : (settings?.break_duration_minutes ?? 60);
+  const requiredDaysOff = weeklyHours === 28 ? 3 : 2;
 
   const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
   const [offerId, setOfferId] = useState<string | undefined>(undefined);
@@ -26,6 +28,7 @@ export function ScheduleOfferFormPage() {
   const [endTime, setEndTime] = useState('22:00');
   const [dayOff1, setDayOff1] = useState('');
   const [dayOff2, setDayOff2] = useState('');
+  const [dayOff3, setDayOff3] = useState('');
   const [notes, setNotes] = useState('');
 
   const [pref1Start, setPref1Start] = useState('09:00');
@@ -38,6 +41,7 @@ export function ScheduleOfferFormPage() {
   const [pref3End, setPref3End] = useState('23:00');
   const [prefDayOff1, setPrefDayOff1] = useState('');
   const [prefDayOff2, setPrefDayOff2] = useState('');
+  const [prefDayOff3, setPrefDayOff3] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +58,7 @@ export function ScheduleOfferFormPage() {
         setEndTime(formatTimeHHMM(existing.end_time));
         setDayOff1(existing.day_off_1);
         setDayOff2(existing.day_off_2);
+        setDayOff3(existing.day_off_3 || '');
         setNotes(existing.notes || '');
         const p = preferences.find((pr) => pr.offer_id === existing.id);
         if (p) {
@@ -67,17 +72,20 @@ export function ScheduleOfferFormPage() {
           if (p.pref3_end_time) setPref3End(formatTimeHHMM(p.pref3_end_time));
           setPrefDayOff1(p.pref_day_off_1);
           setPrefDayOff2(p.pref_day_off_2);
+          setPrefDayOff3(p.pref_day_off_3 || '');
         }
       } else {
         setOfferId(undefined);
         const days = getWeekDays(weekStart);
         setDayOff1(days[5].iso); // Saturday default
         setDayOff2(days[6].iso); // Sunday default
+        setDayOff3(weeklyHours === 28 ? days[4].iso : '');
         setPrefDayOff1(days[5].iso);
         setPrefDayOff2(days[6].iso);
+        setPrefDayOff3(weeklyHours === 28 ? days[4].iso : '');
       }
     });
-  }, [user, weekStart]);
+  }, [user, weekStart, weeklyHours]);
 
   const offerValidation = validateShiftSpan(startTime, endTime, expectedSpan, breakMins);
   const pref1Validation = validateShiftSpan(pref1Start, pref1End, expectedSpan, breakMins);
@@ -94,15 +102,15 @@ export function ScheduleOfferFormPage() {
     setError(null);
 
     if (!offerValidation.valid) return setError(`Current offer: ${offerValidation.error}`);
-    const offDaysCheck = validateDaysOff(weekStart, dayOff1, dayOff2);
-    if (!offDaysCheck.valid) return setError(`Current offer: ${offDaysCheck.error}`);
+    const selectedOffDays = [dayOff1, dayOff2, ...(requiredDaysOff === 3 ? [dayOff3] : [])];
+    if (selectedOffDays.some((day) => !day) || new Set(selectedOffDays).size !== requiredDaysOff || selectedOffDays.some((day) => !weekDays.some((d) => d.iso === day))) return setError(`Choose exactly ${requiredDaysOff} different days off within this week.`);
 
     if (!pref1Validation.valid) return setError(`Preference 1: ${pref1Validation.error}`);
     if (enablePref2 && !pref2Validation.valid) return setError(`Preference 2: ${pref2Validation.error}`);
     if (enablePref3 && !pref3Validation.valid) return setError(`Preference 3: ${pref3Validation.error}`);
 
-    const prefDaysCheck = validateDaysOff(weekStart, prefDayOff1, prefDayOff2);
-    if (!prefDaysCheck.valid) return setError(`Preferred days off: ${prefDaysCheck.error}`);
+    const selectedPrefOffDays = [prefDayOff1, prefDayOff2, ...(requiredDaysOff === 3 ? [prefDayOff3] : [])];
+    if (selectedPrefOffDays.some((day) => !day) || new Set(selectedPrefOffDays).size !== requiredDaysOff || selectedPrefOffDays.some((day) => !weekDays.some((d) => d.iso === day))) return setError(`Choose exactly ${requiredDaysOff} different preferred days off within this week.`);
 
     setSaving(true);
     try {
@@ -114,6 +122,7 @@ export function ScheduleOfferFormPage() {
         endTime,
         dayOff1,
         dayOff2,
+        dayOff3: requiredDaysOff === 3 ? dayOff3 : null,
         status,
         notes,
         pref1StartTime: pref1Start,
@@ -124,6 +133,7 @@ export function ScheduleOfferFormPage() {
         pref3EndTime: enablePref3 ? pref3End : null,
         prefDayOff1,
         prefDayOff2,
+        prefDayOff3: requiredDaysOff === 3 ? prefDayOff3 : null,
       });
       navigate(status === 'published' ? `/matches?week=${weekStart}` : '/schedule');
     } catch (err) {
@@ -138,7 +148,7 @@ export function ScheduleOfferFormPage() {
       <div>
         <h1 className="text-2xl font-bold">{offerId ? 'Edit Weekly Schedule Offer' : 'Create Weekly Schedule Offer'}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Every shift must span exactly {(expectedSpan / 60).toFixed(0)} hours total, including a {breakMins}-minute break. Overnight shifts (e.g., 22:00–07:00) are supported.
+          {weeklyHours === 28 ? '28h contract: four 7-hour shifts, no lunch break, and three days off.' : `40h contract: five 8-hour paid shifts, with a 1-hour break (9-hour shift span) and two days off.`} Choose your days off separately for each week. Overnight shifts are supported.
         </p>
       </div>
 
@@ -156,7 +166,7 @@ export function ScheduleOfferFormPage() {
       <div className="card p-5 space-y-4">
         <div>
           <h2 className="text-base font-bold">A. Current Schedule (My Offer)</h2>
-          <p className="text-xs text-slate-500">The schedule you currently have and are willing to trade for this entire week.</p>
+          <p className="text-xs text-slate-500">The schedule you currently have and are willing to trade for this entire week. The same shift time applies on every working day.</p>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -187,6 +197,12 @@ export function ScheduleOfferFormPage() {
               {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
             </select>
           </div>
+          {requiredDaysOff === 3 && <div>
+            <label className="label-text" htmlFor="dayOff3">Day off 3</label>
+            <select id="dayOff3" className="input-field" value={dayOff3} onChange={(e) => setDayOff3(e.target.value)} required>
+              {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
+            </select>
+          </div>}
         </div>
 
         <div>
@@ -256,6 +272,12 @@ export function ScheduleOfferFormPage() {
               {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
             </select>
           </div>
+          {requiredDaysOff === 3 && <div>
+            <label className="label-text" htmlFor="prefDayOff3">Preferred day off 3</label>
+            <select id="prefDayOff3" className="input-field" value={prefDayOff3} onChange={(e) => setPrefDayOff3(e.target.value)} required>
+              {weekDays.map((d) => <option key={d.iso} value={d.iso}>{d.dayName} ({d.iso})</option>)}
+            </select>
+          </div>}
         </div>
       </div>
 
