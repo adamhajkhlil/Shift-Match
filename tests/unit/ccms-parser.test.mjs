@@ -113,3 +113,13 @@ test('the four schedule values use top-left and bottom-right, including midnight
   assert.equal(scheduledMinutes(r.times), 480);
   assert.deepEqual(r.issues, []);
 });
+
+
+test('two OCR line boxes preserve horizontal order for the 2×2 schedule', () => {
+  const base = photo([['2030-03-01', S, '08:00']]);
+  const withoutSchedule = base.filter(b => !(b.left > 600 && b.left < 900));
+  const line = (text, y) => ({ text, left: 630, right: 810, top: y - 11, bottom: y + 11 });
+  const [r] = parse([...withoutSchedule, line('00:00 03:00', 485), line('04:00 09:00', 515)]);
+  assert.deepEqual(r.times, ['00:00', '09:00']);
+  assert.equal(scheduledMinutes(r.times), 480);
+});
