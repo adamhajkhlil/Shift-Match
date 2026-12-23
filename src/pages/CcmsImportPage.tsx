@@ -322,7 +322,7 @@ export function CcmsImportPage() {
       {orderedRows.map(r => {
         const problems = rowProblems(r);
         return <div key={r.date} className={'rounded-lg border p-2 text-xs space-y-2 ' + (problems.length ? 'border-amber-700 bg-amber-950/20' : 'border-slate-800')}>
-          <div className="flex justify-between gap-2"><b className="tabular-nums">{r.date}</b><span className={problems.length ? 'text-amber-300' : 'text-emerald-300'}>{problems.length ? 'Check needed' : r.offDay ? 'Day off' : 'OK'}</span></div>
+          <div className="flex justify-between gap-2"><b className="tabular-nums">{r.date}</b><span className={problems.length ? 'text-amber-300' : 'text-emerald-300'}>{problems.length ? 'Check needed' : 'Reviewed'}</span></div>
           <div className="grid grid-cols-[1fr_5rem] gap-2">
             <input aria-label={'Schedule ' + r.date} className="input-field text-xs" placeholder={r.offDay ? 'No Schedule' : '09:00 18:00'} value={r.scheduleText ?? r.times.join(' ')} onChange={e => { const value=e.target.value; const off=/no\s*schedule|sans\s*horaire|repos/i.test(value); const t = readTimes(value); patchRow(r.date, { scheduleText: value, times: t.length === 2 ? t : [], offDay: off, issues: r.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) }); }} />
             <input aria-label={'Blue Total ' + r.date} className="input-field text-xs" placeholder="HH:MM" value={r.worked || ''} onChange={e => patchRow(r.date, { worked: e.target.value || null, issues: r.issues.filter(i => !/Blue Total|Worked time/.test(i)) })} />
