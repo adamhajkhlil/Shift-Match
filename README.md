@@ -1,6 +1,6 @@
 # ShiftMatch — Complete Rotating Schedule Exchange PWA
 
-ShiftMatch is a mobile-first Progressive Web Application (PWA) built for colleagues working rotating weekly schedules (Monday–Sunday, `Africa/Tunis` default timezone). Employees publish their current 9-hour shift offer (including 1-hour break) and up to two preferred schedules, automatically discover reciprocal **Great Matches** and **Good Matches**, chat in real time, and obtain supervisor approval for swaps.
+ShiftMatch is a mobile-first Progressive Web Application (PWA) built for colleagues working rotating weekly schedules (Monday–Sunday, `Africa/Tunis` default timezone). 40-hour employees publish five 9-hour shift spans (8 paid hours plus a 1-hour break) and two days off; 28-hour employees publish four 7-hour shifts with no lunch break and three days off. Employees can set up to three preferred shift times and weekly days off, then discover same-contract **Perfect Matches** and **Good Matches**, chat in real time, and obtain supervisor approval for swaps.
 
 ## Zero-Cost Architecture
 
