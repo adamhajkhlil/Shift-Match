@@ -1,30 +1,33 @@
 /**
- * Reciprocal Schedule Matching Engine (TypeScript mirror of PostgreSQL SQL logic)
- * Used strictly for testing/display helpers; PostgreSQL recompute_matches_for_week()
- * is the authoritative source of truth in production.
+ * TypeScript mirror of the contract-aware PostgreSQL matching engine.
+ * PostgreSQL recompute_matches_for_week() remains authoritative in production.
  */
-
 export interface MatchCandidate {
   userId: string;
+  weeklyHours?: 28 | 40;
   accountStatus: 'pending' | 'approved' | 'rejected' | 'suspended';
   weekStart: string;
   offerStatus: 'draft' | 'published' | 'matched' | 'pending_swap' | 'completed' | 'withdrawn';
-  startTime: string; // HH:MM
-  endTime: string;   // HH:MM
-  dayOff1: string;   // YYYY-MM-DD
-  dayOff2: string;   // YYYY-MM-DD
+  startTime: string;
+  endTime: string;
+  dayOff1: string;
+  dayOff2: string;
+  dayOff3?: string | null;
   pref1StartTime: string;
   pref1EndTime: string;
   pref2StartTime?: string | null;
   pref2EndTime?: string | null;
+  pref3StartTime?: string | null;
+  pref3EndTime?: string | null;
   prefDayOff1: string;
   prefDayOff2: string;
+  prefDayOff3?: string | null;
 }
 
 export interface MatchEvaluation {
   category: 'great' | 'good';
-  userAMatchedPref: 1 | 2;
-  userBMatchedPref: 1 | 2;
+  userAMatchedPref: 1 | 2 | 3 | null;
+  userBMatchedPref: 1 | 2 | 3 | null;
   daysOffMatchA: boolean;
   daysOffMatchB: boolean;
 }
@@ -34,22 +37,39 @@ function normTime(t: string): string {
   return `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
 }
 
-export function daysOffMatchExact(a1: string, a2: string, b1: string, b2: string): boolean {
-  return (a1 === b1 && a2 === b2) || (a1 === b2 && a2 === b1);
+function days(values: Array<string | null | undefined>): string[] {
+  return values.filter((value): value is string => Boolean(value));
 }
 
-/**
- * Evaluates whether two candidates form a valid reciprocal match.
- * Returns null if no valid reciprocal match exists.
- */
+export function daysOffMatchExact(
+  a1: string, a2: string, b1: string, b2: string,
+  a3?: string | null, b3?: string | null,
+): boolean {
+  const a = days([a1, a2, a3]).sort();
+  const b = days([b1, b2, b3]).sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function daysOffOverlap(a: Array<string | null | undefined>, b: Array<string | null | undefined>): boolean {
+  const offered = new Set(days(b));
+  return days(a).some((value) => offered.has(value));
+}
+
+function matchedPreference(candidate: MatchCandidate, start: string, end: string): 1 | 2 | 3 | null {
+  for (const [index, from, to] of [
+    [1, candidate.pref1StartTime, candidate.pref1EndTime],
+    [2, candidate.pref2StartTime, candidate.pref2EndTime],
+    [3, candidate.pref3StartTime, candidate.pref3EndTime],
+  ] as const) {
+    if (from && to && normTime(from) === start && normTime(to) === end) return index;
+  }
+  return null;
+}
+
 export function evaluateReciprocalMatch(a: MatchCandidate, b: MatchCandidate): MatchEvaluation | null {
-  // Never match same user with themselves
-  if (a.userId === b.userId) return null;
-  // Never match different weeks
-  if (a.weekStart !== b.weekStart) return null;
-  // Never match unapproved or suspended accounts
+  if (a.userId === b.userId || a.weekStart !== b.weekStart) return null;
   if (a.accountStatus !== 'approved' || b.accountStatus !== 'approved') return null;
-  // Never match draft, withdrawn, pending_swap, or completed offers
+  if ((a.weeklyHours ?? 40) !== (b.weeklyHours ?? 40)) return null;
   const eligible = new Set(['published', 'matched']);
   if (!eligible.has(a.offerStatus) || !eligible.has(b.offerStatus)) return null;
 
@@ -57,47 +77,18 @@ export function evaluateReciprocalMatch(a: MatchCandidate, b: MatchCandidate): M
   const aEnd = normTime(a.endTime);
   const bStart = normTime(b.startTime);
   const bEnd = normTime(b.endTime);
+  const userAMatchedPref = matchedPreference(a, bStart, bEnd);
+  const userBMatchedPref = matchedPreference(b, aStart, aEnd);
 
-  // Check A's preference priority (Pref 1 > Pref 2) against B's offered working hours
-  let userAMatchedPref: 1 | 2 | null = null;
-  if (normTime(a.pref1StartTime) === bStart && normTime(a.pref1EndTime) === bEnd) {
-    userAMatchedPref = 1;
-  } else if (
-    a.pref2StartTime &&
-    a.pref2EndTime &&
-    normTime(a.pref2StartTime) === bStart &&
-    normTime(a.pref2EndTime) === bEnd
-  ) {
-    userAMatchedPref = 2;
-  }
+  const aOff = [a.prefDayOff1, a.prefDayOff2, a.prefDayOff3];
+  const bOff = [b.prefDayOff1, b.prefDayOff2, b.prefDayOff3];
+  const daysOffMatchA = daysOffOverlap(aOff, [b.dayOff1, b.dayOff2, b.dayOff3]);
+  const daysOffMatchB = daysOffOverlap(bOff, [a.dayOff1, a.dayOff2, a.dayOff3]);
+  if (!daysOffMatchA || !daysOffMatchB) return null;
 
-  // Check B's preference priority (Pref 1 > Pref 2) against A's offered working hours
-  let userBMatchedPref: 1 | 2 | null = null;
-  if (normTime(b.pref1StartTime) === aStart && normTime(b.pref1EndTime) === aEnd) {
-    userBMatchedPref = 1;
-  } else if (
-    b.pref2StartTime &&
-    b.pref2EndTime &&
-    normTime(b.pref2StartTime) === aStart &&
-    normTime(b.pref2EndTime) === aEnd
-  ) {
-    userBMatchedPref = 2;
-  }
+  const exactA = daysOffMatchExact(a.prefDayOff1, a.prefDayOff2, b.dayOff1, b.dayOff2, a.prefDayOff3, b.dayOff3);
+  const exactB = daysOffMatchExact(b.prefDayOff1, b.prefDayOff2, a.dayOff1, a.dayOff2, b.prefDayOff3, a.dayOff3);
+  const category = exactA && exactB && userAMatchedPref !== null && userBMatchedPref !== null ? 'great' : 'good';
 
-  // Reciprocal requirement: BOTH must match hours
-  if (userAMatchedPref === null || userBMatchedPref === null) {
-    return null;
-  }
-
-  // Both preferred days off must match the colleague's offered days off for GREAT MATCH
-  const daysOffMatchA = daysOffMatchExact(a.prefDayOff1, a.prefDayOff2, b.dayOff1, b.dayOff2);
-  const daysOffMatchB = daysOffMatchExact(b.prefDayOff1, b.prefDayOff2, a.dayOff1, a.dayOff2);
-
-  return {
-    category: daysOffMatchA && daysOffMatchB ? 'great' : 'good',
-    userAMatchedPref,
-    userBMatchedPref,
-    daysOffMatchA,
-    daysOffMatchB,
-  };
+  return { category, userAMatchedPref, userBMatchedPref, daysOffMatchA, daysOffMatchB };
 }
