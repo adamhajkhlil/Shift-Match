@@ -4,7 +4,7 @@ export function MatchBadge({ category }: { category: MatchCategory }) {
   if (category === 'great') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-        ● Great Match
+        ● Perfect Match
       </span>
     );
   }
