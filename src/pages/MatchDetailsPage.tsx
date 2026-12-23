@@ -78,7 +78,7 @@ export function MatchDetailsPage() {
               {formatTimeHHMM(match.my_offer.start_time)}–{formatTimeHHMM(match.my_offer.end_time)}
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
-              Off: {[match.my_offer.day_off_1, match.my_offer.day_off_2, match.my_offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
+              Off: {[match.my_offer.day_off_1, match.my_offer.day_off_2, match.my_offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
             </div>
           </div>
 
@@ -88,7 +88,7 @@ export function MatchDetailsPage() {
               {formatTimeHHMM(match.colleague_offer.start_time)}–{formatTimeHHMM(match.colleague_offer.end_time)}
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
-              Off: {[match.colleague_offer.day_off_1, match.colleague_offer.day_off_2, match.colleague_offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
+              Off: {[match.colleague_offer.day_off_1, match.colleague_offer.day_off_2, match.colleague_offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
             </div>
           </div>
         </div>
