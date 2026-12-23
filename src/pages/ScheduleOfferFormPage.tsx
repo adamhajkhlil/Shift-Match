@@ -12,13 +12,13 @@ import {
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function ScheduleOfferFormPage() {
-  const { user, settings, profile } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
   const weeklyHours = profile?.weekly_hours === 28 ? 28 : 40;
-  const expectedSpan = weeklyHours === 28 ? 420 : (settings?.shift_span_minutes ?? 540);
-  const breakMins = weeklyHours === 28 ? 0 : (settings?.break_duration_minutes ?? 60);
+  const expectedSpan = weeklyHours === 28 ? 420 : 540;
+  const breakMins = weeklyHours === 28 ? 0 : 60;
   const requiredDaysOff = weeklyHours === 28 ? 3 : 2;
 
   const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
