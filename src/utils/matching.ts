@@ -84,7 +84,7 @@ export function evaluateReciprocalMatch(a: MatchCandidate, b: MatchCandidate): M
   const bOff = [b.prefDayOff1, b.prefDayOff2, b.prefDayOff3];
   const daysOffMatchA = daysOffOverlap(aOff, [b.dayOff1, b.dayOff2, b.dayOff3]);
   const daysOffMatchB = daysOffOverlap(bOff, [a.dayOff1, a.dayOff2, a.dayOff3]);
-  if (!daysOffMatchA || !daysOffMatchB) return null;
+  if (!daysOffMatchA && !daysOffMatchB) return null;
 
   const exactA = daysOffMatchExact(a.prefDayOff1, a.prefDayOff2, b.dayOff1, b.dayOff2, a.prefDayOff3, b.dayOff3);
   const exactB = daysOffMatchExact(b.prefDayOff1, b.prefDayOff2, a.dayOff1, a.dayOff2, b.prefDayOff3, a.dayOff3);
