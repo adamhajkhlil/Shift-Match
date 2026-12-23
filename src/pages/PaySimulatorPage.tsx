@@ -157,13 +157,15 @@ export function PaySimulatorPage() {
   }, [user?.id]);
   useEffect(() => {
     if (!cloudReady || !user?.id || !supabase) return;
+    const client = supabase;
+    const accountId = user.id;
     setSaved(false);
     const timer = window.setTimeout(async () => {
       const periodStart = state.period + '-01';
       const lastDay = new Date(Number(state.period.slice(0,4)), Number(state.period.slice(5,7)), 0).getDate();
       const periodEnd = state.period + '-' + String(lastDay).padStart(2, '0');
-      const { error } = await supabase.from('pay_simulator_months').upsert({
-        user_id: user.id, period_key: state.period, period_start: periodStart,
+      const { error } = await client.from('pay_simulator_months').upsert({
+        user_id: accountId, period_key: state.period, period_start: periodStart,
         period_end: periodEnd, payload: state, updated_at: new Date().toISOString()
       }, { onConflict: 'user_id,period_key' });
       if (error) { setCloudError('Cloud save failed: ' + error.message); setSaved(false); }
