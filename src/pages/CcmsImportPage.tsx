@@ -154,15 +154,43 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     // table headings. Search the heading area immediately above the first
     // dated row, not only tokens strictly above its baseline.
     const headerTokens=tokens.filter(t=>t.y<=firstDateY+headerBand);
-    // Keep label normalisation separate from time/date OCR normalisation:
-    // the latter intentionally maps I/l to 1 and was corrupting "Schedule".
-    const label=(value:string)=>value.toLocaleLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z]/g,'');
+    // Use both individual word boxes and complete ML Kit text lines. The
+    // element-level OCR can split or misread a heading even when line.text
+    // contains the complete word (e.g. "Schedule Start Stop").
+    const headerLabelTokens:OcrToken[]=[...headerTokens];
+    for(const block of result.blocks||[]){
+      for(const line of block.lines||[]){
+        const b=line.boundingBox;
+        if(!b||!line.text)continue;
+        const y=(b.top+b.bottom)/2;
+        if(y<=firstDateY+headerBand)headerLabelTokens.push({text:line.text,x:(b.left+b.right)/2,y,h:Math.max(1,b.bottom-b.top)});
+      }
+    }
+    // Keep label normalisation separate from time/date OCR normalisation.
+    // Correct common OCR substitutions only for heading text.
+    const label=(value:string)=>value.toLocaleLowerCase().normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g,'').replace(/0/g,'o').replace(/1/g,'l')
+      .replace(/5/g,'s').replace(/[^a-z]/g,'');
+    const distance=(a:string,b:string)=>{
+      const prev=Array.from({length:b.length+1},(_,i)=>i);
+      for(let i=1;i<=a.length;i++){
+        let diagonal=prev[0];prev[0]=i;
+        for(let j=1;j<=b.length;j++){
+          const above=prev[j];
+          prev[j]=Math.min(prev[j]+1,prev[j-1]+1,diagonal+(a[i-1]===b[j-1]?0:1));
+          diagonal=above;
+        }
+      }
+      return prev[b.length];
+    };
     const hasAny=(value:string,aliases:string[])=>{
       const cleaned=label(value);
-      return aliases.some(alias=>cleaned===alias||cleaned.startsWith(alias)||cleaned.includes(alias));
+      if(!cleaned)return false;
+      return aliases.some(alias=>cleaned===alias||cleaned.startsWith(alias)||cleaned.includes(alias)||
+        (alias.length>=6&&cleaned.length>=alias.length-1&&cleaned.length<=alias.length+2&&distance(cleaned.slice(0,alias.length),alias)<=1));
     };
-    const dateCandidates=headerTokens.filter(t=>hasAny(t.text,['date','jour','fecha']));
-    const scheduleCandidates=headerTokens.filter(t=>hasAny(t.text,['schedule','horaire','planning','programme','plagehoraire']));
+    const dateCandidates=headerLabelTokens.filter(t=>hasAny(t.text,['date','jour','fecha']));
+    const scheduleCandidates=headerLabelTokens.filter(t=>hasAny(t.text,['schedule','horaire','planning','programme','plagehoraire']));
     if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date/Jour and Schedule/Horaire). The heading words were not recognised clearly enough; no values were guessed.');
     const findX=(aliases:string[],from=0)=> {
       const found=headerTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
