@@ -22,7 +22,8 @@
     "@capacitor/browser": "^6.0.2",
     "@capacitor/local-notifications": "^6.1.0",
     "@capacitor/preferences": "^6.0.2",
-    "@capacitor/push-notifications": "^6.0.2"
+    "@capacitor/push-notifications": "^6.0.2",
+    "@capacitor/camera": "^6.0.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.1",
