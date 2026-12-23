@@ -56,7 +56,7 @@ function historicalIrpp(gross: number) {
 }
 function isMonday(date: string) { return new Date(date+'T12:00:00Z').getUTCDay() === 1; }
 function weekKey(date: string) { const d=new Date(date+'T12:00:00Z'); const day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day); return iso(d); }
-function isNationalHoliday(date: string) { return ['2026-01-01','2026-03-20','2026-03-21','2026-03-22','2026-04-09','2026-05-01','2026-05-27','2026-05-28','2026-07-25','2026-08-13','2026-10-15','2026-12-17'].includes(date); }
+function isNationalHoliday(date: string) { return ['2026-03-20','2026-03-21','2026-05-27','2026-05-28','2026-05-01','2026-07-25','2026-08-25','2026-12-17'].includes(date); }
 function scheduledWorkMinutes(day: DayEntry) { const [sh,sm]=(day.shiftStart||'08:00').split(':').map(Number); const [eh,em]=(day.shiftEnd||'17:00').split(':').map(Number); let span=eh*60+em-(sh*60+sm); if(span<0) span+=1440; return Math.max(0,span-60); }
 function automaticOvertime(day: DayEntry) { return day.status==='Présent' ? Math.max(0,mins(day.worked)-scheduledWorkMinutes(day))/60 : 0; }
 function automaticNightHours(day: DayEntry) {
