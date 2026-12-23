@@ -94,7 +94,7 @@ const clearCcmsPhotos = async() => {
 
 type OcrToken = { text: string; x: number; y: number; h: number };
 type CcmsColumnLayout = { dateX:number; scheduleX:number; hoursX:number|null; exemptX:number|null; totalXs:number[]; workX:number|null; lunchX:number|null; breakX:number|null; adjustmentX:number|null; bulkX:number|null };
-const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, knownLayout?: CcmsColumnLayout | null) => {
+const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, knownLayout?: CcmsColumnLayout | null, isLastPhoto = false) => {
   const base64 = dataUrl.split(',')[1];
   if (!base64) throw new Error('Could not prepare this photo for free on-device reading.');
   const result = await CapacitorPluginMlKitTextRecognition.detectText({ base64Image: base64 });
@@ -163,7 +163,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
         const b=line.boundingBox;
         if(!b||!line.text)continue;
         const y=(b.top+b.bottom)/2;
-        if(y<=firstDateY+headerBand)headerLabelTokens.push({text:line.text,x:(b.left+b.right)/2,y,h:Math.max(1,b.bottom-b.top)});
+        if(y<=firstDateY+headerBand)headerLabelTokens.push({text:line.text,x:b.left,y,h:Math.max(1,b.bottom-b.top)});
       }
     }
     // Keep label normalisation separate from time/date OCR normalisation.
@@ -189,11 +189,16 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
       return aliases.some(alias=>cleaned===alias||cleaned.startsWith(alias)||cleaned.includes(alias)||
         (alias.length>=6&&cleaned.length>=alias.length-1&&cleaned.length<=alias.length+2&&distance(cleaned.slice(0,alias.length),alias)<=1));
     };
-    const dateCandidates=headerLabelTokens.filter(t=>hasAny(t.text,['date','jour','fecha']));
-    const scheduleCandidates=headerLabelTokens.filter(t=>hasAny(t.text,['schedule','horaire','planning','programme','plagehoraire']));
+    const findHeading=(aliases:string[])=>{
+      const wordMatches=headerTokens.filter(t=>hasAny(t.text,aliases));
+      return wordMatches.length?wordMatches:headerLabelTokens.filter(t=>hasAny(t.text,aliases));
+    };
+    const dateCandidates=findHeading(['date','jour','fecha']);
+    const scheduleCandidates=findHeading(['schedule','horaire','planning','programme','plagehoraire']);
     if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date/Jour and Schedule/Horaire). The heading words were not recognised clearly enough; no values were guessed.');
     const findX=(aliases:string[],from=0)=> {
-      const found=headerLabelTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
+      const wordMatches=headerTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
+      const found=wordMatches.length?wordMatches:headerLabelTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
       return found.length?Math.min(...found.map(t=>t.x)):null;
     };
     const dateX=Math.min(...dateCandidates.map(t=>t.x));
@@ -201,7 +206,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     if(scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
     const hoursX=findX(['hours','hour','heures','heure']);
     const exemptX=findX(['exempt','exempte','exemption','dispense']);
-    const totalXs=headerLabelTokens.filter(t=>hasAny(t.text,['total','totaux'])).map(t=>t.x).sort((a,b)=>a-b);
+    const totalWordMatches=headerTokens.filter(t=>hasAny(t.text,['total','totaux']));
+    const totalXs=(totalWordMatches.length?totalWordMatches:headerLabelTokens.filter(t=>hasAny(t.text,['total','totaux']))).map(t=>t.x).sort((a,b)=>a-b);
     const workX=findX(['work','travail','worked','effectue','effectuees']);
     const lunchX=findX(['lunch','dejeuner','repas']);
     const breakX=findX(['break','pause']);
@@ -230,6 +236,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     };
     const scheduleTokens=cell(scheduleX,rightOf(scheduleX));
     const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
+    const hoursTokens=cell(hoursX,rightOf(hoursX));
+    const hoursTimes=timeValues(hoursTokens.map(t=>t.text).join(' '));
     const workTokens=cell(workX,rightOf(workX));
     const workTimes=timeValues(workTokens.map(t=>t.text).join(' '));
     const dailyTotalTokens=dailyTotalX===null?[]:cell(dailyTotalX,rightOf(dailyTotalX));
@@ -241,25 +249,29 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     // Only populate a value when its labelled column contains exactly one unambiguous time.
     const worked=workTimes.length===1?workTimes[0]:null;
     const dailyTotal=dailyTotalTimes.length===1?dailyTotalTimes[0]:null;
+    const scheduledHours=hoursTimes.length===1?hoursTimes[0]:null;
     const status=/holiday|repos|day off|off day|absen/i.test(anchor.text)?anchor.text.match(/holiday|repos|day off|off day|absen/i)?.[0]||null:null;
     rows.push({
       date:anchor.date,scheduleStart:segments[0]?.split('–')[0]||null,scheduleEnd:segments[segments.length-1]?.split('–')[1]||null,
-      scheduleSegments:segments,scheduledHours:null,worked,exemption:null,dailyTotal,status,
+      scheduleSegments:segments,scheduledHours,worked,exemption:null,dailyTotal,status,
       confidence:0,needsReview:!worked||!dailyTotal,
       note:!worked||!dailyTotal?'The date was recognised, but one or more labelled CCMS time columns were not read unambiguously. Check the original CCMS row.':'Read from the labelled CCMS columns on this phone.'
     });
   }
   const lastDateY=Math.max(...dateGroups.map(g=>g.y));
-  const totalGroups=rowGroups.filter(g=>g.y>lastDateY&&/grand\s*total|period\s*total|overall\s*total|total\s*hours|\btotal\b/i.test(g.text)&&timeValues(g.text).length).sort((a,b)=>a.y-b.y);
-  const totalGroup=totalGroups[totalGroups.length-1];
   let grandTotal='';
-  if(totalGroup){
-    const totalRowTokens=tokens.filter(t=>Math.abs(t.y-totalGroup.y)<=Math.max(medianHeight*0.8,medianHeight*2));
-    const grandTotalX=adjustmentTotalX??dailyTotalX;
-    const grandTotalRight=rightOf(grandTotalX);
-    const totalColumnTokens=grandTotalX===null?[]:totalRowTokens.filter(t=>t.x>=grandTotalX-(medianHeight*0.2)&&(grandTotalRight===null||t.x<grandTotalRight));
-    const totalTimes=timeValues(totalColumnTokens.map(t=>t.text).join(' '));
-    if(totalTimes.length===1)grandTotal=totalTimes[0];
+  // The final capture is the bottom of the CCMS table. Read the final
+  // summary value from the far-right Total column without requiring a label.
+  if(isLastPhoto){
+    const grandTotalX=totalXs.length?totalXs[totalXs.length-1]:null;
+    const grandTotalRight=grandTotalX===null?null:rightOf(grandTotalX);
+    const bottomGroups=rowGroups.filter(g=>g.y>lastDateY+medianHeight*0.7).sort((a,b)=>b.y-a.y);
+    for(const group of bottomGroups){
+      const lineTokens=tokens.filter(t=>Math.abs(t.y-group.y)<=Math.max(medianHeight*0.65,3));
+      const columnTokens=grandTotalX===null?[]:lineTokens.filter(t=>t.x>=grandTotalX-medianHeight*0.2&&(grandTotalRight===null||t.x<grandTotalRight));
+      const values=timeValues(columnTokens.map(t=>t.text).join(' '));
+      if(values.length===1){grandTotal=values[0];break;}
+    }
   }
   return {rows,grand_total:grandTotal,recognizedText:result.text||'',recognizedDates:dates,columnLayout:layout};
 };
@@ -305,10 +317,10 @@ export function CcmsImportPage() {
   const [analysisTotal,setAnalysisTotal]=useState(0);
   const [analysisErrors,setAnalysisErrors]=useState<string[]>([]);
   const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setSavedPhotos(current=>[...current,file]);setCaptureFinished(false);setError('');setMessage('');};
-  const analyseOne=async(file:File)=>{
+  const analyseOne=async(file:File,isLastPhoto=false)=>{
     if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
     const data=await imageData(file);
-    const result=await parseCcmsOfflineOcr(data,range.start,range.end,columnLayoutRef.current);
+    const result=await parseCcmsOfflineOcr(data,range.start,range.end,columnLayoutRef.current,isLastPhoto);
     if(result.columnLayout)columnLayoutRef.current=result.columnLayout;
     const incoming=result.rows as CcmsDay[];
     if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end){const prior=map.get(r.date);map.set(r.date,prior?{...prior,...r,worked:r.worked||prior.worked,dailyTotal:r.dailyTotal||prior.dailyTotal,scheduleSegments:r.scheduleSegments.length?r.scheduleSegments:prior.scheduleSegments,scheduleStart:r.scheduleStart||prior.scheduleStart,scheduleEnd:r.scheduleEnd||prior.scheduleEnd,needsReview:!(r.worked||prior.worked)||!(r.dailyTotal||prior.dailyTotal)}:r);}});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
@@ -321,7 +333,7 @@ export function CcmsImportPage() {
     if(!queuedFiles.length||busy)return;
     setBusy(true);setError('');setMessage('');setAnalysisProgress(0);setAnalysisTotal(queuedFiles.length);setAnalysisErrors([]);
     const files=[...queuedFiles];const sourceFiles=[...savedPhotos];let ok=0;let rowCount=0;const failures:string[]=[];const failedFiles:File[]=[];
-    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i]);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));failedFiles.push(files[i]);}setAnalysisProgress(i+1);}
+    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i],i===files.length-1);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));failedFiles.push(files[i]);}setAnalysisProgress(i+1);}
     setPhotos(Math.max(0,sourceFiles.length-failedFiles.length));setAnalysisErrors(failures);setQueuedFiles(failedFiles);setCaptureFinished(failedFiles.length===0);
     if(failures.length)setError(failures.length+' of '+files.length+' photo(s) failed. Failed photos are kept so you can retry. '+failures.slice(0,3).join(' | '));
     setMessage(ok+' of '+files.length+' photos analysed · '+rowCount+' date row(s) read'+(failures.length?' · '+failures.length+' failed and kept for retry':''));
@@ -397,9 +409,9 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Automatic CCMS grand-total detection</h2>
-      <p className="text-sm text-slate-400">Photos are read on your phone using free offline text recognition. If the bottom summary is not recognised, enter the selected-period grand total exactly as shown in CCMS.</p><label className="block text-sm">CCMS period grand total <input className="input-field mt-1 max-w-xs" placeholder="HH:MM" value={grandTotal} onChange={e=>{setGrandTotal(e.target.value);setTotalPhotoDone(/^\d{1,3}:\d{2}$/.test(e.target.value));}} /></label>
+      <p className="text-sm text-slate-400">Photos are read on your phone using free offline text recognition. The final picture must include the bottom summary; ShiftMatch reads its far-right Total value automatically.</p><div className="text-sm">CCMS period grand total <span className="ml-2 font-bold tabular-nums">{grandTotal||'Waiting for final photo bottom line'}</span></div>
       {grandTotal?<div className="rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 flex items-center justify-between"><span className="text-sm text-emerald-200">Grand total detected in your uploaded pictures</span><b className="tabular-nums text-emerald-200">{grandTotal}</b></div>:<div className="rounded-lg bg-slate-950 p-3 text-sm text-slate-300">{captureFinished&&missing.length===0?'No grand total was found. Capture the bottom summary and analyse that photo.':'Grand total not detected yet. It will be checked when you analyse the queued pictures.'}</div>}
-      {captureFinished&&missing.length===0&&!totalPhotoDone&&<label className="block cursor-pointer rounded-xl border-2 border-sky-400 bg-sky-500 px-4 py-4 text-center font-bold text-slate-950"><span>📷 Add the CCMS bottom-summary picture</span><span className="mt-1 block text-xs font-medium">Uses your phone’s standard camera</span><input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)queuePhoto(f);e.currentTarget.value='';}}/></label>}
+      
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">4. Review extracted pointage</h2>
