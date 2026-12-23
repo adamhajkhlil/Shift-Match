@@ -1,6 +1,6 @@
 /**
  * Schedule math utilities (Africa/Tunis default, Monday–Sunday weeks,
- * overnight shift duration validation, 9h total span / 1h break / 8h paid).
+ * overnight shift duration validation, with contract-specific 7h or 9h shift spans).
  */
 
 export const DEFAULT_TIMEZONE = 'Africa/Tunis';
