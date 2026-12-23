@@ -154,29 +154,31 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     // table headings. Search the heading area immediately above the first
     // dated row, not only tokens strictly above its baseline.
     const headerTokens=tokens.filter(t=>t.y<=firstDateY+headerBand);
-    const word=(value:string)=>normalize(value).toLowerCase().replace(/[^a-z]/g,'');
-    const hasWord=(value:string,expected:string)=> {
-      const cleaned=word(value);
-      return cleaned===expected||cleaned.startsWith(expected)||cleaned.includes(expected);
+    // Keep label normalisation separate from time/date OCR normalisation:
+    // the latter intentionally maps I/l to 1 and was corrupting "Schedule".
+    const label=(value:string)=>value.toLocaleLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z]/g,'');
+    const hasAny=(value:string,aliases:string[])=>{
+      const cleaned=label(value);
+      return aliases.some(alias=>cleaned===alias||cleaned.startsWith(alias)||cleaned.includes(alias));
     };
-    const dateCandidates=headerTokens.filter(t=>hasWord(t.text,'date'));
-    const scheduleCandidates=headerTokens.filter(t=>hasWord(t.text,'schedule'));
-    if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date and Schedule). The heading words were not recognised clearly enough; no values were guessed.');
-    const findX=(patterns:RegExp[],from=0)=> {
-      const found=headerTokens.filter(t=>t.x>=from&&patterns.some(p=>p.test(normalize(t.text))));
+    const dateCandidates=headerTokens.filter(t=>hasAny(t.text,['date','jour','fecha']));
+    const scheduleCandidates=headerTokens.filter(t=>hasAny(t.text,['schedule','horaire','planning','programme','plagehoraire']));
+    if(!dateCandidates.length||!scheduleCandidates.length) throw new Error('The first photo must show the CCMS column headings (Date/Jour and Schedule/Horaire). The heading words were not recognised clearly enough; no values were guessed.');
+    const findX=(aliases:string[],from=0)=> {
+      const found=headerTokens.filter(t=>t.x>=from&&hasAny(t.text,aliases));
       return found.length?Math.min(...found.map(t=>t.x)):null;
     };
     const dateX=Math.min(...dateCandidates.map(t=>t.x));
     const scheduleX=Math.min(...scheduleCandidates.map(t=>t.x));
-    if(dateX===null||scheduleX===null||scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
-    const hoursX=findX([/^hours?$/]);
-    const exemptX=findX([/^exempt/]);
-    const totalXs=headerTokens.filter(t=>/^total$/i.test(normalize(t.text))).map(t=>t.x).sort((a,b)=>a-b);
-    const workX=findX([/^work$/]);
-    const lunchX=findX([/^lunch$/]);
-    const breakX=findX([/^break$/]);
-    const adjustmentX=findX([/^time$/,/^adjustment$/]);
-    const bulkX=findX([/^bulk$/]);
+    if(scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
+    const hoursX=findX(['hours','hour','heures','heure']);
+    const exemptX=findX(['exempt','exempte','exemption','dispense']);
+    const totalXs=headerTokens.filter(t=>hasAny(t.text,['total','totaux'])).map(t=>t.x).sort((a,b)=>a-b);
+    const workX=findX(['work','travail','worked','effectue','effectuees']);
+    const lunchX=findX(['lunch','dejeuner','repas']);
+    const breakX=findX(['break','pause']);
+    const adjustmentX=findX(['adjustment','ajustement']);
+    const bulkX=findX(['bulk','group']);
     layout={dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX};
   }
   const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=layout;
