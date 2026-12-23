@@ -84,7 +84,22 @@ const analysePhoto = async (file: File, photo: number, start: string, end: strin
     const outside = boxes.filter(b => { const y = (b.top + b.bottom) / 2; return y < strip.top || y > strip.top + strip.height; });
     rows = applyReread(rows, parseCcmsPhoto([...outside, ...zoomed], width, height, start, end, probe).find(r => r.date === row.date));
   }
-  return rows.map(r => ({ ...r, photo }));
+  // If the schedule cell is still empty after the dedicated zoomed re-read,
+  // CCMS means there was no schedule: record a rest day with zero worked time.
+  // Do not make the employee type a blue total for a day off.
+  return rows.map(r => {
+    if (!r.times.length && r.issues.some(issue => /Schedule not read reliably/.test(issue))) {
+      const workedOnRestDay = !!r.worked && r.worked !== '00:00';
+      return {
+        ...r, photo, offDay: true, worked: '00:00',
+        issues: [
+          ...r.issues.filter(issue => !/Schedule not read reliably|Blue Total not read/.test(issue)),
+          ...(workedOnRestDay ? ['Worked time on a day with no schedule'] : []),
+        ],
+      };
+    }
+    return { ...r, photo };
+  });
 };
 
 const CCMS_PHOTO_DB = 'shiftmatch-ccms-photo-cache';
