@@ -28,19 +28,24 @@ const datesBetween = (start:string,end:string) => {
 const toMinutes = (v:string|null) => { if(!v)return 0; const m=v.match(/(\d{1,3})\s*:\s*(\d{2})/); return m?Number(m[1])*60+Number(m[2]):0; };
 const fromMinutes = (v:number) => pad(Math.floor(v/60))+':'+pad(v%60);
 const imageData = async(file:File):Promise<string>=>{
+  let bitmap:ImageBitmap;
+  try{bitmap=await createImageBitmap(file);}catch{throw new Error('Could not read this photo. Please retake it as a JPG or choose another image.');}
   try{
-    const bitmap=await createImageBitmap(file);
-    const scale=Math.min(1,2200/Math.max(bitmap.width,bitmap.height));
+    const maxSide=1600;
+    const scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(bitmap.width*scale));
     canvas.height=Math.max(1,Math.round(bitmap.height*scale));
     const ctx=canvas.getContext('2d');
     if(!ctx)throw new Error('Could not prepare the photo for analysis.');
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-    return canvas.toDataURL('image/jpeg',0.82);
-  }catch{
-    return await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=reject;r.readAsDataURL(file);});
-  }
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    let quality=0.68;
+    let data=canvas.toDataURL('image/jpeg',quality);
+    while(data.length>3_500_000&&quality>0.42){quality-=0.08;data=canvas.toDataURL('image/jpeg',quality);}
+    if(data.length>3_500_000)throw new Error('Photo is still too large after compression. Please crop the table area and retake it.');
+    return data;
+  }finally{bitmap.close();}
 };
 const monthDefault = '2026-12';
 export function CcmsImportPage() {
@@ -80,7 +85,12 @@ export function CcmsImportPage() {
   const analyseOne=async(file:File)=>{
     const data=await imageData(file);
     const {data:result,error:fnError}=await requireSupabase().functions.invoke('ccms-photo-import',{body:{action:'auto_detect',image:data,period_start:range.start,period_end:range.end}});
-    if(fnError)throw fnError;
+    if(fnError){
+      const context=(fnError as any).context;
+      let detail=fnError.message||'Request failed';
+      if(context instanceof Response){try{const body=await context.clone().json();detail=String(body?.error||body?.message||detail);}catch{try{detail=(await context.clone().text())||detail;}catch{}}}
+      throw new Error('AI service error: '+detail);
+    }
     if(!result||typeof result!=='object')throw new Error('AI returned an empty response.');
     if(result.error)throw new Error(String(result.error));
     const incoming=(result.rows||[]) as CcmsDay[];
