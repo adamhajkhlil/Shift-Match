@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
+import { CapacitorPluginMlKitTextRecognition } from '@pantrist/capacitor-plugin-ml-kit-text-recognition';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { requireSupabase } from '../lib/supabase';
@@ -47,6 +48,79 @@ const imageData = async(file:File):Promise<string>=>{
     return data;
   }finally{bitmap.close();}
 };
+
+type OcrToken = { text: string; x: number; y: number; h: number };
+const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) => {
+  const base64 = dataUrl.split(',')[1];
+  if (!base64) throw new Error('Could not prepare this photo for free on-device reading.');
+  const result = await CapacitorPluginMlKitTextRecognition.detectText({ base64Image: base64 });
+  const tokens: OcrToken[] = [];
+  for (const block of result.blocks || []) {
+    for (const line of block.lines || []) {
+      if (line.elements?.length) {
+        for (const el of line.elements) {
+          const b = el.boundingBox;
+          tokens.push({ text: el.text, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, h: Math.max(1, b.bottom - b.top) });
+        }
+      } else {
+        const b = line.boundingBox;
+        tokens.push({ text: line.text, x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2, h: Math.max(1, b.bottom - b.top) });
+      }
+    }
+  }
+  if (!tokens.length) throw new Error('No readable text found. Retake the photo closer, straight-on and in focus.');
+  tokens.sort((a,b)=>a.y-b.y||a.x-b.x);
+  const groups: { y:number; tokens:OcrToken[] }[] = [];
+  for (const token of tokens) {
+    let group = groups.find(g => Math.abs(g.y-token.y) <= Math.max(9, Math.min(20, token.h*0.75)));
+    if (!group) { group={y:token.y,tokens:[]}; groups.push(group); }
+    group.tokens.push(token);
+    group.y=group.tokens.reduce((sum,t)=>sum+t.y,0)/group.tokens.length;
+  }
+  const normalized = (v:string) => v.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*[:.]\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
+  const dateFor = (raw:string) => {
+    const iso=raw.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (iso) {
+      const value=iso[1]+'-'+pad(Number(iso[2]))+'-'+pad(Number(iso[3]));
+      return value>=start&&value<=end?value:null;
+    }
+    const dm=raw.match(/\b(\d{1,2})[/.\\-](\d{1,2})(?:[/.\\-](\d{2,4}))?\b/);
+    if (!dm) return null;
+    const day=pad(Number(dm[1])), month=pad(Number(dm[2]));
+    const explicit=dm[3] ? (dm[3].length===2?'20'+dm[3]:dm[3]) : '';
+    const candidates=datesBetween(start,end).filter(d=>d.slice(8,10)===day&&d.slice(5,7)===month);
+    return explicit ? candidates.find(d=>d.slice(0,4)===explicit)||null : candidates[0]||null;
+  };
+  const timeValues = (raw:string) => [...normalized(raw).matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(m=>pad(Number(m[1]))+':'+m[2]);
+  const parsedGroups = groups.map(g=>{
+    const sorted=[...g.tokens].sort((a,b)=>a.x-b.x);
+    const text=sorted.map(t=>t.text).join(' ');
+    return {text, times:timeValues(text), y:g.y};
+  });
+  const rowMap=new Map<string,CcmsDay>();
+  for (const g of parsedGroups) {
+    const date=dateFor(g.text);
+    if (!date) continue;
+    const times=g.times;
+    const scheduleCount=times.length>=7?4:2;
+    const scheduleTimes=times.slice(0,Math.min(scheduleCount,times.length));
+    const workIndex=scheduleCount;
+    const worked=times.length>workIndex+1?times[workIndex]:null;
+    const dailyTotal=times.length>=3?times[times.length-1]:null;
+    const segments:string[]=[];
+    for(let i=0;i+1<scheduleTimes.length;i+=2) segments.push(scheduleTimes[i]+'–'+scheduleTimes[i+1]);
+    const status=/holiday|repos|day off|off day|absen/i.test(g.text)?g.text.match(/holiday|repos|day off|off day|absen/i)?.[0]||null:null;
+    rowMap.set(date,{
+      date,scheduleStart:scheduleTimes[0]||null,scheduleEnd:scheduleTimes[scheduleTimes.length-1]||null,
+      scheduleSegments:segments,scheduledHours:null,worked,exemption:null,dailyTotal,status,
+      confidence:0.65,needsReview:true,note:'Read locally on this phone. Verify the worked time and daily total against CCMS.'
+    });
+  }
+  const totalGroup=[...parsedGroups].reverse().find(g=>/grand\s*total|period\s*total|overall\s*total|total\s*hours/i.test(g.text)&&g.times.length);
+  const grandTotal=totalGroup?.times[totalGroup.times.length-1]||'';
+  return { rows:[...rowMap.values()].sort((a,b)=>a.date.localeCompare(b.date)), grand_total:grandTotal, recognizedText:result.text||'' };
+};
+
 const monthDefault = '2026-12';
 export function CcmsImportPage() {
   const { user } = useAuth();
@@ -83,20 +157,13 @@ export function CcmsImportPage() {
   const [analysisErrors,setAnalysisErrors]=useState<string[]>([]);
   const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setCaptureFinished(false);setError('');setMessage('');};
   const analyseOne=async(file:File)=>{
+    if(!Capacitor.isNativePlatform())throw new Error('Free on-device CCMS reading is available in the installed Android app. No paid AI request was made.');
     const data=await imageData(file);
-    const {data:result,error:fnError}=await requireSupabase().functions.invoke('ccms-photo-import',{body:{action:'auto_detect',image:data,period_start:range.start,period_end:range.end}});
-    if(fnError){
-      const context=(fnError as any).context;
-      let detail=fnError.message||'Request failed';
-      if(context instanceof Response){try{const body=await context.clone().json();detail=String(body?.error||body?.message||detail);}catch{try{detail=(await context.clone().text())||detail;}catch{}}}
-      throw new Error('AI service error: '+detail);
-    }
-    if(!result||typeof result!=='object')throw new Error('AI returned an empty response.');
-    if(result.error)throw new Error(String(result.error));
-    const incoming=(result.rows||[]) as CcmsDay[];
+    const result=await parseCcmsOfflineOcr(data,range.start,range.end);
+    const incoming=result.rows as CcmsDay[];
     if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end)map.set(r.date,r);});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
-    if(result.grand_total){setGrandTotal(String(result.grand_total));setTotalPhotoDone(true);}
-    if(!incoming.length&&!result.grand_total)throw new Error(String(result.note||'No CCMS rows or period total detected. Retake this section closer and in focus.'));
+    if(result.grand_total){setGrandTotal(result.grand_total);setTotalPhotoDone(true);}
+    if(!incoming.length&&!result.grand_total)throw new Error('The free on-device reader could not find a date row or period total in this photo. No paid API was used. Retake it closer and in focus.');
     return incoming.length;
   };
   const analyseAll=async()=>{
@@ -157,6 +224,7 @@ export function CcmsImportPage() {
     finally{setBusy(false);}
   };
   const setLate=(date:string,value:string)=>setLateValues(v=>({...v,[date]:value}));
+  const updateRowValue=(date:string,field:'worked'|'dailyTotal',value:string)=>setRows(current=>current.map(r=>{if(r.date!==date)return r;const next={...r,[field]:value||null};const reviewed=!!next.worked&&!!next.dailyTotal;return {...next,needsReview:!reviewed,confidence:reviewed?1:r.confidence,note:reviewed?'Manually checked against CCMS.':r.note};}));
   const ready=missing.length===0&&captureFinished&&totalPhotoDone&&diff===0&&lateReviewed&&orderedRows.length===range.dates.length&&!orderedRows.some(r=>r.needsReview||!r.worked);
   return <main className="min-h-screen -m-4 sm:-m-6 bg-slate-950 text-slate-100 p-4 sm:p-6 space-y-5">
     <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage and payroll</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Import your working times from CCMS</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Take photos of your CCMS records. ShiftMatch reads the dates and working times and adds them directly to your daily pointage. Your salary, bonuses and work statistics are then calculated automatically from those imported hours, without entering every day manually.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">CCMS photos → automatic pointage → payroll calculations</div><p className="mt-1 text-sm text-slate-200">Importing your CCMS records is the essential first step: it fills your daily working times and gives ShiftMatch the data needed to calculate your pay and statistics accurately.</p></div></section></div>
@@ -178,13 +246,13 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Automatic CCMS grand-total detection</h2>
-      <p className="text-sm text-slate-400">ShiftMatch checks every picture you upload. If a picture contains the period grand total at the bottom of CCMS, it detects and reads it automatically — no separate final-photo step.</p>
+      <p className="text-sm text-slate-400">Photos are read on your phone using free offline text recognition. If the bottom summary is not recognised, enter the selected-period grand total exactly as shown in CCMS.</p><label className="block text-sm">CCMS period grand total <input className="input-field mt-1 max-w-xs" placeholder="HH:MM" value={grandTotal} onChange={e=>{setGrandTotal(e.target.value);setTotalPhotoDone(/^\d{1,3}:\d{2}$/.test(e.target.value));}} /></label>
       {grandTotal?<div className="rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 flex items-center justify-between"><span className="text-sm text-emerald-200">Grand total detected in your uploaded pictures</span><b className="tabular-nums text-emerald-200">{grandTotal}</b></div>:<div className="rounded-lg bg-slate-950 p-3 text-sm text-slate-300">{captureFinished&&missing.length===0?'No grand total was found. Capture the bottom summary and analyse that photo.':'Grand total not detected yet. It will be checked when you analyse the queued pictures.'}</div>}
       {captureFinished&&missing.length===0&&!totalPhotoDone&&<label className="block cursor-pointer rounded-xl border-2 border-sky-400 bg-sky-500 px-4 py-4 text-center font-bold text-slate-950"><span>📷 Add the CCMS bottom-summary picture</span><span className="mt-1 block text-xs font-medium">Uses your phone’s standard camera</span><input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)queuePhoto(f);e.currentTarget.value='';}}/></label>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">4. Review extracted pointage</h2>
-      <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Scheduled</th><th>Worked</th><th>Daily total</th><th>AI check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td>{r.scheduledHours||'—'}</td><td className="font-semibold">{r.worked||'—'}</td><td>{r.dailyTotal||'—'}</td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':Math.round(r.confidence*100)+'%'}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full text-xs min-w-[620px]"><thead><tr className="text-left text-slate-500 border-b border-slate-700"><th className="py-2">Date</th><th>Schedule</th><th>Scheduled</th><th>Worked</th><th>Daily total</th><th>AI check</th></tr></thead><tbody>{orderedRows.map(r=><tr key={r.date} className="border-b border-slate-800"><td className="py-2 tabular-nums">{r.date}</td><td>{r.scheduleSegments?.join(' / ')||[r.scheduleStart,r.scheduleEnd].filter(Boolean).join('–')||'—'}</td><td>{r.scheduledHours||'—'}</td><td><input aria-label={"Worked time "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.worked||""} onChange={e=>updateRowValue(r.date,"worked",e.target.value)}/></td><td><input aria-label={"Daily total "+r.date} className="input-field w-20 text-xs" placeholder="HH:MM" value={r.dailyTotal||""} onChange={e=>updateRowValue(r.date,"dailyTotal",e.target.value)}/></td><td className={r.needsReview?'text-amber-300':'text-emerald-300'}>{r.needsReview?'Check needed':Math.round(r.confidence*100)+'%'}</td></tr>)}</tbody></table></div>
       {orderedRows.filter(r=>r.needsReview||!r.worked).map(r=><div key={'review-'+r.date} className="rounded-lg border border-amber-800/60 bg-amber-950/20 p-3"><b className="text-sm text-amber-200">{r.date} needs a clearer picture</b><p className="text-xs text-slate-400">{r.note||'The actual worked time could not be read confidently.'}</p></div>)}{captureFinished&&orderedRows.some(r=>r.needsReview||!r.worked)&&<button type="button" onClick={()=>{setCaptureFinished(false);setTotalPhotoDone(false);}} className="btn-secondary w-full">Capture clearer pictures for flagged dates</button>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
