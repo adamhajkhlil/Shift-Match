@@ -113,6 +113,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     }
   }
   if (!tokens.length) throw new Error('No readable text found. Retake the photo closer, straight-on and in focus.');
+  const photoRightEdge=Math.max(...tokens.map(t=>t.x),1);
   const normalize = (v:string) => v.toLowerCase().replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s*:\s*/g,':').replace(/\s*([/.-])\s*/g,'$1');
   const dateFor = (raw:string) => {
     const clean=normalize(raw);
@@ -141,12 +142,22 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
   for(const g of rowGroups)g.text=[...g.tokens].sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ');
   const dateGroups=rowGroups.map(g=>({...g,date:dateFor(g.text)})).filter(g=>g.date&&g.date>=start&&g.date<=end) as (typeof rowGroups[number]&{date:string})[];
   const dates=[...new Set(dateGroups.map(g=>g.date))];
-  if(!dates.length) return {rows:[],grand_total:'',recognizedText:result.text||'',recognizedDates:[] as string[]};
+  if(!dates.length){
+    let grand_total='';
+    if(isLastPhoto&&knownLayout?.totalXs?.length){
+      const finalTotalX=knownLayout.totalXs[knownLayout.totalXs.length-1]*photoRightEdge;
+      const bottomColumn=tokens.filter(t=>t.x>=finalTotalX-Math.max(4,t.h*0.35));
+      const bottomY=bottomColumn.length?Math.max(...bottomColumn.map(t=>t.y)):-Infinity;
+      const finalLine=bottomColumn.filter(t=>Math.abs(t.y-bottomY)<=Math.max(5,t.h*0.7));
+      const values=timeValues(finalLine.map(t=>t.text).join(' '));
+      if(values.length)grand_total=values[values.length-1];
+    }
+    return {rows:[],grand_total,recognizedText:result.text||'',recognizedDates:[] as string[],columnLayout:knownLayout||null};
+  }
 
   // The CCMS headings appear only above the first photographed section.
   // Read them once, then reuse their horizontal column positions for every
   // subsequent overlapping photo in this capture batch.
-  const photoRightEdge=Math.max(...tokens.map(t=>t.x),1);
   let layout: CcmsColumnLayout | null = knownLayout || null;
   if (!layout) {
     const firstDateY=Math.min(...dateGroups.map(g=>g.y));
@@ -205,10 +216,11 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
     const dateX=Math.min(...dateCandidates.map(t=>t.x));
     const scheduleX=Math.min(...scheduleCandidates.map(t=>t.x));
     if(scheduleX<=dateX) throw new Error('Could not establish the Date and Schedule column positions from the first photo. No values were guessed.');
-    const hoursX=findX(['hours','hour','heures','heure','h'])??(findX(['exempt','exempte','exemption','dispense'])!==null?scheduleX+(findX(['exempt','exempte','exemption','dispense'])!-scheduleX)*0.55:null);
     const exemptX=findX(['exempt','exempte','exemption','dispense']);
     const totalWordMatches=headerTokens.filter(t=>hasAny(t.text,['total','totaux']));
     const totalXs=(totalWordMatches.length?totalWordMatches:headerLabelTokens.filter(t=>hasAny(t.text,['total','totaux']))).map(t=>t.x).sort((a,b)=>a-b);
+    const hoursDetected=findX(['hours','hour','heures','heure']);
+    const hoursX=hoursDetected??(exemptX!==null?scheduleX+(exemptX-scheduleX)*0.55:totalXs.length?scheduleX+(totalXs[0]-scheduleX)*0.4:null);
     const workX=findX(['work','travail','worked','effectue','effectuees']);
     const lunchX=findX(['lunch','dejeuner','repas']);
     const breakX=findX(['break','pause']);
