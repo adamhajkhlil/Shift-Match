@@ -7,9 +7,6 @@ import { friendlyErrorMessage } from '../../utils/errors';
 export function AppConfigPage() {
   const { settings, refreshAuth } = useAuth();
   const [timezone, setTimezone] = useState(settings?.default_timezone || 'Africa/Tunis');
-  const [shiftSpan, setShiftSpan] = useState(settings?.shift_span_minutes ?? 540);
-  const [breakMin, setBreakMin] = useState(settings?.break_duration_minutes ?? 60);
-  const [daysOff, setDaysOff] = useState(settings?.weekly_days_off_count ?? 2);
   const [requireApproval, setRequireApproval] = useState(settings?.require_management_approval ?? true);
   const [allowGroups, setAllowGroups] = useState(settings?.employees_can_create_groups ?? true);
   const [matchExpiry, setMatchExpiry] = useState(settings?.match_expiration_days ?? 14);
@@ -23,9 +20,6 @@ export function AppConfigPage() {
     try {
       await updateApplicationSettings({
         default_timezone: timezone,
-        shift_span_minutes: Number(shiftSpan),
-        break_duration_minutes: Number(breakMin),
-        weekly_days_off_count: Number(daysOff),
         require_management_approval: requireApproval,
         employees_can_create_groups: allowGroups,
         match_expiration_days: Number(matchExpiry),
@@ -42,7 +36,7 @@ export function AppConfigPage() {
       <Link to="/management" className="text-sm font-semibold text-brand-600 hover:underline">← Back to management</Link>
       <div>
         <h1 className="text-2xl font-bold">Application Configuration</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">Owner-only rules enforced across schedules, matching, and chats.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">Owner-only controls. Shift lengths and rest days are set automatically by each employee’s weekly contract.</p>
       </div>
 
       <div className="card p-5 space-y-4">
@@ -50,19 +44,11 @@ export function AppConfigPage() {
           <label className="label-text">Default timezone</label>
           <input className="input-field" value={timezone} onChange={(e) => setTimezone(e.target.value)} required />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="label-text">Shift span (minutes)</label>
-            <input type="number" className="input-field" value={shiftSpan} onChange={(e) => setShiftSpan(Number(e.target.value))} min={60} max={1440} />
-          </div>
-          <div>
-            <label className="label-text">Break (minutes)</label>
-            <input type="number" className="input-field" value={breakMin} onChange={(e) => setBreakMin(Number(e.target.value))} min={0} max={240} />
-          </div>
-          <div>
-            <label className="label-text">Weekly days off</label>
-            <input type="number" className="input-field" value={daysOff} onChange={(e) => setDaysOff(Number(e.target.value))} min={1} max={4} />
-          </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2 text-sm">
+          <p className="font-semibold">Contract scheduling rules (automatic)</p>
+          <p>28h contract: 4 working days × 7 hours, no lunch break, 3 days off.</p>
+          <p>40h contract: 5 working days × 8 paid hours, 1-hour break (9-hour shift span), 2 days off.</p>
+          <p className="text-xs text-slate-500">Employees choose their days off separately for each weekly schedule. These rules cannot be overridden by global settings.</p>
         </div>
         <div>
           <label className="label-text">Match expiration (days)</label>
