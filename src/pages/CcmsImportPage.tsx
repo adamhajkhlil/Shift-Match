@@ -186,8 +186,6 @@ export function CcmsImportPage() {
   const [lateReviewed, setLateReviewed] = useState(false);
   const [leaveReviewed, setLeaveReviewed] = useState(false);
   const [leaveDates, setLeaveDates] = useState<string[]>([]);
-  const [overtimeDates, setOvertimeDates] = useState<string[]>([]);
-  const [overtimeValues, setOvertimeValues] = useState<Record<string, { start: string; end: string; worked: string }>>({});
   const [lateValues, setLateValues] = useState<Record<string, string>>({});
   const [selectedLateDate, setSelectedLateDate] = useState('');
   const [leaveAnswer, setLeaveAnswer] = useState<'yes' | 'no' | ''>('');
@@ -210,8 +208,7 @@ export function CcmsImportPage() {
   const covered = orderedRows.length - toReview.length;
   const extractedMinutes = rows.reduce((sum, r) => sum + (isDuration(r.worked) ? toMinutes(r.worked!) : 0), 0);
   const badLate = Object.values(lateValues).some(v => v && !isDuration(v));
-  const badOvertime = overtimeDates.some(d => { const v = overtimeValues[d]; return !v || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(v.start) || !/^([01]?\d|2[0-3]|24):[0-5]\d$/.test(v.end) || !isDuration(v.worked); });
-  const ready = orderedRows.length === range.dates.length && !toReview.length && lateReviewed && leaveReviewed && !badLate && !badOvertime;
+  const ready = orderedRows.length === range.dates.length && !toReview.length && lateReviewed && leaveReviewed && !badLate;
 
   useEffect(() => {
     let active = true;
@@ -230,7 +227,7 @@ export function CcmsImportPage() {
 
   const resetResults = () => {
     setRows([]); setDetected([]); setDuplicates(0); setAnalysed(0); setAnalysisErrors([]);
-    setLateReviewed(false); setLeaveReviewed(false); setLeaveAnswer(''); setSelectedLateDate(''); setLeaveDates([]); setOvertimeDates([]); setOvertimeValues({}); setReviewOpen(false); setApproved(false); setCrop(null); setError(''); setMessage('');
+    setLateReviewed(false); setLeaveReviewed(false); setLeaveAnswer(''); setSelectedLateDate(''); setLeaveDates([]);; setReviewOpen(false); setApproved(false); setCrop(null); setError(''); setMessage('');
   };
   const queuePhoto = (file: File) => { setSavedPhotos(current => [...current, file]); setApproved(false); setError(''); };
 
@@ -262,7 +259,7 @@ export function CcmsImportPage() {
       sundayDate.setUTCDate(sundayDate.getUTCDate() + 6);
       const sunday = sundayDate.toISOString().slice(0, 10);
       if (monday < range.start || sunday > range.end || weekRows.length !== 7) continue;
-      if (weekRows.filter(r => r.times.length === 2 && !r.offDay).length !== 5) continue;
+      if (weekRows.filter(r => r.times.length === 2 && !r.offDay).length !== 6) continue;
       for (const row of weekRows) {
         if (!row.times.length && row.worked === '00:00') {
           row.offDay = true;
@@ -331,13 +328,8 @@ export function CcmsImportPage() {
           ccmsImportedAt: new Date().toISOString(),
         });
       });
-      overtimeDates.forEach(date => {
-        const v = overtimeValues[date];
-        const prior = dayMap.get(date) || {};
-        dayMap.set(date, { ...prior, date, status: leaveDates.includes(date) ? 'Congé payé' : 'Présent', shiftStart: v.start, shiftEnd: v.end, worked: v.worked.padStart(5, '0'), delay: (lateValues[date] || '00:00').padStart(5, '0'), ccmsScheduleSegments: [v.start + '–' + v.end], ccmsOvertimeAdded: true, ccmsImportedAt: new Date().toISOString() });
-      });
       const days=[...dayMap.values()].sort((a:any,b:any)=>String(a.date).localeCompare(String(b.date)));
-      const next={...payload,period,days,settings:payload.settings||undefined,ccmsImport:{start:range.start,end:range.end,extractedWorkedTotal:fromMinutes(extractedMinutes),leaveDates,overtimeDates,submittedAt:new Date().toISOString()}};
+      const next={...payload,period,days,settings:payload.settings||undefined,ccmsImport:{start:range.start,end:range.end,extractedWorkedTotal:fromMinutes(extractedMinutes),leaveDates,submittedAt:new Date().toISOString()}};
       const {error:saveError}=await sb.from('pay_simulator_months').upsert({
         user_id:user.id,period_key:period,period_start:period+'-01',
         period_end:new Date(Number(period.slice(0,4)),Number(period.slice(5,7)),0).toISOString().slice(0,10),payload:next,updated_at:new Date().toISOString()
@@ -395,8 +387,8 @@ export function CcmsImportPage() {
       {badLate && <p className="text-xs text-amber-300">Late durations must be written as HH:MM.</p>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
-      <h2 className="font-bold">5. Work leave and additional overtime days</h2>
-      <p className="text-sm text-slate-400">The normal week is 5 scheduled days and 2 days off (Monday–Sunday). If you had work leave during this period, choose Yes and tap each leave date in the calendar. Selected days turn green. If you worked an extra day off as overtime, select it below.</p>
+      <h2 className="font-bold">5. Work leave</h2>
+      <p className="text-sm text-slate-400">Your normal week has 6 working days and 1 day off. If you had work leave during this period, choose Yes and tap each leave date in the calendar. Selected days turn green.</p>
       <div className="space-y-2"><b className="text-sm">Did you have work leave during these dates?</b><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setLeaveAnswer('yes'); setLeaveReviewed(false); }} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (leaveAnswer === 'yes' ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200' : 'border-slate-600 bg-slate-950 text-slate-300')}>Yes</button><button type="button" onClick={() => { setLeaveAnswer('no'); setLeaveDates([]); setLeaveReviewed(true); }} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (leaveAnswer === 'no' ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200' : 'border-slate-600 bg-slate-950 text-slate-300')}>No</button></div></div>
       {leaveAnswer === 'yes' && <div className="space-y-3 rounded-xl border border-slate-700 bg-slate-950 p-3">
         <div className="text-xs text-slate-400">Tap scheduled work days to mark or unmark leave. Green days are selected.</div>
@@ -410,9 +402,7 @@ export function CcmsImportPage() {
         {leaveDates.length > 0 && <p className="text-xs text-emerald-300">{leaveDates.length} leave date(s) selected: {leaveDates.join(', ')}</p>}
         <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={leaveReviewed} onChange={e => setLeaveReviewed(e.target.checked)} /> I confirm the selected leave dates.</label>
       </div>}
-      <div className="space-y-2 border-t border-slate-700 pt-3"><b className="text-sm">Any additional overtime day?</b>{orderedRows.filter(r => r.offDay).map(r => <div key={'ot-'+r.date} className="space-y-2 rounded-lg bg-slate-950 p-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overtimeDates.includes(r.date)} onChange={e=>setOvertimeDates(v=>e.target.checked?[...v,r.date]:v.filter(d=>d!==r.date))}/>{r.date} · add as overtime</label>{overtimeDates.includes(r.date) && <div className="grid grid-cols-3 gap-2"><input aria-label={'Overtime start '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="Start" value={overtimeValues[r.date]?.start||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:formatTimeDigits(e.target.value),end:v[r.date]?.end||'',worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime end '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="End" value={overtimeValues[r.date]?.end||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:formatTimeDigits(e.target.value),worked:v[r.date]?.worked||''}}))}/><input aria-label={'Overtime worked '+r.date} {...timeInputProps} className="input-field min-w-0 text-xs text-center" placeholder="Worked" value={overtimeValues[r.date]?.worked||''} onChange={e=>setOvertimeValues(v=>({...v,[r.date]:{start:v[r.date]?.start||'',end:v[r.date]?.end||'',worked:formatTimeDigits(e.target.value)}}))}/></div>}</div>)}</div>
-      {badOvertime && <p className="text-xs text-amber-300">Complete valid start, end and worked times for every additional overtime day.</p>}
-    </section>
+      </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">6. Review &amp; submission</h2>
       <div className="flex justify-between text-sm"><span className="text-slate-400">Sum of daily blue Total values</span><b className="tabular-nums">{fromMinutes(extractedMinutes)}</b></div>
