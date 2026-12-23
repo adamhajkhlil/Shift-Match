@@ -152,7 +152,7 @@ export function MySchedulePage() {
                       {offer.is_overnight && <span className="ml-2 text-xs text-indigo-600">Overnight</span>}
                     </div>
                     <div className="text-xs text-slate-600 dark:text-slate-400">
-                      Off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
+                      Off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
                     </div>
                   </div>
 
@@ -167,7 +167,7 @@ export function MySchedulePage() {
                         <div className="text-sm text-slate-700 dark:text-slate-100">Pref 3: <span className="font-semibold">{formatTimeHHMM(pref.pref3_start_time)}–{formatTimeHHMM(pref.pref3_end_time)}</span></div>
                       )}
                       <div className="text-xs text-slate-600 dark:text-slate-200 mt-0.5">
-                        Off: {[pref.pref_day_off_1, pref.pref_day_off_2, pref.pref_day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
+                        Off: {[pref.pref_day_off_1, pref.pref_day_off_2, pref.pref_day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
                       </div>
                     </div>
                   )}
