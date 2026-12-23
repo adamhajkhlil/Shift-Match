@@ -36,6 +36,7 @@ export async function registerProfile(payload: {
   lastName: string;
   phone?: string;
   avatarUrl?: string | null;
+  weeklyHours?: 28 | 40;
 }): Promise<Profile> {
   const sb = requireSupabase();
   const { data, error } = await sb
@@ -48,6 +49,7 @@ export async function registerProfile(payload: {
       phone: payload.phone?.trim() || null,
       avatar_url: payload.avatarUrl || null,
       status: 'pending',
+      weekly_hours: payload.weeklyHours ?? 40,
     })
     .select('*')
     .single();
@@ -57,7 +59,7 @@ export async function registerProfile(payload: {
 
 export async function updateOwnProfile(
   userId: string,
-  updates: Partial<Pick<Profile, 'first_name' | 'last_name' | 'phone' | 'show_phone_to_colleagues' | 'availability_note' | 'notification_preferences' | 'avatar_url'>>
+  updates: Partial<Pick<Profile, 'first_name' | 'last_name' | 'phone' | 'show_phone_to_colleagues' | 'availability_note' | 'notification_preferences' | 'avatar_url' | 'weekly_hours'>>
 ): Promise<Profile> {
   const sb = requireSupabase();
   const { data, error } = await sb.from('profiles').update(updates).eq('id', userId).select('*').single();
