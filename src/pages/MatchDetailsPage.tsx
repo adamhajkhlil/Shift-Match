@@ -78,7 +78,7 @@ export function MatchDetailsPage() {
               {formatTimeHHMM(match.my_offer.start_time)}–{formatTimeHHMM(match.my_offer.end_time)}
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
-              Off: {formatShortDay(match.my_offer.day_off_1)}, {formatShortDay(match.my_offer.day_off_2)}
+              Off: {[match.my_offer.day_off_1, match.my_offer.day_off_2, match.my_offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
             </div>
           </div>
 
@@ -88,7 +88,7 @@ export function MatchDetailsPage() {
               {formatTimeHHMM(match.colleague_offer.start_time)}–{formatTimeHHMM(match.colleague_offer.end_time)}
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
-              Off: {formatShortDay(match.colleague_offer.day_off_1)}, {formatShortDay(match.colleague_offer.day_off_2)}
+              Off: {[match.colleague_offer.day_off_1, match.colleague_offer.day_off_2, match.colleague_offer.day_off_3].filter(Boolean).map(formatShortDay).join(', ')}
             </div>
           </div>
         </div>
@@ -96,11 +96,11 @@ export function MatchDetailsPage() {
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 text-sm space-y-1">
           <div>
             <span className="font-semibold">Preference matched:</span>{' '}
-            {match.my_matched_pref === 1 ? 'Your first preference matched.' : 'Your second preference matched.'}
+            {match.my_matched_pref ? `Your ${match.my_matched_pref === 1 ? 'first' : match.my_matched_pref === 2 ? 'second' : 'third'} preferred shift matched.` : 'The shift times do not match your preferred shifts.'}
           </div>
           <div>
             <span className="font-semibold">Days off match:</span>{' '}
-            {match.category === 'great' ? 'Yes — both employees receive their exact preferred days off.' : 'Partial/No — hours match reciprocally, days off differ.'}
+            {match.category === 'great' ? 'Perfect: all days off and both preferred shift schedules match.' : match.my_days_off_match ? 'Good: at least one preferred day off matches.' : 'The colleague’s preferred days off overlap with your schedule.'}
           </div>
         </div>
 
