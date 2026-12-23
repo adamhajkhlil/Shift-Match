@@ -42,7 +42,7 @@ export function ManagementDashboardPage() {
       ? [{ to: '/management/announcements', label: 'Announcement Composer', desc: 'Broadcast updates to everyone or selected staff.' }]
       : []),
     ...(hasPermission('can_manage_config')
-      ? [{ to: '/management/config', label: 'Application Settings', desc: 'Timezone, 9h shift span, break duration, approval rules.' }]
+      ? [{ to: '/management/config', label: 'Application Settings', desc: 'Timezone, contract-specific shift rules, and approval settings.' }]
       : []),
     ...(hasPermission('can_view_audit_logs')
       ? [{ to: '/management/audit-log', label: 'Audit Log', desc: 'Inspect system activity and management actions.' }]
