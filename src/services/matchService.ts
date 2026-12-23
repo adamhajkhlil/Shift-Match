@@ -56,7 +56,7 @@ export async function fetchMyMatches(userId: string, weekStart?: string): Promis
   if (profilesRes.error) throw profilesRes.error;
   if (offersRes.error) throw offersRes.error;
 
-  const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p as Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>]));
+  const profileMap = new Map((profilesRes.data || []).map((p) => [p.id, p as Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'weekly_hours'>]));
   const offerMap = new Map((offersRes.data || []).map((o) => [o.id, o as WeeklyOffer]));
 
   const enriched: EnrichedMatch[] = [];
