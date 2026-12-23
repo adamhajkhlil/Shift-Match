@@ -486,10 +486,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "android-${GITHUB_RUN_NUMBER}" android/app/build/outputs/apk/debug/app-debug.apk#ShiftMatch.apk \
-            --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
-            --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
-            --latest
+          TAG="android-${GITHUB_RUN_NUMBER}"
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its APK with this successful rebuild."
+            gh release upload "$TAG" "$APK#ShiftMatch.apk" --clobber
+            gh release edit "$TAG" \
+              --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
+              --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
+              --latest
+          else
+            gh release create "$TAG" "$APK#ShiftMatch.apk" \
+              --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
+              --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
+              --latest
+          fi
       - name: Publish update manifest on an independent static endpoint
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
