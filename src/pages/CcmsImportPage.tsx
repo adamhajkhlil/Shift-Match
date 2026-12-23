@@ -58,49 +58,38 @@ export function CcmsImportPage() {
   const extractedMinutes=rows.reduce((sum,r)=>sum+toMinutes(r.dailyTotal||r.worked),0);
   const diff=grandTotal?extractedMinutes-toMinutes(grandTotal):null;
   const orderedRows=[...rows].sort((a,b)=>a.date.localeCompare(b.date));
-  const invoke=async(file:File,alreadyBusy=false)=>{
-    if(!alreadyBusy)setBusy(true);setError('');setMessage('');
-    try{
-      const data=await imageData(file);
-      const {data:result,error:fnError}=await requireSupabase().functions.invoke('ccms-photo-import',{body:{action:'auto_detect',image:data,period_start:range.start,period_end:range.end}});
-      if(fnError)throw fnError;
-      if(result?.error)throw new Error(result.error);
-      const incoming=(result.rows||[]) as CcmsDay[];
-      if(incoming.length){
-        setRows(current=>{
-          const map=new Map(current.map(r=>[r.date,r]));
-          incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end)map.set(r.date,r);});
-          return [...map.values()].sort((a,b)=>a.date.localeCompare(b.date));
-        });
-      }
-      if(result.grand_total){
-        setGrandTotal(String(result.grand_total));
-        setTotalPhotoDone(true);
-      }
-      setPhotos(n=>n+1);
-      const parts:string[]=[];
-      if(incoming.length)parts.push(incoming.length+' date row(s) read');
-      if(result.grand_total)parts.push('CCMS period grand total automatically detected: '+result.grand_total);
-      setMessage(parts.length?parts.join(' · '):'Picture analysed. No new dates or period total were found in this image.');
-    }catch(e){
-      const text=e instanceof Error?e.message:String(e);
-      setError(text.includes('OPENAI_API_KEY')?'AI reading is not configured yet. The server needs its private OpenAI API key before photos can be analysed.':text);
-    }finally{if(!alreadyBusy)setBusy(false);}
+  const [queuedFiles,setQueuedFiles]=useState<File[]>([]);
+  const [analysisProgress,setAnalysisProgress]=useState(0);
+  const [analysisErrors,setAnalysisErrors]=useState<string[]>([]);
+  const queuePhoto=(file:File)=>{setQueuedFiles(v=>[...v,file]);setCaptureFinished(false);setError('');setMessage('');};
+  const analyseOne=async(file:File)=>{
+    const data=await imageData(file);
+    const {data:result,error:fnError}=await requireSupabase().functions.invoke('ccms-photo-import',{body:{action:'auto_detect',image:data,period_start:range.start,period_end:range.end}});
+    if(fnError)throw fnError;
+    if(!result||typeof result!=='object')throw new Error('AI returned an empty response.');
+    if(result.error)throw new Error(String(result.error));
+    const incoming=(result.rows||[]) as CcmsDay[];
+    if(incoming.length)setRows(current=>{const map=new Map(current.map(r=>[r.date,r]));incoming.forEach(r=>{if(r.date>=range.start&&r.date<=range.end)map.set(r.date,r);});return [...map.values()].sort((x,y)=>x.date.localeCompare(y.date));});
+    if(result.grand_total){setGrandTotal(String(result.grand_total));setTotalPhotoDone(true);}
+    if(!incoming.length&&!result.grand_total)throw new Error(String(result.note||'No CCMS rows or period total detected. Retake this section closer and in focus.'));
+    return incoming.length;
+  };
+  const analyseAll=async()=>{
+    if(!queuedFiles.length||busy)return;
+    setBusy(true);setError('');setMessage('');setAnalysisProgress(0);setAnalysisErrors([]);
+    const files=[...queuedFiles];let ok=0;let rowCount=0;const failures:string[]=[];
+    for(let i=0;i<files.length;i++){try{rowCount+=await analyseOne(files[i]);ok++;}catch(e){failures.push('Photo '+(i+1)+': '+(e instanceof Error?e.message:String(e)));}setAnalysisProgress(i+1);}
+    setPhotos(ok);setAnalysisErrors(failures);setQueuedFiles([]);setCaptureFinished(true);
+    if(failures.length)setError(failures.length+' of '+files.length+' photo(s) failed. '+failures.slice(0,3).join(' | '));
+    setMessage(ok+' of '+files.length+' photos analysed · '+rowCount+' date row(s) read'+(failures.length?' · '+failures.length+' failed':''));
+    setBusy(false);
   };
   const takePhoto=async()=>{
+    if(busy)return;
     if(!Capacitor.isNativePlatform()){cameraInputRef.current?.click();return;}
     setBusy(true);setError('');
-    try{
-      const photo=await Camera.getPhoto({quality:100,resultType:CameraResultType.Uri,source:CameraSource.Camera,correctOrientation:true,saveToGallery:false});
-      if(!photo.webPath)throw new Error('The camera did not return a photo. Please try again.');
-      const response=await fetch(photo.webPath);
-      if(!response.ok)throw new Error('Could not read the captured photo. Please try again.');
-      const blob=await response.blob();
-      const file=new File([blob],'ccms-'+Date.now()+'.'+(photo.format||'jpg'),{type:blob.type||'image/jpeg'});
-      setCaptureFinished(false);
-      await invoke(file,true);
-    }catch(e){setError(e instanceof Error?e.message:'Could not open the phone camera.');}
-    finally{setBusy(false);}
+    try{const photo=await Camera.getPhoto({quality:100,resultType:CameraResultType.Uri,source:CameraSource.Camera,correctOrientation:true,saveToGallery:false});if(!photo.webPath)throw new Error('The camera did not return a photo.');const response=await fetch(photo.webPath);if(!response.ok)throw new Error('Could not read the captured photo.');const blob=await response.blob();queuePhoto(new File([blob],'ccms-'+Date.now()+'.'+(photo.format||'jpg'),{type:blob.type||'image/jpeg'}));}
+    catch(e){setError(e instanceof Error?e.message:'Could not open the phone camera.');}finally{setBusy(false);}
   };
   const submit=async()=>{
     if(!user)return;
@@ -148,24 +137,24 @@ export function CcmsImportPage() {
     <div><Link to="/pay-simulator" className="text-xs text-amber-300 hover:underline">← Back to Pay Simulator</Link><section className="mt-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-950 via-slate-900 to-slate-900 p-5 sm:p-6 shadow-xl shadow-amber-950/30"><p className="text-xs sm:text-sm font-black uppercase tracking-[.18em] text-amber-300">Important · Automatic pointage and payroll</p><h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-white">Import your working times from CCMS</h1><p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-200">Take photos of your CCMS records. ShiftMatch reads the dates and working times and adds them directly to your daily pointage. Your salary, bonuses and work statistics are then calculated automatically from those imported hours, without entering every day manually.</p><div className="mt-4 rounded-xl border border-amber-300/40 bg-black/25 p-3"><div className="font-bold text-amber-200">Daily pointage · TP payroll cycle</div><div className="mt-1 text-lg font-extrabold text-white">CCMS photos → automatic pointage → payroll calculations</div><p className="mt-1 text-sm text-slate-200">Importing your CCMS records is the essential first step: it fills your daily working times and gives ShiftMatch the data needed to calculate your pay and statistics accurately.</p></div></section></div>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">1. Select the payroll month</h2>
-      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);setRows([]);setPhotos(0);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
+      <label className="block"><span className="label-text">Month being imported</span><input className="input-field max-w-xs" type="month" value={period} onChange={e=>{setPeriod(e.target.value);setRows([]);setPhotos(0);setQueuedFiles([]);setAnalysisProgress(0);setAnalysisErrors([]);setGrandTotal('');setTotalPhotoDone(false);setCaptureFinished(false);setLateReviewed(false);setApproved(false);setMissingPhoto([]);}}/></label>
       <div className="rounded-xl bg-slate-950 p-3"><div className="text-xs text-slate-400">Select this exact date range in CCMS</div><div className="mt-1 text-xl font-bold tabular-nums">{range.start} → {range.end}</div><p className="text-xs text-slate-500 mt-1">Includes the previous calendar month for LLS and the 23rd–22nd TP payroll cycle.</p></div>
       <ol className="list-decimal pl-5 space-y-1 text-sm text-slate-300"><li>Set Start Date to <b>{range.start}</b> and End Date to <b>{range.end}</b> in CCMS.</li><li>Capture the table from top to bottom, picture by picture, without skipping rows.</li><li>Keep taking pictures until the full table and bottom summary have both appeared. ShiftMatch detects the period grand total automatically from any uploaded picture.</li></ol>
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">2. Capture CCMS table pictures</h2><span className="text-xs text-slate-400">{photos} analysed</span></div>
-      <p className="text-sm text-slate-400">Take overlapping photos from top to bottom.</p>
-      <button type="button" disabled={busy} onClick={()=>void takePhoto()} className="w-full rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center text-lg font-extrabold text-slate-950 disabled:opacity-50">📷 {busy?'Analysing…':'Take photo'}</button>
-      <input ref={cameraInputRef} className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}} />
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">2. Capture CCMS table pictures</h2><span className="text-xs text-slate-400">{queuedFiles.length} captured · {photos} analysed</span></div>
+      <p className="text-sm text-slate-400">Take all overlapping photos first. Analyse them together when finished.</p>
+      <button type="button" disabled={busy} onClick={()=>void takePhoto()} className="w-full rounded-xl border-2 border-amber-400 bg-amber-500 px-5 py-4 text-center text-lg font-extrabold text-slate-950 disabled:opacity-50">📷 Take photo</button>
+      <input ref={cameraInputRef} className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)queuePhoto(f);e.currentTarget.value='';}} />
       <label className="block rounded-xl border border-slate-600 bg-slate-950 p-3 text-center cursor-pointer"><span className="font-semibold text-slate-200">Choose from gallery</span><input className="sr-only" type="file" accept="image/*" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}}/></label>
       <div className="grid grid-cols-3 gap-2 text-center"><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{range.dates.length}</b><div className="text-[10px] text-slate-500">Dates expected</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{seen.size}</b><div className="text-[10px] text-slate-500">Dates read</div></div><div className="rounded-lg bg-slate-950 p-2"><b className="text-xl">{missing.length}</b><div className="text-[10px] text-slate-500">Missing dates</div></div></div>
       {askMissing&&missing.length>0&&<div className="rounded-xl border border-amber-700/50 bg-amber-950/30 p-3"><b className="text-amber-200 text-sm">Missing {missing.length} date(s)</b><p className="text-xs text-slate-400 mt-1">Please take another picture showing these missing dates only:</p><p className="text-sm mt-2 tabular-nums">{missing.join(' · ')}</p></div>}
-      {!captureFinished&&<button type="button" onClick={()=>setCaptureFinished(true)} className="btn-secondary w-full">I've finished capturing all pictures</button>}{captureFinished&&missing.length>0&&<button type="button" onClick={()=>setCaptureFinished(false)} className="btn-secondary w-full">Continue capturing missing dates</button>}{captureFinished&&missing.length===0&&<p className="text-sm text-emerald-300">All dates in the selected range are covered.</p>}{missingPhoto.length>0&&<p className="text-xs text-amber-300">Please capture: {missingPhoto.join(', ')}</p>}
+      {queuedFiles.length>0&&<p className="rounded-lg bg-slate-950 p-3 text-sm">{queuedFiles.length} photo(s) ready. Nothing is analysed until Done.</p>}<button type="button" disabled={busy||queuedFiles.length===0} onClick={()=>void analyseAll()} className="btn-secondary w-full disabled:opacity-40">{busy?'Analysing '+analysisProgress+' / '+(analysisProgress+queuedFiles.length)+'…':'Done — analyse all ('+queuedFiles.length+')'}</button>{analysisErrors.length>0&&<div className="rounded-lg border border-red-800 bg-red-950/30 p-3 text-xs text-red-200">{analysisErrors.map((x,i)=><p key={i}>{x}</p>)}</div>}{captureFinished&&missing.length===0&&<p className="text-sm text-emerald-300">All dates in the selected range are covered.</p>}{missingPhoto.length>0&&<p className="text-xs text-amber-300">Please capture: {missingPhoto.join(', ')}</p>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Automatic CCMS grand-total detection</h2>
       <p className="text-sm text-slate-400">ShiftMatch checks every picture you upload. If a picture contains the period grand total at the bottom of CCMS, it detects and reads it automatically — no separate final-photo step.</p>
-      {grandTotal?<div className="rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 flex items-center justify-between"><span className="text-sm text-emerald-200">Grand total detected in your uploaded pictures</span><b className="tabular-nums text-emerald-200">{grandTotal}</b></div>:<div className="rounded-lg bg-slate-950 p-3 text-sm text-slate-300">{captureFinished&&missing.length===0?'No grand total has been detected in the pictures so far. Please add one picture showing the CCMS period summary at the bottom.':'Grand total not detected yet. Keep uploading the CCMS table pictures; ShiftMatch will look for it in each one.'}</div>}
+      {grandTotal?<div className="rounded-lg border border-emerald-700/50 bg-emerald-950/30 p-3 flex items-center justify-between"><span className="text-sm text-emerald-200">Grand total detected in your uploaded pictures</span><b className="tabular-nums text-emerald-200">{grandTotal}</b></div>:<div className="rounded-lg bg-slate-950 p-3 text-sm text-slate-300">{captureFinished&&missing.length===0?'No grand total was found. Capture the bottom summary and analyse that photo.':'Grand total not detected yet. It will be checked when you analyse the queued pictures.'}</div>}
       {captureFinished&&missing.length===0&&!totalPhotoDone&&<label className="block cursor-pointer rounded-xl border-2 border-sky-400 bg-sky-500 px-4 py-4 text-center font-bold text-slate-950"><span>📷 Add the CCMS bottom-summary picture</span><span className="mt-1 block text-xs font-medium">Uses your phone’s standard camera</span><input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f){setCaptureFinished(false);void invoke(f);}e.currentTarget.value='';}}/></label>}
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
