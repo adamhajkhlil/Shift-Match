@@ -55,11 +55,12 @@ test('a misread digit is flagged by the Hours column', () => {
   const [r] = parse(photo([['2030-03-01', ['13:06', '17:00', '18:00', '22:00'], '08:09']]));
   assert.ok(r.issues.length);
 });
-test('No Schedule is explicit, but adjacent black Total never substitutes for a missing blue value', () => {
+test('No Schedule is explicit and automatically zero-hour; adjacent black Total is never substituted', () => {
   const rows = parse(photo([['2030-03-01', null, '00:00'], ['2030-03-02', S, '00:00']], { showZero: false }));
   assert.equal(rows[0].offDay, true);
-  assert.equal(rows[0].worked, null, 'black adjacent Total is check-only and cannot fill the blue value');
+  assert.equal(rows[0].worked, '00:00', 'a no-schedule row is a zero-hour rest day even when the blue cell is unread');
   assert.equal(statusOf({ ...rows[0], photo: 0 }), 'Repos');
+  assert.deepEqual(rowProblems({ ...rows[0], photo: 0 }), []);
   assert.equal(statusOf({ ...rows[1], photo: 0 }), '', 'unread blue Total cannot be guessed as present or absent');
 });
 test('unread blue text stays empty, and the other Total is not substituted', () => {
