@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { updateOwnProfile } from '../services/scheduleService';
 import { friendlyErrorMessage } from '../utils/errors';
@@ -9,6 +9,7 @@ export function WeeklyContractControl() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => { setHours(profile?.weekly_hours === 28 ? 28 : 40); }, [profile?.weekly_hours]);
   if (!user || !profile) return null;
   const save = async (value: 28 | 40) => {
     setHours(value); setSaving(true); setMessage(''); setError('');
