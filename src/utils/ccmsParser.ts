@@ -192,9 +192,13 @@ export function parseCcmsPhoto(
     const adj = blue ? [...left].reverse().find(t => t.x > blue!.left - width * 0.12) : undefined;
     const adjValue = adj ? readTimes(adj.text).slice(-1)[0] : undefined;
     // The adjacent black Total is a cross-check only; never substitute it for the blue value.
-    if (!worked) issues.push('Blue Total not read');
+    if (offDay) {
+      if (worked && worked !== '00:00') issues.push('Worked time on a day with no schedule');
+      // A row with no schedule is a rest day: it contributes zero hours even when
+      // the blue cell is blank or OCR cannot read it.
+      worked = '00:00';
+    } else if (!worked) issues.push('Blue Total not read');
     else if (adjValue && adjValue !== worked) issues.push(`Blue Total ${worked} differs from the Total beside it (${adjValue})`);
-    if (offDay && worked && worked !== '00:00') issues.push('Worked time on a day with no schedule');
 
     return { date: a.date, times, offDay, worked, issues, y: a.y / height };
   });
@@ -285,7 +289,7 @@ export const statusOf = (r: ReviewRow): DayStatus | '' =>
 
 export function rowProblems(r: ReviewRow): string[] {
   const out = [...r.issues];
-  if (!isDuration(r.worked)) out.push('Enter the blue Total (HH:MM)');
+  if (!r.offDay && !isDuration(r.worked)) out.push('Enter the blue Total (HH:MM)');
   if (!r.offDay && !isValidSchedule(r.times)) out.push('Enter the schedule start and end times');
   return out;
 }
