@@ -119,7 +119,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
   const breakX=findX([/^break$/]);
   const adjustmentX=findX([/^time$/,/^adjustment$/]);
   const bulkX=findX([/^bulk$/]);
-  const finalTotalX=totalXs.length?totalXs[totalXs.length-1]:null;
+  const dailyTotalX=totalXs.length?totalXs[0]:null;
+  const adjustmentTotalX=totalXs.length>1?totalXs[totalXs.length-1]:null;
   const medianHeight=median(tokens.map(t=>t.h));
   const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
   const rows:CcmsDay[]=[];
@@ -140,15 +141,15 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
     const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
     const workTokens=cell(workX,rightOf(workX));
     const workTimes=timeValues(workTokens.map(t=>t.text).join(' '));
-    const finalTotalTokens=finalTotalX===null?[]:cell(finalTotalX,null);
-    const finalTotalTimes=timeValues(finalTotalTokens.map(t=>t.text).join(' '));
+    const dailyTotalTokens=dailyTotalX===null?[]:cell(dailyTotalX,rightOf(dailyTotalX));
+    const dailyTotalTimes=timeValues(dailyTotalTokens.map(t=>t.text).join(' '));
     const segments:string[]=[];
     if(scheduleTimes.length===2||scheduleTimes.length===4){
       for(let i=0;i<scheduleTimes.length;i+=2)segments.push(scheduleTimes[i]+'–'+scheduleTimes[i+1]);
     }
     // Only populate a value when its labelled column contains exactly one unambiguous time.
     const worked=workTimes.length===1?workTimes[0]:null;
-    const dailyTotal=finalTotalTimes.length===1?finalTotalTimes[0]:null;
+    const dailyTotal=dailyTotalTimes.length===1?dailyTotalTimes[0]:null;
     const status=/holiday|repos|day off|off day|absen/i.test(anchor.text)?anchor.text.match(/holiday|repos|day off|off day|absen/i)?.[0]||null:null;
     rows.push({
       date:anchor.date,scheduleStart:segments[0]?.split('–')[0]||null,scheduleEnd:segments[segments.length-1]?.split('–')[1]||null,
@@ -162,7 +163,9 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
   const totalGroup=totalGroups[totalGroups.length-1];
   let grandTotal='';
   if(totalGroup){
-    const totalTimes=timeValues(totalGroup.text);
+    const totalRowTokens=tokens.filter(t=>Math.abs(t.y-totalGroup.y)<=Math.max(medianHeight*0.8,medianHeight*2));
+    const totalColumnTokens=dailyTotalX===null?[]:totalRowTokens.filter(t=>t.x>=dailyTotalX-(medianHeight*0.2)&&(rightOf(dailyTotalX)===null||t.x<rightOf(dailyTotalX)));
+    const totalTimes=timeValues(totalColumnTokens.map(t=>t.text).join(' '));
     if(totalTimes.length===1)grandTotal=totalTimes[0];
   }
   return {rows,grand_total:grandTotal,recognizedText:result.text||'',recognizedDates:dates};
