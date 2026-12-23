@@ -217,7 +217,6 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string, 
   }
   const {dateX,scheduleX,hoursX,exemptX,totalXs,workX,lunchX,breakX,adjustmentX,bulkX}=layout;
   const dailyTotalX=totalXs.length?totalXs[0]:null;
-  const adjustmentTotalX=totalXs.length>1?totalXs[totalXs.length-1]:null;
   const medianHeight=median(tokens.map(t=>t.h));
   const sortedDateGroups=[...dateGroups].sort((a,b)=>a.y-b.y);
   const boundaries=[dateX,scheduleX,hoursX,exemptX,...totalXs,workX,lunchX,breakX,adjustmentX,bulkX].filter((v):v is number=>v!==null).sort((a,b)=>a-b);
