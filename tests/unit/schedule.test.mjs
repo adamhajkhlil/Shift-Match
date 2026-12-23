@@ -24,6 +24,13 @@ function addDaysISO(isoDate, days) {
   return dt.toISOString().slice(0, 10);
 }
 
+function validateSelectedDaysOff(weekStart, selectedDays, requiredCount) {
+  if (selectedDays.length !== requiredCount || selectedDays.some((day) => !day)) return false;
+  if (new Set(selectedDays).size !== requiredCount) return false;
+  const end = addDaysISO(weekStart, 6);
+  return selectedDays.every((day) => day >= weekStart && day <= end);
+}
+
 function validateDaysOff(weekStart, d1, d2) {
   if (!d1 || !d2 || d1 === d2) return false;
   const end = addDaysISO(weekStart, 6);
@@ -32,6 +39,12 @@ function validateDaysOff(weekStart, d1, d2) {
 
 test('Daytime 9-hour shift span (13:00-22:00) equals 540 minutes', () => {
   assert.equal(computeShiftDurationMinutes('13:00', '22:00'), 540);
+});
+
+test('28h contract shift span (13:00-20:00) equals 420 minutes with no break', () => {
+  const span = computeShiftDurationMinutes('13:00', '20:00');
+  assert.equal(span, 420);
+  assert.equal(span - 0, 420);
 });
 
 test('Morning 9-hour shift span (06:00-15:00) equals 540 minutes', () => {
@@ -52,6 +65,18 @@ test('Invalid 10-hour shift span (09:00-19:00) is rejected', () => {
 
 test('Two distinct days off inside Monday–Sunday week are accepted', () => {
   assert.equal(validateDaysOff('2026-12-21', '2026-12-26', '2026-12-27'), true);
+});
+
+test('28h contract accepts three distinct days off in one week', () => {
+  assert.equal(validateSelectedDaysOff('2026-12-21', ['2026-12-25','2026-12-26','2026-12-27'], 3), true);
+});
+
+test('28h contract rejects fewer than three days off', () => {
+  assert.equal(validateSelectedDaysOff('2026-12-21', ['2026-12-26','2026-12-27'], 3), false);
+});
+
+test('Three-day selection rejects duplicates', () => {
+  assert.equal(validateSelectedDaysOff('2026-12-21', ['2026-12-25','2026-12-26','2026-12-26'], 3), false);
 });
 
 test('Duplicate days off are rejected', () => {
