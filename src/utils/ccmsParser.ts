@@ -181,7 +181,7 @@ export function parseCcmsPhoto(
       }
     }
 
-    const noScheduleText = /no\s*sch|sans\s*horaire|aucun/i.test(row.map(t => t.text).join(' '));
+    const noScheduleText = /no\s*sch|sans\s*horaire|aucun|repos/i.test(row.map(t => t.text).join(' '));
     const allZero = timed.length >= 3 && timed.every(t => readTimes(t.text).every(v => v === '00:00'));
     const offDay = count < 2 && (noScheduleText || allZero);
     if (!offDay && !isValidSchedule(times)) { issues.push('Schedule not read reliably'); times = []; }
