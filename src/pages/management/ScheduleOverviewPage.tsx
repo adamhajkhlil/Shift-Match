@@ -40,7 +40,7 @@ export function ScheduleOverviewPage() {
             <div>
               <div className="font-bold">{o.profile?.first_name} {o.profile?.last_name}</div>
               <div className="text-xs text-slate-500">
-                {formatTimeHHMM(o.start_time)}–{formatTimeHHMM(o.end_time)} {o.is_overnight ? '(Overnight)' : ''} · Off: {formatShortDay(o.day_off_1)}, {formatShortDay(o.day_off_2)}
+                {formatTimeHHMM(o.start_time)}–{formatTimeHHMM(o.end_time)} {o.is_overnight ? '(Overnight)' : ''} · Off: {[o.day_off_1, o.day_off_2, o.day_off_3].filter(Boolean).map(formatShortDay).join(', ')} · {o.profile?.weekly_hours ?? 40}h contract
               </div>
             </div>
             <OfferStatusBadge status={o.status} />
