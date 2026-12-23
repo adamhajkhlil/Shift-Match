@@ -145,9 +145,10 @@ export interface MarketplaceOffer extends WeeklyOffer {
   profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'weekly_hours'>;
   is_own_offer: boolean;
   publisher_prefers_this_time: boolean;
+  can_request_same_contract: boolean;
 }
 
-export async function fetchPublishedOffers(weekStart: string, excludeUserId: string): Promise<MarketplaceOffer[]> {
+export async function fetchPublishedOffers(weekStart: string, excludeUserId: string, currentWeeklyHours: number): Promise<MarketplaceOffer[]> {
   const sb = requireSupabase();
   const { data, error } = await sb
     .from('weekly_offers')
@@ -175,6 +176,7 @@ export async function fetchPublishedOffers(weekStart: string, excludeUserId: str
       ...(offer as WeeklyOffer & { profile: MarketplaceOffer['profile'] }),
       is_own_offer: offer.user_id === excludeUserId,
       publisher_prefers_this_time: matches,
+      can_request_same_contract: Number((offer as any).profile?.weekly_hours ?? 40) === currentWeeklyHours,
     };
   });
 }
