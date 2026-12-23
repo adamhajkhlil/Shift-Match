@@ -165,7 +165,8 @@ const parseCcmsOfflineOcr = async (dataUrl: string, start: string, end: string) 
   if(totalGroup){
     const totalRowTokens=tokens.filter(t=>Math.abs(t.y-totalGroup.y)<=Math.max(medianHeight*0.8,medianHeight*2));
     const grandTotalX=adjustmentTotalX??dailyTotalX;
-    const totalColumnTokens=grandTotalX===null?[]:totalRowTokens.filter(t=>t.x>=grandTotalX-(medianHeight*0.2)&&(rightOf(grandTotalX)===null||t.x<rightOf(grandTotalX)));
+    const grandTotalRight=rightOf(grandTotalX);
+    const totalColumnTokens=grandTotalX===null?[]:totalRowTokens.filter(t=>t.x>=grandTotalX-(medianHeight*0.2)&&(grandTotalRight===null||t.x<grandTotalRight));
     const totalTimes=timeValues(totalColumnTokens.map(t=>t.text).join(' '));
     if(totalTimes.length===1)grandTotal=totalTimes[0];
   }
