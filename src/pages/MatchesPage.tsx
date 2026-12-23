@@ -16,6 +16,7 @@ export function MatchesPage() {
   const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
   const [matches, setMatches] = useState<EnrichedMatch[]>([]);
   const [swipes, setSwipes] = useState<Record<string, 'liked' | 'passed'>>({});
+  const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
   const [catFilter, setCatFilter] = useState<'all' | 'great' | 'good'>('all');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -58,8 +59,8 @@ export function MatchesPage() {
 
   const completed = matches.filter((m) => m.is_completed);
   const available = useMemo(
-    () => matches.filter((m) => !m.is_completed && (catFilter === 'all' || m.category === catFilter)),
-    [matches, catFilter],
+    () => matches.filter((m) => !m.is_completed && (catFilter === 'all' || m.category === catFilter) && (contractFilter === 'all' || String(m.colleague.weekly_hours ?? 40) === contractFilter)),
+    [matches, catFilter, contractFilter],
   );
   const remaining = available.filter((m) => !swipes[m.id]);
   const current = remaining[0];
@@ -157,6 +158,7 @@ export function MatchesPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <select aria-label="Filter matches by weekly contract" className="input-field w-auto py-2" value={contractFilter} onChange={(e) => setContractFilter(e.target.value as typeof contractFilter)}><option value="all">All weekly contracts</option><option value="40">40 hours/week</option><option value="28">28 hours/week</option></select>
         <div className="flex gap-2">
           {(['all', 'great', 'good'] as const).map((tab) => (
             <button key={tab} onClick={() => setCatFilter(tab)}
@@ -198,7 +200,7 @@ export function MatchesPage() {
                   : <>{current.colleague.first_name[0]}{current.colleague.last_name[0]}</>}
               </button>
               <h2 className="mt-3 text-center text-2xl font-extrabold">{current.colleague.first_name} {current.colleague.last_name}</h2>
-              <p className="mt-1 text-center text-sm text-white/80">Week of {formatWeekRange(current.week_start)}</p>
+              <p className="mt-1 text-center text-sm text-white/80">{current.colleague.weekly_hours ?? 40}h/week · Week of {formatWeekRange(current.week_start)}</p>
               <div className="mt-4 flex justify-center gap-2">
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">{current.category === 'great' ? 'Great compatibility' : 'Good compatibility'}</span>
                 <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">Preference {current.my_matched_pref}</span>
