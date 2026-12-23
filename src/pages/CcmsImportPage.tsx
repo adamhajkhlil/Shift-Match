@@ -262,8 +262,6 @@ const parseCcmsOfflineOcr = async (dataUrl: string, imageWidth:number, start: st
     };
     const scheduleTokens=cell(scheduleX,rightOf(scheduleX));
     const scheduleTimes=timeValues(scheduleTokens.map(t=>t.text).join(' '));
-    const hoursTokens=cell(hoursX,rightOf(hoursX));
-    const hoursTimes=timeValues(hoursTokens.map(t=>t.text).join(' '));
     // CCMS has two distinct Total columns: the first is scheduled total
     // (after Hours/Exempt); the last, far-right Total is worked total.
     // Time Adjustment → Time is an adjustment field, NOT worked time.
@@ -278,7 +276,7 @@ const parseCcmsOfflineOcr = async (dataUrl: string, imageWidth:number, start: st
     // Only populate a value when its labelled column contains exactly one unambiguous time.
     const worked=workedTotalTimes.length===1?workedTotalTimes[0]:null;
     const dailyTotal=worked;
-    const scheduledHours=scheduledTotalTimes.length===1?scheduledTotalTimes[0]:(hoursTimes.length===1?hoursTimes[0]:null);
+    const scheduledHours=scheduledTotalTimes.length===1?scheduledTotalTimes[0]:null;
     const scheduleText=scheduleTokens.map(t=>t.text).join(' ');
     const status=/no\s*schedule|holiday|repos|day off|off day|absen|conge|congé/i.test(scheduleText+' '+anchor.text)?(scheduleText+' '+anchor.text).match(/no\s*schedule|holiday|repos|day off|off day|absen|conge|congé/i)?.[0]||null:null;
     rows.push({
