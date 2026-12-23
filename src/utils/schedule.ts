@@ -93,6 +93,25 @@ export function validateDaysOff(
   return { valid: true };
 }
 
+/** Validate the contract-specific number of distinct days off in one Monday–Sunday week. */
+export function validateSelectedDaysOff(
+  weekStart: string,
+  selectedDays: string[],
+  requiredCount: number
+): { valid: boolean; error?: string } {
+  if (selectedDays.length !== requiredCount || selectedDays.some((day) => !day)) {
+    return { valid: false, error: `Choose exactly ${requiredCount} days off.` };
+  }
+  if (new Set(selectedDays).size !== requiredCount) {
+    return { valid: false, error: 'Days off must be different.' };
+  }
+  const weekDays = getWeekDays(weekStart).map((day) => day.iso);
+  if (selectedDays.some((day) => !weekDays.includes(day))) {
+    return { valid: false, error: 'All selected days off must belong to the selected week.' };
+  }
+  return { valid: true };
+}
+
 /** Return ISO date (YYYY-MM-DD) for Monday of the given date's week */
 export function getMondayISO(date: Date = new Date()): string {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
