@@ -25,6 +25,14 @@ export function formatTimeHHMM(time: string): string {
   return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`;
 }
 
+/** Format a one-hour lunch break as a start–end range, including midnight crossover. */
+export function formatBreakWindow(breakStartTime: string | null | undefined): string | null {
+  if (!breakStartTime) return null;
+  const endMinutes = (timeToMinutes(breakStartTime) + 60) % 1440;
+  const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+  return `${formatTimeHHMM(breakStartTime)}–${endTime}`;
+}
+
 /** Compute shift span in minutes, accurately crossing midnight for overnight shifts */
 export function computeShiftDurationMinutes(startTime: string, endTime: string): number {
   const s = timeToMinutes(startTime);
