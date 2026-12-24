@@ -116,19 +116,19 @@ export function HomeDashboardPage() {
         </Link>
         <Link to={`/matches?week=${selectedWeek}`} className="card min-w-0 p-2 sm:p-4 hover:border-brand-400 transition-colors">
           <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Good</div>
-          <div className="mt-1 text-2xl font-bold text-brand-600 dark:text-brand-400">{goodCount}</div>
+          <div className="mt-1 text-xl sm:text-2xl font-bold text-brand-600 dark:text-brand-400">{goodCount}</div>
         </Link>
-        <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
+        <Link to="/swaps" className="card min-w-0 p-2 sm:p-4 hover:border-brand-400 transition-colors">
           <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Selected</div>
-          <div className="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">{selectedMatchesCount}</div>
+          <div className="mt-1 text-xl sm:text-2xl font-bold text-indigo-600 dark:text-indigo-400">{selectedMatchesCount}</div>
         </Link>
-        <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
+        <Link to="/swaps" className="card min-w-0 p-2 sm:p-4 hover:border-brand-400 transition-colors">
           <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Pending</div>
-          <div className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">{pendingSwaps.length}</div>
+          <div className="mt-1 text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400">{pendingSwaps.length}</div>
         </Link>
-        <Link to="/notifications" className="card p-4 hover:border-brand-400 transition-colors">
+        <Link to="/notifications" className="card min-w-0 p-2 sm:p-4 hover:border-brand-400 transition-colors">
           <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Alerts</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{unreadAlerts}</div>
+          <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">{unreadAlerts}</div>
         </Link>
       </div>
 
