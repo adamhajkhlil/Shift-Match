@@ -18,8 +18,8 @@ export function EmployeeManagementPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [rows, setRows] = useState<Row[]>([]);
-  const [tab, setTab] = useState<'all' | 'pending' | 'approved' | 'suspended'>(
-    (params.get('tab') as 'pending') || 'all'
+  const [tab, setTab] = useState<'all' | 'approved' | 'suspended'>(
+    params.get('tab') === 'approved' || params.get('tab') === 'suspended' ? params.get('tab') as 'approved' | 'suspended' : 'all'
   );
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -104,14 +104,14 @@ export function EmployeeManagementPage() {
     <div className="space-y-5">
       <Link to="/management" className="text-sm font-semibold text-brand-600 hover:underline">← Back to management</Link>
       <div>
-        <h1 className="text-2xl font-bold">Employees, Approvals & Roles</h1>
+        <h1 className="text-2xl font-bold">Employee Management</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Approve or reject pending registrations, suspend accounts, and manage supervisor permissions.
+          Review employee accounts, suspend or reactivate access, and manage supervisor permissions. New employees can join immediately.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {(['all', 'pending', 'approved', 'suspended'] as const).map((t) => (
+        {(['all', 'approved', 'suspended'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
