@@ -9,8 +9,14 @@ import {
   getWeekDays,
   validateShiftSpan,
   validateSelectedDaysOff,
+  timeToMinutes,
 } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
+
+function addMinutesToClock(time: string, minutes: number): string {
+  const total = (timeToMinutes(time) + minutes) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 
 export function ScheduleOfferFormPage() {
   const { user, profile } = useAuth();
@@ -26,6 +32,7 @@ export function ScheduleOfferFormPage() {
   const [offerId, setOfferId] = useState<string | undefined>(undefined);
   const [startTime, setStartTime] = useState('13:00');
   const [endTime, setEndTime] = useState(profile?.weekly_hours === 28 ? '20:00' : '22:00');
+  const [breakStartTime, setBreakStartTime] = useState('17:00');
   const [dayOff1, setDayOff1] = useState('');
   const [dayOff2, setDayOff2] = useState('');
   const [dayOff3, setDayOff3] = useState('');
@@ -56,6 +63,7 @@ export function ScheduleOfferFormPage() {
         setOfferId(existing.id);
         setStartTime(formatTimeHHMM(existing.start_time));
         setEndTime(formatTimeHHMM(existing.end_time));
+        setBreakStartTime(existing.break_start_time ? formatTimeHHMM(existing.break_start_time) : addMinutesToClock(formatTimeHHMM(existing.start_time), 240));
         setDayOff1(existing.day_off_1);
         setDayOff2(existing.day_off_2);
         setDayOff3(existing.day_off_3 || '');
@@ -78,6 +86,7 @@ export function ScheduleOfferFormPage() {
         setOfferId(undefined);
         setStartTime('13:00');
         setEndTime(weeklyHours === 28 ? '20:00' : '22:00');
+        setBreakStartTime('17:00');
         setPref1Start('09:00'); setPref1End(weeklyHours === 28 ? '16:00' : '18:00');
         setPref2Start('06:00'); setPref2End(weeklyHours === 28 ? '13:00' : '15:00');
         setPref3Start('14:00'); setPref3End(weeklyHours === 28 ? '21:00' : '23:00');
@@ -93,6 +102,9 @@ export function ScheduleOfferFormPage() {
   }, [user, weekStart, weeklyHours]);
 
   const offerValidation = validateShiftSpan(startTime, endTime, expectedSpan, breakMins);
+  const breakOffsetMinutes = (timeToMinutes(breakStartTime) - timeToMinutes(startTime) + 1440) % 1440;
+  const breakTimeValid = weeklyHours === 28 || (breakOffsetMinutes >= 60 && breakOffsetMinutes <= 480);
+  const breakEndTime = addMinutesToClock(breakStartTime, 60);
   const pref1Validation = validateShiftSpan(pref1Start, pref1End, expectedSpan, breakMins);
   const pref2Validation = enablePref2
     ? validateShiftSpan(pref2Start, pref2End, expectedSpan, breakMins)
@@ -107,6 +119,7 @@ export function ScheduleOfferFormPage() {
     setError(null);
 
     if (!offerValidation.valid) return setError(`Current offer: ${offerValidation.error}`);
+    if (!breakTimeValid) return setError('Choose a 1-hour lunch break that starts at least 1 hour after your shift begins and finishes before your shift ends.');
     const selectedOffDays = [dayOff1, dayOff2, ...(requiredDaysOff === 3 ? [dayOff3] : [])];
     const offDaysCheck = validateSelectedDaysOff(weekStart, selectedOffDays, requiredDaysOff);
     if (!offDaysCheck.valid) return setError(offDaysCheck.error || 'Invalid days off.');
@@ -127,6 +140,7 @@ export function ScheduleOfferFormPage() {
         weekStart,
         startTime,
         endTime,
+        breakStartTime: weeklyHours === 40 ? breakStartTime : null,
         dayOff1,
         dayOff2,
         dayOff3: requiredDaysOff === 3 ? dayOff3 : null,
@@ -190,6 +204,18 @@ export function ScheduleOfferFormPage() {
             ? `Valid ${(offerValidation.durationMinutes / 60).toFixed(0)}h shift (${(offerValidation.paidMinutes / 60).toFixed(0)}h paid${breakMins ? ` + ${breakMins}m break` : ' · no lunch break'})${offerValidation.isOvernight ? ' · Overnight shift across midnight' : ''}`
             : offerValidation.error}
         </p>
+
+        {weeklyHours === 40 && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4 space-y-2">
+            <label className="label-text" htmlFor="breakStartTime">1-hour lunch break starts at</label>
+            <input id="breakStartTime" type="time" className="input-field" value={breakStartTime} onChange={(e) => setBreakStartTime(e.target.value)} required />
+            <p className={`text-xs font-medium ${breakTimeValid ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}>
+              {breakTimeValid ? `Lunch break: ${formatTimeHHMM(breakStartTime)}–${formatTimeHHMM(breakEndTime)} (60 minutes)` : 'The lunch break must fit completely inside your 9-hour shift.'}
+            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Colleagues will see this exact break time when viewing your offer or a potential match.</p>
+          </div>
+        )}
+        {weeklyHours === 28 && <p className="text-xs text-slate-600 dark:text-slate-300">28-hour contracts do not include a lunch break.</p>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
