@@ -145,47 +145,47 @@ export function MandatoryUpdateGate() {
   // confirmed that this installed build is current.
   if (checking) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center text-slate-900 shadow-2xl">
-        <h1 className="text-xl font-bold">Checking for ShiftMatch updates…</h1>
-        <p className="mt-3 text-sm text-slate-600">Please wait while we verify that you have the required version.</p>
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Checking for ShiftMatch updates…</h1>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Please wait while we verify that you have the required version.</p>
       </div>
     </div>;
   }
 
   if (checkError) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl">
-        <div className="mb-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">Update check required</div>
-        <h1 className="text-2xl font-bold">We couldn't verify your app version</h1>
-        <p className="mt-3 text-sm text-slate-600">{checkError}</p>
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
+        <div className="mb-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">Update check required</div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">We couldn't verify your app version</h1>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{checkError}</p>
         <button className="btn-primary mt-6 w-full justify-center" onClick={() => void check()}>Try again</button>
-        <p className="mt-3 text-xs text-slate-500">ShiftMatch will open as soon as the version check succeeds.</p>
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">ShiftMatch will open as soon as the version check succeeds.</p>
       </div>
     </div>;
   }
 
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl">
-        <div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div>
-        <h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1>
-        <p className="mt-3 text-sm text-slate-600">Installed build: {installedBuild}. Required version: {release.build}. You must install this update before using ShiftMatch.</p>
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
+        <div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800 dark:bg-blue-950/70 dark:text-blue-200">Update required</div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">A new ShiftMatch version is available</h1>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Installed build: {installedBuild}. Required version: {release.build}. You must install this update before using ShiftMatch.</p>
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-semibold text-slate-800">{downloadReady ? "Update downloaded" : downloading ? "Downloading ShiftMatch update" : "Ready to update"}</span>
-            <span className="text-sm font-bold tabular-nums text-blue-700">{downloadReady ? "100%" : downloading ? downloadProgress + "%" : " "}</span>
+            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{downloadReady ? "Update downloaded" : downloading ? "Downloading ShiftMatch update" : "Ready to update"}</span>
+            <span className="text-sm font-bold tabular-nums text-blue-700 dark:text-blue-300">{downloadReady ? "100%" : downloading ? downloadProgress + "%" : " "}</span>
           </div>
-          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200">
+          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
             <div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: (downloadReady ? 100 : downloadProgress) + "%" }} />
           </div>
-          <p className="mt-2 text-xs text-slate-500">{downloadReady ? "The update is safely downloaded and ready to install." : downloading ? "Keep ShiftMatch open while the update downloads." : "Download the update securely without leaving this screen."}</p>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{downloadReady ? "The update is safely downloaded and ready to install." : downloading ? "Keep ShiftMatch open while the update downloads." : "Download the update securely without leaving this screen."}</p>
         </div>
         <button className="btn-primary mt-4 w-full justify-center" onClick={() => void (downloadReady ? installUpdate() : downloadUpdate())} disabled={downloading || installing}>
           {downloading ? "Downloading…" : installing ? "Opening installer…" : downloadReady ? "Install update" : "Download update"}
         </button>
         {installPermissionNeeded && <p className="mt-3 text-sm text-amber-700">Allow ShiftMatch to install app updates in Android settings, then return here and tap Install update.</p>}
         {installError && <p className="mt-3 text-sm text-red-600">{installError}</p>}
-        <p className="mt-3 text-xs text-slate-500">{downloadReady ? "Android will ask you to confirm the installation. Your existing app and its data will be kept." : "The download runs inside ShiftMatch. Android only opens its installer after you tap Install update."}</p>
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{downloadReady ? "Android will ask you to confirm the installation. Your existing app and its data will be kept." : "The download runs inside ShiftMatch. Android only opens its installer after you tap Install update."}</p>
       </div>
     </div>;
   }
