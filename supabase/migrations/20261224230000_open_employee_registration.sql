@@ -9,9 +9,13 @@ FROM public.profiles p
 ON CONFLICT (user_id) DO NOTHING;
 
 -- Existing registrations must not remain blocked after this policy change.
+-- The status guard is for authenticated client writes. This one-time data
+-- migration intentionally clears the old pending state for every employee.
+ALTER TABLE public.profiles DISABLE TRIGGER trg_guard_profile_status;
 UPDATE public.profiles
 SET status = 'approved'::public.account_status
 WHERE status = 'pending'::public.account_status;
+ALTER TABLE public.profiles ENABLE TRIGGER trg_guard_profile_status;
 
 DROP POLICY IF EXISTS "profiles_insert_self_pending" ON public.profiles;
 CREATE POLICY "profiles_insert_self_approved" ON public.profiles
