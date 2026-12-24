@@ -95,6 +95,7 @@ export interface WeeklyOffer {
   week_end: string;
   start_time: string;
   end_time: string;
+  break_start_time: string | null;
   is_overnight: boolean;
   shift_span_minutes: number;
   paid_minutes: number;
