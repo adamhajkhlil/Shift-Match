@@ -5,7 +5,7 @@ import { WeekSelector } from '../components/WeekSelector';
 import { EmptyState } from '../components/EmptyState';
 import { createSwapRequestFromOffer, fetchPublishedOffers, type MarketplaceOffer } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
-import { formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { fetchPermanentSchedulePreferences } from '../services/scheduleService';
@@ -120,6 +120,7 @@ export function OfferMarketplacePage() {
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
                 <div className="text-lg font-bold">{formatTimeHHMM(offer.start_time)}–{formatTimeHHMM(offer.end_time)}</div>
+                {formatBreakWindow(offer.break_start_time) && <div className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-200">1-hour lunch break: {formatBreakWindow(offer.break_start_time)}</div>}
                 <div className="text-xs text-slate-600 dark:text-slate-400">Days off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}</div>
               </div>
               {offer.publisher_prefers_this_time && <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Publisher marked this as a permanent preferred shift time</p>}
