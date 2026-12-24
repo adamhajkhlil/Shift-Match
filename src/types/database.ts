@@ -177,8 +177,10 @@ export interface SwapRequest {
   completed_at: string | null;
   snapshot: {
     requester_hours?: string;
+    requester_break?: string | null;
     requester_days_off?: string[];
     target_hours?: string;
+    target_break?: string | null;
     target_days_off?: string[];
   };
   created_at: string;
