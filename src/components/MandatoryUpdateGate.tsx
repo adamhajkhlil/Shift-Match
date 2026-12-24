@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Browser } from '@capacitor/browser';
+import ApkUpdater from 'cordova-plugin-apkupdater';
 import { App } from '@capacitor/app';
 import { AndroidPermissionManager } from './AndroidPermissionManager';
 
@@ -15,6 +15,10 @@ export function MandatoryUpdateGate() {
   const [checking, setChecking] = useState(true);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
+  const [installing, setInstalling] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [installError, setInstallError] = useState<string | null>(null);
+  const [installPermissionNeeded, setInstallPermissionNeeded] = useState(false);
   const inFlight = useRef(false);
 
   const check = useCallback(async () => {
@@ -93,7 +97,31 @@ export function MandatoryUpdateGate() {
   if (!isAndroidApp()) return null;
 
   const install = async () => {
-    if (release) await Browser.open({ url: release.downloadUrl, presentationStyle: 'fullscreen' });
+    if (!release || installing) return;
+    setInstallError(null);
+    setInstallPermissionNeeded(false);
+    try {
+      const allowed = await ApkUpdater.canRequestPackageInstalls();
+      if (!allowed) {
+        setInstallPermissionNeeded(true);
+        await ApkUpdater.openInstallSetting();
+        return;
+      }
+      setInstalling(true);
+      setDownloadProgress(0);
+      await ApkUpdater.download(release.downloadUrl, {
+        onDownloadProgress: ({ progress }: { progress: number }) => {
+          setDownloadProgress(Math.max(0, Math.min(100, Math.round(progress))));
+        },
+      });
+      // Android's native installer replaces the existing package after confirmation.
+      await ApkUpdater.install();
+    } catch (error) {
+      console.error('ShiftMatch in-app APK update failed:', error);
+      setInstallError(error instanceof Error ? error.message : 'The update could not be downloaded or installed. Please try again.');
+    } finally {
+      setInstalling(false);
+    }
   };
 
   // Android access stays blocked until the version endpoint has positively
@@ -125,8 +153,13 @@ export function MandatoryUpdateGate() {
         <div className="mb-4 inline-flex rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-800">Update required</div>
         <h1 className="text-2xl font-bold">A new ShiftMatch version is available</h1>
         <p className="mt-3 text-sm text-slate-600">Installed build: {installedBuild}. Required version: {release.build}. You must install this update before using ShiftMatch.</p>
-        <button className="btn-primary mt-6 w-full justify-center" onClick={install}>Download and install update</button>
-        <p className="mt-3 text-xs text-slate-500">After downloading, open the APK and confirm installation. Return to ShiftMatch when installation finishes.</p>
+        <button className="btn-primary mt-6 w-full justify-center" onClick={() => void install()} disabled={installing}>
+          {installing ? 'Downloading update… ' + downloadProgress + '%' : 'Download and install update'}
+        </button>
+        {installing && <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: downloadProgress + "%" }} /></div>}
+        {installPermissionNeeded && <p className="mt-3 text-sm text-amber-700">Allow ShiftMatch to install app updates in Android settings, then return here and tap Update again.</p>}
+        {installError && <p className="mt-3 text-sm text-red-600">{installError}</p>}
+        <p className="mt-3 text-xs text-slate-500">ShiftMatch downloads the update and opens Android’s installation screen. Confirm Install to replace the existing app without deleting your data.</p>
       </div>
     </div>;
   }
