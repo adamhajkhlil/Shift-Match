@@ -87,6 +87,7 @@ export async function upsertOfferAndPreferences(input: {
   weekStart: string;
   startTime: string;
   endTime: string;
+  breakStartTime?: string | null;
   dayOff1: string;
   dayOff2: string;
   dayOff3?: string | null;
@@ -111,6 +112,7 @@ export async function upsertOfferAndPreferences(input: {
     week_end: weekEnd,
     start_time: formatTimeHHMM(input.startTime),
     end_time: formatTimeHHMM(input.endTime),
+    break_start_time: input.breakStartTime ? formatTimeHHMM(input.breakStartTime) : null,
     day_off_1: input.dayOff1,
     day_off_2: input.dayOff2,
     day_off_3: input.dayOff3 || null,
@@ -118,22 +120,16 @@ export async function upsertOfferAndPreferences(input: {
     notes: input.notes?.trim() || null,
   };
 
-  let offer: WeeklyOffer;
-  if (input.offerId) {
-    const { data, error } = await sb
-      .from('weekly_offers')
-      .update(offerPayload)
-      .eq('id', input.offerId)
-      .eq('user_id', input.userId)
-      .select('*')
-      .single();
-    if (error) throw error;
-    offer = data as WeeklyOffer;
-  } else {
-    const { data, error } = await sb.from('weekly_offers').insert(offerPayload).select('*').single();
-    if (error) throw error;
-    offer = data as WeeklyOffer;
+  const { data: offerData, error: offerError } = await sb
+    .from('weekly_offers')
+    .upsert(offerPayload, { onConflict: 'user_id,week_start' })
+    .select('*')
+    .maybeSingle();
+  if (offerError) throw offerError;
+  if (!offerData) {
+    throw new Error('Your schedule offer was not saved. It may be locked because the week is already completed, or you may need to refresh your schedule.');
   }
+  const offer = offerData as WeeklyOffer;
 
   const prefPayload = {
     offer_id: offer.id,
@@ -154,8 +150,11 @@ export async function upsertOfferAndPreferences(input: {
     .from('schedule_preferences')
     .upsert(prefPayload, { onConflict: 'offer_id' })
     .select('*')
-    .single();
+    .maybeSingle();
   if (prefErr) throw prefErr;
+  if (!pref) {
+    throw new Error('Your schedule was saved, but its preferences could not be confirmed. Refresh My Schedule and try again.');
+  }
 
   return { offer, preferences: pref as SchedulePreferences };
 }
