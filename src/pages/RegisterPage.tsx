@@ -4,7 +4,6 @@ import { useAuth } from '../hooks/useAuth';
 import { registerProfile, uploadProfileAvatar } from '../services/scheduleService';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { friendlyErrorMessage } from '../utils/errors';
-import { requireSupabase } from '../lib/supabase';
 
 export function RegisterPage() {
   const { user, profile, refreshAuth, signOut } = useAuth();
@@ -48,25 +47,8 @@ export function RegisterPage() {
         avatarUrl,
         weeklyHours,
       });
-      // The database trigger creates the management alert. Ask the authenticated
-      // dispatcher to deliver that exact pending-registration alert to managers.
-      try {
-        const { error: pushError } = await requireSupabase().functions.invoke('send-push', {
-          body: {
-            userIds: [user.id],
-            title: 'New Join Request',
-            body: `${firstName.trim()} ${lastName.trim()} is waiting for approval.`,
-            url: '/registration',
-            tag: `join-request-${user.id}`,
-            kind: 'account_pending',
-          },
-        });
-        if (pushError) console.warn('Join request push could not be dispatched', pushError);
-      } catch (pushError) {
-        console.warn('Join request push could not be dispatched', pushError);
-      }
       await refreshAuth();
-      navigate('/pending', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -80,7 +62,7 @@ export function RegisterPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Complete your registration</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Confirm your details from Google. An administrator will approve your account before you can view colleagues or schedules.
+            Confirm your details from Google. You can start using ShiftMatch as soon as you finish; management will be notified when you join.
           </p>
         </div>
 
@@ -136,7 +118,7 @@ export function RegisterPage() {
         <div className="space-y-2"><label className="label-text">Weekly contract</label><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setWeeklyHours(40)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 40 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>40 hours / week</button><button type="button" onClick={() => setWeeklyHours(28)} className={'rounded-xl border p-3 text-sm font-semibold ' + (weeklyHours === 28 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700')}>28 hours / week</button></div><p className="text-xs text-slate-500">You can change this later from Schedule or Profile Settings.</p></div>
 
         <button type="submit" disabled={saving} className="btn-primary w-full py-3">
-          {saving ? 'Creating account…' : 'Submit for Approval'}
+          {saving ? 'Creating account…' : 'Create Account'}
         </button>
 
         <button type="button" onClick={signOut} className="btn-secondary w-full">
