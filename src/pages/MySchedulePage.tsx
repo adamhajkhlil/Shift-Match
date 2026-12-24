@@ -151,7 +151,7 @@ export function MySchedulePage() {
                       {formatTimeHHMM(offer.start_time)}–{formatTimeHHMM(offer.end_time)}
                       {offer.is_overnight && <span className="ml-2 text-xs text-indigo-600 dark:text-indigo-300">Overnight</span>}
                     </div>
-                    {formatBreakWindow(offer.break_start_time) && <div className="text-xs font-medium text-slate-700 dark:text-slate-200">Lunch break: {formatBreakWindow(offer.break_start_time)}</div>
+                    {formatBreakWindow(offer.break_start_time) && <div className="text-xs font-medium text-slate-700 dark:text-slate-200">Lunch break: {formatBreakWindow(offer.break_start_time)}</div>}
                     <div className="text-xs text-slate-600 dark:text-slate-400">
                       Off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
                     </div>
