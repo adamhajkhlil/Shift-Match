@@ -208,6 +208,7 @@ export function HomeDashboardPage() {
                 <p className="text-sm text-slate-600 dark:text-slate-200">No preferences added yet.</p>
               )}
             </div>
+            </div>
           </>
         ) : (
           <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-950/20">
