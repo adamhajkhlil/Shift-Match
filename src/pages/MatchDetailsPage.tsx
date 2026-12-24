@@ -5,7 +5,7 @@ import { fetchMyMatches, createSwapRequest } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
 import type { EnrichedMatch } from '../types/database';
 import { MatchBadge } from '../components/StatusBadge';
-import { formatShortDay, formatTimeHHMM, formatWeekRange } from '../utils/schedule';
+import { formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function MatchDetailsPage() {
@@ -77,6 +77,7 @@ export function MatchDetailsPage() {
             <div className="text-lg font-bold">
               {formatTimeHHMM(match.my_offer.start_time)}–{formatTimeHHMM(match.my_offer.end_time)}
             </div>
+            {formatBreakWindow(match.my_offer.break_start_time) && <div className="text-xs font-medium text-slate-700 dark:text-slate-200">Lunch break: {formatBreakWindow(match.my_offer.break_start_time)}</div>
             <div className="text-xs text-slate-600 dark:text-slate-400">
               Off: {[match.my_offer.day_off_1, match.my_offer.day_off_2, match.my_offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
             </div>
