@@ -113,12 +113,14 @@ export function SwapDetailsPage() {
             <div className="text-xs font-semibold uppercase text-slate-500">Requester</div>
             <div className="flex items-center gap-2"><PersonAvatar name={(swap.requester?.first_name || "") + " " + (swap.requester?.last_name || "")} avatarUrl={swap.requester?.avatar_url} /><div className="font-bold">{swap.requester?.first_name} {swap.requester?.last_name}</div></div>
             <div>Hours: {swap.snapshot.requester_hours}</div>
+            {swap.snapshot.requester_break && <div className="text-xs font-medium text-slate-700 dark:text-slate-200">1-hour lunch break: {swap.snapshot.requester_break}</div>}
             <div className="text-xs text-slate-500">Off: {(swap.snapshot.requester_days_off || []).join(', ')}</div>
           </div>
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
             <div className="text-xs font-semibold uppercase text-slate-500">Colleague</div>
             <div className="flex items-center gap-2"><PersonAvatar name={(swap.target?.first_name || "") + " " + (swap.target?.last_name || "")} avatarUrl={swap.target?.avatar_url} /><div className="font-bold">{swap.target?.first_name} {swap.target?.last_name}</div></div>
             <div>Hours: {swap.snapshot.target_hours}</div>
+            {swap.snapshot.target_break && <div className="text-xs font-medium text-slate-700 dark:text-slate-200">1-hour lunch break: {swap.snapshot.target_break}</div>}
             <div className="text-xs text-slate-500">Off: {(swap.snapshot.target_days_off || []).join(', ')}</div>
           </div>
         </div>
