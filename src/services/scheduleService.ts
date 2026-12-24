@@ -48,7 +48,7 @@ export async function registerProfile(payload: {
       last_name: payload.lastName.trim(),
       phone: payload.phone?.trim() || null,
       avatar_url: payload.avatarUrl || null,
-      status: 'pending',
+      status: 'approved',
       weekly_hours: payload.weeklyHours ?? 40,
     })
     .select('*')

@@ -24,7 +24,6 @@ export async function fetchManagementOverview() {
 
   return {
     totalEmployees: profiles.length,
-    pendingRegistrations: profiles.filter((p) => p.status === 'pending').length,
     activeEmployees: profiles.filter((p) => p.status === 'approved').length,
     suspendedEmployees: profiles.filter((p) => p.status === 'suspended').length,
     totalOffers: offers.filter((o) => o.status !== 'withdrawn').length,

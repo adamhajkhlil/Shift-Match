@@ -8,7 +8,6 @@ export function ManagementDashboardPage() {
   const { role, hasPermission } = useAuth();
   const [stats, setStats] = useState({
     totalEmployees: 0,
-    pendingRegistrations: 0,
     activeEmployees: 0,
     suspendedEmployees: 0,
     totalOffers: 0,
@@ -23,7 +22,6 @@ export function ManagementDashboardPage() {
 
   const cards = [
     { label: 'Total Employees', value: stats.totalEmployees, to: '/management/employees' },
-    { label: 'Pending Approvals', value: stats.pendingRegistrations, to: '/management/employees?tab=pending', highlight: stats.pendingRegistrations > 0 },
     { label: 'Active Employees', value: stats.activeEmployees, to: '/management/employees' },
     { label: 'Suspended', value: stats.suspendedEmployees, to: '/management/employees' },
     { label: 'Active Offers', value: stats.totalOffers, to: '/management/schedules' },
@@ -33,7 +31,7 @@ export function ManagementDashboardPage() {
   ];
 
   const links = [
-    { to: '/management/employees', label: 'Employees & Approvals', desc: 'Approve, reject, suspend, or promote supervisors.' },
+    { to: '/management/employees', label: 'Employees', desc: 'Review employee accounts, suspend or reactivate access, and manage supervisor permissions.' },
     { to: '/management/schedules', label: 'Schedule Overview', desc: 'Inspect all weekly offers and working hours.' },
     { to: '/management/swaps', label: 'Swap Approvals', desc: 'Approve or reject agreed employee swaps.' },
     { to: '/attendance', label: 'Attendance & History', desc: 'Review and record employee attendance.' },

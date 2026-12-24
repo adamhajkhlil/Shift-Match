@@ -9,38 +9,68 @@ export function AuthCallbackPage() {
 
   useEffect(() => {
     let active = true;
+    let timeoutId: number | undefined;
     const complete = async () => {
       const callbackUrl = new URL(window.location.href);
       const code = callbackUrl.searchParams.get('code');
+      const oauthError = callbackUrl.searchParams.get('error_description') || callbackUrl.searchParams.get('error');
       const isNativeReturn = callbackUrl.searchParams.get('native') === 'true';
 
-      // Google OAuth runs in the system browser. Forward its one-time PKCE
-      // authorization code to the installed Android app, where the verifier
-      // is stored in Capacitor Preferences.
+      if (oauthError) {
+        if (active) setMessage('Google sign-in was not completed. Please return to ShiftMatch and try again.');
+        console.error('OAuth provider returned an error', oauthError);
+        return;
+      }
+
+      // The native Android OAuth flow must return its PKCE code to the app,
+      // because the verifier is stored in the app's Capacitor storage.
       if (isNativeReturn && code && !Capacitor.isNativePlatform()) {
         window.location.replace(`shiftmatch://auth/callback?code=${encodeURIComponent(code)}`);
         return;
       }
 
+      const supabase = requireSupabase();
       if (!code) {
-        if (active) {
-          setMessage('Sign-in callback did not include an authorization code. Please try again.');
+        const { data, error } = await supabase.auth.getSession();
+        if (!error && data.session) {
+          if (active) navigate('/', { replace: true });
+          return;
         }
+        if (active) setMessage('The sign-in response was incomplete. Please go back and try Google sign-in again.');
         return;
       }
 
       try {
-        const { error } = await requireSupabase().auth.exchangeCodeForSession(code);
-        if (error) throw error;
+        const exchange = supabase.auth.exchangeCodeForSession(code);
+        const result = await Promise.race([
+          exchange,
+          new Promise<never>((_, reject) => {
+            timeoutId = window.setTimeout(
+              () => reject(new Error('Google sign-in timed out while connecting to ShiftMatch.')),
+              20000,
+            );
+          }),
+        ]);
+        if (result.error) throw result.error;
         if (active) navigate('/', { replace: true });
       } catch (error) {
         console.error('OAuth callback exchange failed', error);
-        if (active) setMessage('Sign-in could not be completed. Please return to ShiftMatch and try again.');
+        if (active) {
+          setMessage('Sign-in could not be completed. Check your internet connection, then return to ShiftMatch and try again.');
+        }
+      } finally {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       }
     };
 
-    void complete();
-    return () => { active = false; };
+    void complete().catch((error) => {
+      console.error('Unexpected OAuth callback error', error);
+      if (active) setMessage('Something interrupted sign-in. Please return to ShiftMatch and try again.');
+    });
+    return () => {
+      active = false;
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
   }, [navigate]);
 
   return (
