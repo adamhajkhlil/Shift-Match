@@ -24,7 +24,8 @@
     "@capacitor/preferences": "^6.0.2",
     "@capacitor/push-notifications": "^6.0.2",
     "@capacitor/camera": "^6.0.2",
-    "@pantrist/capacitor-plugin-ml-kit-text-recognition": "6.2.0"
+    "@pantrist/capacitor-plugin-ml-kit-text-recognition": "6.2.0",
+    "cordova-plugin-apkupdater": "5.0.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.1",
