@@ -109,25 +109,25 @@ export function HomeDashboardPage() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
-          <div className="text-xs font-medium text-slate-500">Perfect Matches</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{greatCount}</div>
+      <div className="grid grid-cols-5 gap-1.5 sm:gap-3">
+        <Link to={`/matches?week=${selectedWeek}`} className="card min-w-0 p-2 sm:p-4 hover:border-brand-400 transition-colors">
+          <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Perfect</div>
+          <div className="mt-1 text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">{greatCount}</div>
         </Link>
-        <Link to={`/matches?week=${selectedWeek}`} className="card p-4 hover:border-brand-400 transition-colors">
-          <div className="text-xs font-medium text-slate-500">Good Matches</div>
+        <Link to={`/matches?week=${selectedWeek}`} className="card min-w-0 p-2 sm:p-4 hover:border-brand-400 transition-colors">
+          <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Good</div>
           <div className="mt-1 text-2xl font-bold text-brand-600 dark:text-brand-400">{goodCount}</div>
         </Link>
         <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
-          <div className="text-xs font-medium text-slate-500">Selected Matches</div>
+          <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Selected</div>
           <div className="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">{selectedMatchesCount}</div>
         </Link>
         <Link to="/swaps" className="card p-4 hover:border-brand-400 transition-colors">
-          <div className="text-xs font-medium text-slate-500">Pending Swaps</div>
+          <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Pending</div>
           <div className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">{pendingSwaps.length}</div>
         </Link>
         <Link to="/notifications" className="card p-4 hover:border-brand-400 transition-colors">
-          <div className="text-xs font-medium text-slate-500">Unread Alerts</div>
+          <div className="text-[9px] leading-tight font-medium text-slate-500 sm:text-xs">Alerts</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{unreadAlerts}</div>
         </Link>
       </div>
@@ -147,7 +147,32 @@ export function HomeDashboardPage() {
         {loading ? (
           <p className="text-sm text-slate-500">Loading schedule…</p>
         ) : offer ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <>
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+              {Array.from({ length: 7 }, (_, index) => {
+                const date = new Date(`${selectedWeek}T12:00:00`);
+                date.setDate(date.getDate() + index);
+                const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+                const offDays = [offer.day_off_1, offer.day_off_2, offer.day_off_3].filter(Boolean);
+                const isOff = offDays.includes(dateKey);
+                return (
+                  <div key={dateKey} className={`min-w-0 rounded-lg border p-1.5 sm:p-3 text-center ${isOff ? 'border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60' : 'border-brand-200 bg-brand-50/70 dark:border-brand-900 dark:bg-brand-950/30'}`}>
+                    <div className="text-[9px] font-semibold uppercase text-slate-500 sm:text-xs">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index]}</div>
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100 sm:text-sm">{date.getDate()}</div>
+                    {isOff ? (
+                      <div className="mt-2 text-[9px] font-semibold text-slate-500 sm:text-xs">OFF</div>
+                    ) : (
+                      <div className="mt-2 space-y-0.5 text-[9px] font-semibold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
+                        <div>{formatTimeHHMM(offer.start_time)}</div>
+                        <div className="text-slate-400">↓</div>
+                        <div>{formatTimeHHMM(offer.end_time)}</div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4 space-y-1">
               <div className="text-xs font-semibold uppercase text-slate-500">My Current Offer</div>
               <div className="text-lg font-bold text-slate-900 dark:text-white">
@@ -183,11 +208,12 @@ export function HomeDashboardPage() {
                 <p className="text-sm text-slate-600 dark:text-slate-200">No preferences added yet.</p>
               )}
             </div>
-          </div>
+          </>
         ) : (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            You haven't published a schedule offer for this week yet.
-          </p>
+          <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-950/20">
+            <p className="text-sm text-slate-700 dark:text-slate-200">Your working hours for this week are not saved yet. Please enter your schedule to fill in the seven-day view.</p>
+            <Link to={`/schedule/new?week=${selectedWeek}`} className="btn-primary mt-3 inline-flex">Enter my schedule</Link>
+          </div>
         )}
 
         {activeWeekSwaps.length > 0 && (
