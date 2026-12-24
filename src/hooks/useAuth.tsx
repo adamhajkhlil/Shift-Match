@@ -105,29 +105,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (isActive) void refreshAuth();
         })
       : null;
-    // Complete the Android system-browser OAuth round trip inside the app.
-    // The hosted callback forwards the one-time PKCE code using shiftmatch://.
-    const urlListener = Capacitor.isNativePlatform()
-      ? CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
-          try {
-            const callbackUrl = new URL(url);
-            if (callbackUrl.protocol !== 'shiftmatch:' || callbackUrl.hostname !== 'auth'
-                || callbackUrl.pathname !== '/callback') return;
-            const code = callbackUrl.searchParams.get('code');
-            if (!code || !supabase) throw new Error('The Google sign-in callback did not include an authorization code.');
-            const { error } = await supabase.auth.exchangeCodeForSession(code);
-            if (error) throw error;
-            await refreshAuth();
-            window.location.replace('/');
-          } catch (error) {
-            console.error('Android OAuth deep-link completion failed', error);
-          }
-        })
-      : null;
     return () => {
       listener.subscription.unsubscribe();
       void appStateListener?.then((handle) => handle.remove());
-      void urlListener?.then((handle) => handle.remove());
     };
   }, [loadUserData, refreshAuth]);
 
