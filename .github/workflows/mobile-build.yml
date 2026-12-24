@@ -519,7 +519,7 @@ jobs:
           cat > latest-version.json <<EOF
           {
             "build": ${GITHUB_RUN_NUMBER},
-            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/app-debug.apk"
+            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/ShiftMatch.apk"
           }
           EOF
           git config user.name "github-actions[bot]"
