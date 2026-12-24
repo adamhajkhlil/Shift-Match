@@ -88,6 +88,7 @@ export function MatchDetailsPage() {
             <div className="text-lg font-bold">
               {formatTimeHHMM(match.colleague_offer.start_time)}–{formatTimeHHMM(match.colleague_offer.end_time)}
             </div>
+            {formatBreakWindow(match.colleague_offer.break_start_time) && <div className="text-xs font-medium text-slate-700 dark:text-slate-200">Lunch break: {formatBreakWindow(match.colleague_offer.break_start_time)}</div>}
             <div className="text-xs text-slate-600 dark:text-slate-400">
               Off: {[match.colleague_offer.day_off_1, match.colleague_offer.day_off_2, match.colleague_offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
             </div>
