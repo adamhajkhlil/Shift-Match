@@ -24,6 +24,17 @@ function encodeMention(name: string, id: string): string {
   const hidden = bits.split('').map((digit) => parseInt(digit, 16).toString(2).padStart(4, '0')).join('').replace(/0/g, ZW0).replace(/1/g, ZW1);
   return name + ZW_START + hidden + ZW_END;
 }
+function restoreMentionMetadata(previous: string, next: string): string {
+  const matches = [...previous.matchAll(/([^\\u2063]+)\\u2063([\\u200b\\u200c]+)\\u2064/g)];
+  let restored = next;
+  for (const match of matches) {
+    const visibleName = match[1];
+    if (visibleName && restored.includes(visibleName) && !restored.includes(match[0])) {
+      restored = restored.replace(visibleName, match[0]);
+    }
+  }
+  return restored;
+}
 function serializeMentions(value: string): string {
   return value.replace(/([^\u2063]+)\u2063([\u200b\u200c]+)\u2064/g, (_all, name: string, hidden: string) => {
     const bits = hidden.replaceAll(ZW0, '0').replaceAll(ZW1, '1');
