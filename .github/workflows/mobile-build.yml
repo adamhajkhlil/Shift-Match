@@ -577,16 +577,17 @@ jobs:
         run: |
           TAG="android-${GITHUB_RUN_NUMBER}"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          DOWNLOAD_APK="$APK"
+          DOWNLOAD_APK="$RUNNER_TEMP/ShiftMatch.apk"
+          cp "$APK" "$DOWNLOAD_APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; replacing its APK with this successful rebuild."
-            gh release upload "$TAG" "$DOWNLOAD_APK#ShiftMatch.apk" --clobber
+            gh release upload "$TAG" "$DOWNLOAD_APK" --clobber
             gh release edit "$TAG" \
               --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
               --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
               --latest
           else
-            gh release create "$TAG" "$APK#ShiftMatch.apk" \
+            gh release create "$TAG" "$DOWNLOAD_APK" \
               --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
               --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
               --latest
