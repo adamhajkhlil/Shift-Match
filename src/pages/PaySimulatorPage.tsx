@@ -268,7 +268,14 @@ export function PaySimulatorPage() {
     const llsPlannedHours = llsPlannedDays * 8;
     const llsCompletion = llsPlannedHours > 0 ? Math.min(1, llsWorked / llsPlannedHours) : 0;
     const base = worked * s.hourlyRate;
-    const flexWeeks = Array.from({length:4},(_,i)=>tpDays.filter(d=>{const dt=new Date(d.date+'T12:00:00Z'); const week=Math.floor((dt.getTime()-new Date(tpStart+'T12:00:00Z').getTime())/(7*86400000)); return week===i;})).filter(week=>week.reduce((a,d)=>a+mins(d.delay),0)<=30 && !week.some(d=>d.status==='Absent')).length;
+    const flexWeekRows = Array.from({length:4},(_,i)=>tpDays.filter(d=>{const dt=new Date(d.date+'T12:00:00Z'); const week=Math.floor((dt.getTime()-new Date(tpStart+'T12:00:00Z').getTime())/(7*86400000)); return week===i;}));
+    const flexWeekEligibility = flexWeekRows.map(week => {
+      const weekDelay = week.reduce((total, day) => total + mins(day.delay), 0);
+      const hasAbsence = week.some(day => day.status === 'Absent');
+      const hasWorkShortfallOver30 = week.some(day => day.status === 'Présent' && scheduledNetMinutes(day) > 0 && scheduledNetMinutes(day) - mins(day.worked) > 30);
+      return { eligible: weekDelay <= 30 && !hasAbsence && !hasWorkShortfallOver30, weekDelay, hasAbsence, hasWorkShortfallOver30 };
+    });
+    const flexWeeks = flexWeekEligibility.filter(week => week.eligible).length;
     const flex = flexWeeks * s.flexibility;
     // The 25 DT attendance premium is forfeited if flexibility is affected, monthly delay exceeds 30 minutes, or any worked day has more than 30 minutes of unaccounted shortfall.
     const hasDailyShortfallOver30 = tpDays.some(d => d.status === 'Présent' && scheduledNetMinutes(d) - (mins(d.worked) + mins(d.delay)) > 30);
@@ -295,7 +302,7 @@ export function PaySimulatorPage() {
     const irpp = s.irppMode === 'manual' ? Math.max(0,s.manualIrpp) : historicalIrpp(gross);
     const css = taxable * s.css / 100;
     const net = gross - cnss - irpp - css - s.otherDeductions;
-    return { worked,night,hs125,hs200,holidayWorkedHours,delayMins,absences,flexWeeks,flex,base,plannedExtraPay,presence:presencePremium,attendanceEligible,hasDailyShortfallOver30,transport,attendance,minutesBonus,qualityBonus,objectivesBonus,interpretation,llsPlannedDays,llsPlannedHours,llsCompletion,nightBonus,overtime,paidLeave,sickLeave,sunday,gross,cnss,tickets,taxable,irpp,css,net,totalCompensation:net+tickets,llsWorked,llsDays:llsDays.length,tpDays:tpDays.length };
+    return { worked,night,hs125,hs200,holidayWorkedHours,delayMins,absences,flexWeeks,flexWeekEligibility,flex,base,plannedExtraPay,presence:presencePremium,attendanceEligible,hasDailyShortfallOver30,transport,attendance,minutesBonus,qualityBonus,objectivesBonus,interpretation,llsPlannedDays,llsPlannedHours,llsCompletion,nightBonus,overtime,paidLeave,sickLeave,sunday,gross,cnss,tickets,taxable,irpp,css,net,totalCompensation:net+tickets,llsWorked,llsDays:llsDays.length,tpDays:tpDays.length };
   }, [state]);
   const yearlyStats = useMemo(() => {
     const records = [state, ...monthlyRecords.filter(record => record.period !== state.period)];
