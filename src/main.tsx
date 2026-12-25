@@ -55,15 +55,6 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
   void CapacitorApp.getLaunchUrl().then((launch) => {
     if (launch?.url) return handleOAuthCallback(launch.url);
   }).catch((error) => console.warn('Could not read Android launch URL', error));
-
-  void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive && supabase) {
-      void supabase.auth.getSession().then(({ data }) => {
-        if (data.session?.user) void notifyUnreadNativeAlerts(data.session.user.id);
-      });
-    }
-  });
-
   void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     const url = event.notification.extra?.url;
     if (typeof url === 'string' && url.startsWith('/')) window.location.assign(url);

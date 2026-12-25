@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const sessionRef = useRef<Session | null>(null);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [roleRecord, setRoleRecord] = useState<UserRoleRecord | null>(null);
   const [settings, setSettings] = useState<ApplicationSettings | null>(null);
@@ -58,29 +59,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshAuth = useCallback(async () => {
-    if (!supabase) {
+    if (refreshInFlightRef.current) return refreshInFlightRef.current;
+    const refreshTask = (async () => {
+      if (!supabase) {
+        setLoading(false);
+        return;
+      }
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      // A slow startup/resume read can return null while an OAuth callback has
+      // just established a session. Never let that stale read erase the new login.
+      if (!data.session && sessionRef.current) {
+        setLoading(false);
+        return;
+      }
+      sessionRef.current = data.session;
+      setSession(data.session);
+      if (data.session?.user) {
+        await loadUserData(data.session.user.id);
+        void notifyUnreadNativeAlerts(data.session.user.id);
+        void registerNativePushIfEnabled(data.session.user.id);
+      } else {
+        setProfile(null);
+        setRoleRecord(null);
+      }
       setLoading(false);
-      return;
+    })();
+    refreshInFlightRef.current = refreshTask;
+    try {
+      await refreshTask;
+    } finally {
+      if (refreshInFlightRef.current === refreshTask) refreshInFlightRef.current = null;
     }
-    const { data, error } = await supabase.auth.getSession();
-    if (error) throw error;
-    // A slow startup/resume read can return null while an OAuth callback has
-    // just established a session. Never let that stale read erase the new login.
-    if (!data.session && sessionRef.current) {
-      setLoading(false);
-      return;
-    }
-    sessionRef.current = data.session;
-    setSession(data.session);
-    if (data.session?.user) {
-      await loadUserData(data.session.user.id);
-      void notifyUnreadNativeAlerts(data.session.user.id);
-      void registerNativePushIfEnabled(data.session.user.id);
-    } else {
-      setProfile(null);
-      setRoleRecord(null);
-    }
-    setLoading(false);
   }, [loadUserData]);
 
   useEffect(() => {
