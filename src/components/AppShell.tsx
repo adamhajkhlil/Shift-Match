@@ -197,6 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (Math.abs(dx) < 85 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
     const nextIndex = currentTabIndex + (dx < 0 ? 1 : -1);
     if (nextIndex >= 0 && nextIndex < swipeTabs.length) {
+      event.preventDefault();
       setTabSwipeDirection(dx < 0 ? 'left' : 'right');
       navigate(swipeTabs[nextIndex]);
     }
