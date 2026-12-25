@@ -142,13 +142,13 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
 
   const handleChange = (next: string) => {
     onChange(next);
-    const match = next.match(/(?:^|\\s)@([\\p{L}\\p{N}'-]*)$/u);
+    const match = next.match(/(?:^|\s)@([\p{L}\p{N}'-]*)$/u);
     setQuery(match ? match[1] : null);
   };
 
   const choose = (person: MentionCandidate) => {
     const token = `@[${person.first_name} ${person.last_name}](${person.id}) `;
-    onChange(value.replace(/@([\\p{L}\\p{N}'-]*)$/u, token));
+    onChange(value.replace(/@([\p{L}\p{N}'-]*)$/u, token));
     setQuery(null);
     setPeople([]);
   };
