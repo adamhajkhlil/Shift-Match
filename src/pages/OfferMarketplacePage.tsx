@@ -149,7 +149,10 @@ export function OfferMarketplacePage() {
                     {formatBreakWindow(offer.break_start_time) && <div className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-200">1-hour lunch break: {formatBreakWindow(offer.break_start_time)}</div>}
                     <div className="text-xs text-slate-600 dark:text-slate-400">Days off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}</div>
                   </div>
-                  {offer.publisher_prefers_this_time && <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Publisher marked this as a permanent preferred shift time</p>}
+                  <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
+                    <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">{offer.is_own_offer ? 'Your preferred schedules' : `${offer.profile?.first_name || 'Publisher'}’s preferred schedules`}</div>
+                    {offer.preferred_schedules.length ? <div className="mt-1 flex flex-wrap gap-1.5">{offer.preferred_schedules.map((schedule, index) => <span key={`${schedule.start_time}-${schedule.end_time}-${index}`} className={`rounded-full px-2.5 py-1 text-xs font-medium ${offer.publisher_prefers_this_time && schedule.start_time <= offer.start_time && schedule.end_time > offer.start_time ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}`}>{formatTimeHHMM(schedule.start_time)}–{formatTimeHHMM(schedule.end_time)}{schedule.is_overnight ? ' (+1)' : ''}</span>)}</div> : <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">No preferred schedules added.</p>}
+                  </div>
                   {offer.notes && <p className="text-sm text-slate-600 dark:text-slate-300">{offer.notes}</p>}
                   {offer.is_own_offer ? <p className="text-sm font-medium text-brand-700 dark:text-brand-300">This offer is published and visible to your colleagues.</p> : (
                     <div className="flex flex-col sm:flex-row gap-2">

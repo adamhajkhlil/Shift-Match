@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -91,13 +91,13 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
         )}
       </div>
       {showPeople && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">People who reacted</div>
+        <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="sticky top-0 mb-1 bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-900 dark:text-slate-400">People who reacted</div>
           {reactions.map((reaction) => reaction.person ? (
-            <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} className="flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
+            <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-slate-50 dark:hover:bg-slate-800">
               <PersonAvatar name={`${reaction.person.first_name} ${reaction.person.last_name}`} avatarUrl={reaction.person.avatar_url} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
-              <span aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
+              <span className="text-xs" aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
             </Link>
           ) : null)}
         </div>
@@ -105,6 +105,122 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
     </div>
   );
 }
+type MentionCandidate = { id: string; first_name: string; last_name: string; avatar_url: string | null };
+
+function MentionTextarea({ value, onChange, rows, maxLength, placeholder, className }: {
+  value: string; onChange: (value: string) => void; rows: number; maxLength: number; placeholder: string; className: string;
+}) {
+  const [query, setQuery] = useState<string | null>(null);
+  const [people, setPeople] = useState<MentionCandidate[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (query === null) return;
+    const client = supabase;
+    if (!client) {
+      setLoadError('Colleague search is unavailable. Please try again.');
+      return;
+    }
+    let cancelled = false;
+    const loadPeople = async () => {
+      setSearching(true);
+      setLoadError(null);
+      try {
+        const { data, error } = await client
+          .from('profiles')
+          .select('id,first_name,last_name,avatar_url')
+          .eq('status', 'approved')
+          .order('first_name')
+          .limit(1000);
+        if (cancelled) return;
+        if (error) throw error;
+        setPeople((data || []) as MentionCandidate[]);
+      } catch {
+        if (!cancelled) {
+          setPeople([]);
+          setLoadError('Could not load colleagues. Please try again.');
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    };
+    void loadPeople();
+    return () => { cancelled = true; };
+  }, [query === null]);
+
+  const filteredPeople = useMemo(() => {
+    const term = (query || '').trim().toLocaleLowerCase();
+    if (!term) return people;
+    return people.filter((person) =>
+      `${person.first_name} ${person.last_name}`.toLocaleLowerCase().includes(term) ||
+      person.first_name.toLocaleLowerCase().includes(term) ||
+      person.last_name.toLocaleLowerCase().includes(term)
+    );
+  }, [people, query]);
+
+  const openPicker = () => {
+    const next = value && !/\s$/.test(value) ? `${value} @` : `${value}@`;
+    onChange(next);
+    setQuery('');
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const handleChange = (next: string) => {
+    onChange(next);
+    const match = next.match(/(?:^|\s)@([^@\s]*)$/u);
+    setQuery(match ? match[1] : null);
+  };
+
+  const replaceCurrentMention = (token: string) => {
+    const next = value.replace(/@[^@\s]*$/u, token);
+    onChange(next);
+    setQuery(null);
+    textareaRef.current?.focus();
+  };
+
+  const choose = (person: MentionCandidate) => {
+    replaceCurrentMention(`@[${person.first_name} ${person.last_name}](${person.id}) `);
+  };
+
+  return (
+    <div className="relative space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">Mention a colleague</span>
+        <button type="button" onClick={openPicker}
+          className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 px-3 text-sm font-bold text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/50 dark:text-brand-300 dark:hover:bg-brand-900"
+          aria-label="Open colleague mentions"> @ </button>
+      </div>
+      <textarea ref={textareaRef} value={value} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
+        placeholder={placeholder} className={className} />
+      {query !== null && (
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="px-2 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{query ? `Matching “${query}”` : 'Choose a colleague to mention'}</div>
+          {searching ? <div className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">Loading colleagues…</div> : loadError ? (
+            <div className="px-2 py-2 text-xs text-red-600 dark:text-red-400">{loadError}</div>
+          ) : (
+            <>
+              <button type="button" onClick={() => replaceCurrentMention('@[Everyone](all) ')}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs dark:bg-brand-900">👥</span>
+                <span className="text-sm">Select all colleagues</span>
+              </button>
+              {filteredPeople.length ? filteredPeople.map((person) => (
+                <button key={person.id} type="button" onClick={() => choose(person)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800">
+                  <PersonAvatar name={`${person.first_name} ${person.last_name}`} avatarUrl={person.avatar_url} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-slate-100">{person.first_name} {person.last_name}</span>
+                </button>
+              )) : <div className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">No approved employees found.</div>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) {
   const { user, profile } = useAuth();
   const [posts, setPosts] = useState<FeedPost[]>([]);
@@ -225,7 +341,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
             <Link to="/profile"><PersonAvatar name={ownName} avatarUrl={profile?.avatar_url} /></Link>
             <div className="min-w-0 flex-1"><div className="font-semibold text-sm">Create a post</div><div className="text-xs text-slate-500">Share photos with approved employees</div></div>
           </div>
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={3} maxLength={3000} placeholder="What's happening at work?" className="input-field w-full resize-y" />
+          <MentionTextarea value={content} onChange={setContent} rows={3} maxLength={3000} placeholder="What's happening at work? Type @ to mention a colleague." className="input-field w-full resize-y" />
           {selectedFiles.length > 0 && <div className="flex flex-wrap gap-2">{selectedFiles.map((f, i) => <span key={i} className="rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{f.name} · {(f.size / 1024).toFixed(0)} KB</span>)}</div>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="btn-secondary cursor-pointer">📷 Add photos / GIFs<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="hidden" onChange={(e) => { void selectFiles(e.target.files, 'post'); e.currentTarget.value = ''; }} /></label>
@@ -271,7 +387,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
                 <div className="flex items-start gap-2">
                   <PersonAvatar name={ownName} avatarUrl={profile?.avatar_url} size="sm" />
                   <div className="min-w-0 flex-1 space-y-2">
-                    <textarea value={commentDrafts[post.id] || ''} onChange={(e) => setCommentDrafts((old) => ({ ...old, [post.id]: e.target.value }))} rows={2} maxLength={1500} placeholder="Write a comment…" className="input-field w-full resize-y text-sm" />
+                    <MentionTextarea value={commentDrafts[post.id] || ''} onChange={(value) => setCommentDrafts((old) => ({ ...old, [post.id]: value }))} rows={2} maxLength={1500} placeholder="Write a comment… Type @ to mention someone." className="input-field w-full resize-y text-sm" />
                     {(commentFiles[post.id] || []).length > 0 && <p className="text-xs text-slate-500">{commentFiles[post.id].length} attachment(s) ready</p>}
                     <div className="flex flex-wrap justify-between gap-2">
                       <label className="cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">📷 Photo / GIF<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="hidden" onChange={(e) => { void selectFiles(e.target.files, post.id); e.currentTarget.value = ''; }} /></label>
