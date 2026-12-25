@@ -116,7 +116,6 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
 
   useEffect(() => {
     if (query === null || !supabase) { setPeople([]); return; }
-    let active = true;
     let cancelled = false;
     const loadPeople = async () => {
       setSearching(true);
@@ -166,7 +165,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
             <>
               <button type="button" onClick={() => {
                 const token = '@[Everyone](all) ';
-                onChange(value.replace(/@([\\p{L}\\p{N}'-]*)$/u, token));
+                onChange(value.replace(/@([\p{L}\p{N}'-]*)$/u, token));
                 setQuery(null); setPeople([]);
               }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs dark:bg-brand-900">👥</span>
