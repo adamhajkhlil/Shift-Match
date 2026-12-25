@@ -141,11 +141,20 @@ export async function sendMessage(
 
 export async function markConversationRead(conversationId: string, userId: string): Promise<void> {
   const sb = requireSupabase();
-  await sb
+  const [{ data: member, error: memberError }, { data: latestMessage, error: messageError }] = await Promise.all([
+    sb.from('conversation_members').select('last_read_at').eq('conversation_id', conversationId).eq('user_id', userId).maybeSingle(),
+    sb.from('messages').select('created_at').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (memberError) throw memberError;
+  if (messageError) throw messageError;
+  if (!latestMessage?.created_at || (member?.last_read_at && member.last_read_at >= latestMessage.created_at)) return;
+  const { error } = await sb
     .from('conversation_members')
     .update({ last_read_at: new Date().toISOString() })
     .eq('conversation_id', conversationId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .lt('last_read_at', latestMessage.created_at);
+  if (error) throw error;
 }
 
 export async function fetchAnnouncements(userId: string): Promise<Announcement[]> {
