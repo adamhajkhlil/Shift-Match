@@ -118,7 +118,8 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
 
   useEffect(() => {
     if (query === null) return;
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setLoadError('Colleague search is unavailable. Please try again.');
       return;
     }
@@ -127,7 +128,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
       setSearching(true);
       setLoadError(null);
       try {
-        const { data, error } = await supabase
+        const { data, error } = await client
           .from('profiles')
           .select('id,first_name,last_name,avatar_url')
           .eq('status', 'approved')
