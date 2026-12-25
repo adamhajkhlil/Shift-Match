@@ -229,8 +229,8 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
   const handleChange = (next: string) => {
-    onChange(next);
-    const match = next.match(/(?:^|\s)@([^@\s]*)$/u);
+    onChange(restoreMentionMetadata(value, next));
+    const match = next.match(/(?:^|\\s)@([^@\\s]*)$/u);
     setQuery(match ? match[1] : null);
   };
   const replaceCurrentMention = (token: string) => {
