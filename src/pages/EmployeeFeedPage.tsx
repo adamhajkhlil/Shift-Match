@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { PersonAvatar } from '../components/PersonAvatar';
 import {
-  createFeedComment, createFeedPost, deleteFeedComment, deleteFeedPost, feedMediaUrl,
+  createFeedComment, createFeedPost, deleteFeedComment, deleteFeedPost,
   fetchEmployeeFeed, reactToFeedComment, reactToFeedPost,
   type FeedComment, type FeedPost, type FeedReactionKind,
 } from '../services/employeeFeedService';
@@ -47,16 +47,20 @@ async function compressPhoto(file: File): Promise<File> {
   }
 }
 
-function MediaGrid({ paths, types }: { paths: string[]; types: string[] }) {
+function MediaGrid({ paths, urls, types }: { paths: string[]; urls: string[]; types: string[] }) {
   if (!paths.length) return null;
   return (
     <div className={paths.length === 1 ? 'mt-3 overflow-hidden rounded-xl' : 'mt-3 grid grid-cols-2 gap-1.5 overflow-hidden rounded-xl'}>
-      {paths.map((path, index) => (
-        <a key={path} href={feedMediaUrl(path)} target="_blank" rel="noreferrer" className="block overflow-hidden bg-slate-100 dark:bg-slate-800">
-          <img src={feedMediaUrl(path)} alt="Employee shared photo" loading="lazy" className={paths.length === 1 ? 'max-h-[520px] w-full object-contain' : 'h-44 w-full object-cover'} />
+      {paths.map((path, index) => {
+        const url = urls[index];
+        if (!url) return null;
+        return (
+        <a key={path} href={url} target="_blank" rel="noreferrer" className="block overflow-hidden bg-slate-100 dark:bg-slate-800">
+          <img src={url} alt="Employee shared photo" loading="lazy" className={paths.length === 1 ? 'max-h-[520px] w-full object-contain' : 'h-44 w-full object-cover'} />
           {types[index] === 'image/gif' && <span className="sr-only">Animated GIF</span>}
         </a>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -224,7 +228,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
               {post.author_id === user?.id && <button type="button" onClick={() => void removePost(post)} disabled={busyKey === post.id} className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Delete</button>}
             </div>
             {post.content && <p className="whitespace-pre-wrap px-4 text-sm leading-relaxed">{post.content}</p>}
-            <div className="px-4 pb-3"><MediaGrid paths={post.media_paths} types={post.media_types} /></div>
+            <div className="px-4 pb-3"><MediaGrid paths={post.media_paths} urls={post.media_urls} types={post.media_types} /></div>
             <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 dark:border-slate-800">
               <ReactionButtons reactions={post.reactions} userId={user?.id || ''} onReact={(r) => void reactPost(post, r)} compact />
               <button type="button" onClick={() => setOpenComments((old) => ({ ...old, [post.id]: !old[post.id] }))} className="text-xs font-semibold text-slate-500 hover:text-brand-600">{post.comments.length} comments</button>
@@ -239,7 +243,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
                       <div className="min-w-0 flex-1 rounded-2xl bg-white p-3 dark:bg-slate-900">
                         <div className="flex items-center gap-2"><Link to={profileLink(comment.author_id)} className="text-xs font-bold hover:text-brand-600">{commenterName}</Link>{comment.author_id === user?.id && <button type="button" onClick={() => void removeComment(comment)} className="ml-auto text-[11px] text-red-600 dark:text-red-400">Delete</button>}</div>
                         {comment.content && <p className="mt-1 whitespace-pre-wrap text-sm">{comment.content}</p>}
-                        <MediaGrid paths={comment.media_paths} types={comment.media_types} />
+                        <MediaGrid paths={comment.media_paths} urls={comment.media_urls} types={comment.media_types} />
                         <div className="mt-2"><ReactionButtons reactions={comment.reactions} userId={user?.id || ''} onReact={(r) => void reactComment(comment, r)} compact /></div>
                       </div>
                     </div>
