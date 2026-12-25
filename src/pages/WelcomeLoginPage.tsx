@@ -68,7 +68,7 @@ export function WelcomeLoginPage() {
         </button>
 
         <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-center space-y-2 text-xs text-slate-500">
-          <p>New accounts require approval from the Owner or an authorized supervisor before accessing colleague schedules.</p>
+          <p>New employees can join immediately after completing Google sign-in.</p>
           <p>
             Initial administrator?{' '}
             <Link to="/setup-owner" className="text-brand-600 dark:text-brand-400 font-semibold hover:underline">
