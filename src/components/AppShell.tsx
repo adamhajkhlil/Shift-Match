@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
@@ -164,7 +164,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const swipeTabs = navItems.map((item) => item.to);
   const currentTabIndex = swipeTabs.findIndex((path) => path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`));
-  const handleTabSwipeStart = (event: React.TouchEvent<HTMLElement>) => {
+  const handleTabSwipeStart = (event: TouchEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, select, button, a, [role="button"], [data-no-tab-swipe]')) { tabTouchStart.current = null; return; }
     const touch = event.changedTouches[0];
@@ -293,7 +293,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main onTouchStart={handleTabSwipeStart} onTouchEnd={handleTabSwipeEnd} className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8">
+        <main onTouchStart={handleTabSwipeStart} onTouchEnd={handleTabSwipeEnd} className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8 touch-pan-y">
           {(location.pathname === '/schedule' || location.pathname.startsWith('/schedule/')) && <WeeklyContractControl />}
           {children}
         </main>
