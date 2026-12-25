@@ -38,6 +38,14 @@ const buildCalendarMonths = (dates: string[]) => {
   });
 };
 const fromMinutes = (v: number) => pad(Math.floor(v / 60)) + ':' + pad(v % 60);
+const scheduledNetFromTimes = (times: string[]) => {
+  if (times.length !== 2) return 0;
+  const start = toMinutes(times[0]);
+  let end = toMinutes(times[1]);
+  if (end <= start) end += 1440;
+  const span = end - start;
+  return Math.max(0, span - (span > 7 * 60 ? 60 : 0));
+};
 const formatTimeDigits = (value: string) => {
   const digits = value.replace(/\D/g, '').slice(0, 4);
   return digits.length <= 2 ? digits : digits.slice(0, 2) + ':' + digits.slice(2);
@@ -441,7 +449,7 @@ export function CcmsImportPage() {
               <option value="">Choose status…</option>
               {(['Présent','Absent','Repos','Congé payé','Congé maladie'] as const).map(status => <option key={status} value={status}>{status}</option>)}
             </select>
-            {statusOf(r) === 'Présent' && r.times.length === 2 && isDuration(r.worked) && <span className="text-[11px] font-semibold text-red-300">Missing: {fromMinutes(Math.max(0, toMinutes(r.times[1]) - toMinutes(r.times[0]) - 60 - toMinutes(r.worked!)))}</span>}
+            {statusOf(r) === 'Présent' && r.times.length === 2 && isDuration(r.worked) && <span className="text-[11px] font-semibold text-red-300">Missing: {fromMinutes(Math.max(0, scheduledNetFromTimes(r.times) - toMinutes(r.worked!)))}</span>}
           </div>
           {problems.map(p => <p key={p} className="text-amber-200">{p}</p>)}
           <div className="flex gap-3">{r.photo >= 0 && <button type="button" onClick={() => void showPhoto(r)} className="underline">Show in photo</button>}{r.issues.length > 0 && <button type="button" onClick={() => patchRow(r.date, { issues: [] })} className="underline">I checked: values are correct</button>}</div>
