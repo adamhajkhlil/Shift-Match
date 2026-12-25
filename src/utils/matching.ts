@@ -55,13 +55,13 @@ function daysOffOverlap(a: Array<string | null | undefined>, b: Array<string | n
   return days(a).some((value) => offered.has(value));
 }
 
-function matchedPreference(candidate: MatchCandidate, start: string, end: string): 1 | 2 | 3 | null {
+function matchedPreference(candidate: MatchCandidate, start: string): 1 | 2 | 3 | null {
   for (const [index, from, to] of [
     [1, candidate.pref1StartTime, candidate.pref1EndTime],
     [2, candidate.pref2StartTime, candidate.pref2EndTime],
     [3, candidate.pref3StartTime, candidate.pref3EndTime],
   ] as const) {
-    if (from && to && normTime(from) === start && normTime(to) === end) return index;
+    if (from && to && normTime(from) === start) return index;
   }
   return null;
 }
@@ -74,16 +74,15 @@ export function evaluateReciprocalMatch(a: MatchCandidate, b: MatchCandidate): M
   if (!eligible.has(a.offerStatus) || !eligible.has(b.offerStatus)) return null;
 
   const aStart = normTime(a.startTime);
-  const aEnd = normTime(a.endTime);
   const bStart = normTime(b.startTime);
-  const bEnd = normTime(b.endTime);
-  const userAMatchedPref = matchedPreference(a, bStart, bEnd);
-  const userBMatchedPref = matchedPreference(b, aStart, aEnd);
+  const userAMatchedPref = matchedPreference(a, bStart);
+  const userBMatchedPref = matchedPreference(b, aStart);
 
   const aOff = [a.prefDayOff1, a.prefDayOff2, a.prefDayOff3];
   const bOff = [b.prefDayOff1, b.prefDayOff2, b.prefDayOff3];
   const daysOffMatchA = daysOffOverlap(aOff, [b.dayOff1, b.dayOff2, b.dayOff3]);
   const daysOffMatchB = daysOffOverlap(bOff, [a.dayOff1, a.dayOff2, a.dayOff3]);
+  if (userAMatchedPref === null || userBMatchedPref === null) return null;
   if (!daysOffMatchA && !daysOffMatchB) return null;
 
   const exactA = daysOffMatchExact(a.prefDayOff1, a.prefDayOff2, b.dayOff1, b.dayOff2, a.prefDayOff3, b.dayOff3);
