@@ -29,7 +29,26 @@ jobs:
           VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
           VITE_DEFAULT_TIMEZONE: Africa/Tunis
           VITE_ANDROID_BUILD_NUMBER: ${{ github.run_number }}
-        run: npm run build
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          # The supplied artwork has opaque white square corners around its
+          # rounded gradient tile. Make only those outside corners transparent.
+          for name in ("icon-192.png", "icon-512.png"):
+              path = Path("public/icons") / name
+              image = Image.open(path).convert("RGBA")
+              size = image.width
+              mask = Image.new("L", image.size, 0)
+              draw = ImageDraw.Draw(mask)
+              radius = round(size * 0.225)
+              draw.rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
+              image.putalpha(ImageChops.multiply(image.getchannel("A"), mask) if False else mask)
+              image.save(path, optimize=True)
+          print("ShiftMatch logo corners made transparent for splash and launcher assets")
+          PY
+          npm run build
       - run: npx cap add android
       - name: Generate selectable Android notification sounds
         run: node scripts/generate-android-notification-sounds.mjs
@@ -191,6 +210,13 @@ jobs:
           </shape>
           '''
           (drawable / "ic_launcher_background.xml").write_text(background)
+          transparent_splash = '''<?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <size android:width="1dp" android:height="1dp" />
+              <solid android:color="#00000000" />
+          </shape>
+          '''
+          (drawable / "transparent_splash_icon.xml").write_text(transparent_splash)
 
           adaptive = res / "mipmap-anydpi-v26"
           adaptive.mkdir(parents=True, exist_ok=True)
@@ -217,6 +243,10 @@ jobs:
                           if item is None:
                               item = ET.SubElement(style, "item", {"name": f"android:{attr}"})
                           item.text = "#080E24"
+                      splash_icon = style.find('item[@name="android:windowSplashScreenAnimatedIcon"]')
+                      if splash_icon is None:
+                          splash_icon = ET.SubElement(style, "item", {"name": "android:windowSplashScreenAnimatedIcon"})
+                      splash_icon.text = "@drawable/transparent_splash_icon"
               style_tree.write(styles, encoding="utf-8", xml_declaration=True)
           print("Adaptive and legacy launcher icons generated from the complete original ShiftMatch logo")
           PY
