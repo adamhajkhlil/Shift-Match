@@ -296,7 +296,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
       <textarea ref={textareaRef} value={value.replaceAll(ZW_START, '').replaceAll(ZW_END, '').replaceAll(ZW0, '').replaceAll(ZW1, '')} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
         placeholder={placeholder} className={className} />
       {query !== null && createPortal(
-        <div style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
+        <div ref={popoverRef} style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
           <div className="border-b border-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
             {query ? `Matching “${query}”` : 'Choose a colleague to mention'}
           </div>
