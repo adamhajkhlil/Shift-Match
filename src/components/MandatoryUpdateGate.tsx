@@ -16,8 +16,6 @@ function allowAppToStart() {
 
 export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [blockingCheck, setBlockingCheck] = useState(true);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
   const [downloading, setDownloading] = useState(false);
   const [downloadReady, setDownloadReady] = useState(false);
@@ -30,8 +28,6 @@ export function MandatoryUpdateGate() {
   const check = useCallback(async (allowPrompt = false) => {
     if (!isAndroidApp() || inFlight.current) return;
     inFlight.current = true;
-    setChecking(true);
-    if (allowPrompt) setBlockingCheck(true);
     try {
       const current = EMBEDDED_BUILD;
       if (!Number.isSafeInteger(current) || current <= 0) {
@@ -64,13 +60,14 @@ export function MandatoryUpdateGate() {
 
       if (latestBuild > current && allowPrompt) {
         setRelease({ build: latestBuild, downloadUrl });
+        // The intro remains visible while the check runs. Once complete, let
+        // it finish; the required-update dialog will then appear over the app.
+        allowAppToStart();
       } else {
         setRelease(null);
         // A newer build discovered during an active session is intentionally
         // not shown until Android returns from background and check(true) runs.
-        if (latestBuild <= current && document.documentElement.dataset.shiftmatchIntroFinished !== 'true') {
-          allowAppToStart();
-        }
+        allowAppToStart();
       }
     } catch (error) {
       console.error('ShiftMatch mandatory update check failed:', error);
@@ -79,8 +76,6 @@ export function MandatoryUpdateGate() {
       if (document.documentElement.dataset.shiftmatchIntroFinished !== 'true') allowAppToStart();
     } finally {
       inFlight.current = false;
-      setChecking(false);
-      setBlockingCheck(false);
     }
   }, []);
 
@@ -163,16 +158,6 @@ export function MandatoryUpdateGate() {
       setInstalling(false);
     }
   };
-
-  if (blockingCheck && checking && !release) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-6 text-center shadow-2xl">
-        <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-blue-300/30 border-t-blue-300" />
-        <h1 className="text-lg font-bold">Checking for ShiftMatch updates</h1>
-        <p className="mt-2 text-sm text-slate-300">Please wait before continuing.</p>
-      </div>
-    </div>;
-  }
 
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
