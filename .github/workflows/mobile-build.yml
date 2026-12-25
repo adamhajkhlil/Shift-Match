@@ -576,6 +576,15 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: ./gradlew assembleDebug
+      - name: Prepare consistently named APK
+        working-directory: android
+        run: |
+          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+          TARGET_APK="app/build/outputs/apk/debug/ShiftMatch.apk"
+          test -s "$SOURCE_APK"
+          cp "$SOURCE_APK" "$TARGET_APK"
+          test -s "$TARGET_APK"
+          echo "Prepared $TARGET_APK from the successful Gradle build output"
       - name: Verify version embedded in APK
         working-directory: android
         env:
