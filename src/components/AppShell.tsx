@@ -170,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     const touch = event.changedTouches[0];
     if (touch) tabTouchStart.current = { x: touch.clientX, y: touch.clientY };
   };
-  const handleTabSwipeEnd = (event: React.TouchEvent<HTMLElement>) => {
+  const handleTabSwipeEnd = (event: TouchEvent<HTMLElement>) => {
     const start = tabTouchStart.current;
     tabTouchStart.current = null;
     const touch = event.changedTouches[0];
