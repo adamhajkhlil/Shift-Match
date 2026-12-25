@@ -25,7 +25,7 @@ function encodeMention(name: string, id: string): string {
   return name + ZW_START + hidden + ZW_END;
 }
 function restoreMentionMetadata(previous: string, next: string): string {
-  const matches = [...previous.matchAll(/(^|\\s)([^⁣]+?)⁣([​‌]+)⁤/g)];
+  const matches = [...previous.matchAll(/(^| )([^⁣]+?)⁣([​‌]+)⁤/g)];
   let restored = next;
   for (const match of matches) {
     const visibleName = match[2];
@@ -231,8 +231,11 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
   };
   const handleChange = (next: string) => {
     onChange(restoreMentionMetadata(value, next));
-    const match = next.match(/(?:^|\\s)@([^@\\s]*)$/u);
-    setQuery(match ? match[1] : null);
+    const atIndex = next.lastIndexOf('@');
+    const prefix = atIndex > 0 ? next.slice(0, atIndex) : '';
+    const term = atIndex >= 0 ? next.slice(atIndex + 1) : '';
+    const boundary = atIndex === 0 || prefix.endsWith(' ') || prefix.endsWith('\n') || prefix.endsWith('\t');
+    setQuery(boundary && !term.includes('@') && !term.includes('\n') ? term : null);
   };
   const replaceCurrentMention = (token: string) => {
     const next = value.replace(/@[^@\s]*$/u, token);
