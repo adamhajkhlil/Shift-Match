@@ -54,7 +54,7 @@ BEGIN
   FOR v_match IN
       SELECT regexp_matches(
         v_content,
-        E'@\\\\[[^]]+\\\\]\\\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\\\)',
+        E'@\\[[^]]+\\]\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\)',
         'g'
       )
     LOOP
