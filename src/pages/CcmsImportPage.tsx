@@ -251,14 +251,37 @@ export function CcmsImportPage() {
       byWeek.set(monday, [...(byWeek.get(monday) || []), row]);
     }
     for (const [monday, weekRows] of byWeek) {
+      // A CCMS row explicitly marked "No schedule" (or with an all-zero schedule)
+      // cannot be an absence. Assume at most two such days are weekly rest days.
+      // If there are more than two, leave them unresolved so the employee can
+      // confirm which are Repos and which are Congé in the review selector.
+      const noScheduleRows = weekRows.filter(row => row.offDay && row.times.length === 0);
+      if (noScheduleRows.length <= 2) {
+        for (const row of noScheduleRows) {
+          row.choice = 'Repos';
+          row.issues = row.issues.filter(issue => !/Schedule not read reliably|Enter the schedule start and end times/.test(issue));
+        }
+      } else {
+        for (const row of noScheduleRows) {
+          row.offDay = false;
+          row.choice = '';
+          row.issues = [
+            ...row.issues.filter(issue => !/More than 2 no-schedule days/.test(issue)),
+            'More than 2 no-schedule days this week: confirm Repos or Congé',
+          ];
+        }
+      }
+
+      // A complete week with six clearly scheduled days confirms its remaining rest day.
       const sundayDate = new Date(monday + 'T12:00:00Z');
       sundayDate.setUTCDate(sundayDate.getUTCDate() + 6);
       const sunday = sundayDate.toISOString().slice(0, 10);
       if (monday < range.start || sunday > range.end || weekRows.length !== 7) continue;
       if (weekRows.filter(r => r.times.length === 2 && !r.offDay).length !== 6) continue;
       for (const row of weekRows) {
-        if (!row.times.length && row.worked === '00:00') {
+        if (!row.times.length && row.worked === '00:00' && !row.issues.some(issue => /More than 2 no-schedule days/.test(issue))) {
           row.offDay = true;
+          row.choice = 'Repos';
           row.issues = row.issues.filter(issue => !/Schedule not read reliably|Enter the schedule start and end times/.test(issue));
         }
       }
