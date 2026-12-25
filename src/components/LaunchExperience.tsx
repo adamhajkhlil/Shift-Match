@@ -38,7 +38,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
     const finishWhenReady = () => {
       // Keep the branded intro visible if the saved login session is still
       // being restored; never expose an intermediate loading screen.
-      if (nativeAndroid && (!updateReady || loadingRef.current)) {
+      if (nativeAndroid && (document.documentElement.dataset.shiftmatchReady !== 'true' || loadingRef.current)) {
         window.setTimeout(finishWhenReady, 80);
         return;
       }
