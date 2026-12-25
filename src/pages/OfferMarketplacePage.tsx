@@ -114,7 +114,7 @@ export function OfferMarketplacePage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div><h1 className="text-2xl font-bold">Swap</h1><p className="text-sm text-slate-600 dark:text-slate-400">Browse published offers, review your matches and track every swap.</p></div>
-        {activeTab !== 'matches' && <div className="w-full sm:w-72"><WeekSelector value={weekStart} onChange={setWeekStart} /></div>}
+        <div className="w-full sm:w-72"><WeekSelector value={weekStart} onChange={setWeekStart} /></div>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {tabs.map((tab) => <button key={tab.id} type="button" onClick={() => { setActiveTab(tab.id); setError(null); }}
@@ -125,7 +125,7 @@ export function OfferMarketplacePage() {
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{error}</div>}
 
-      {activeTab === 'matches' ? <MatchesPage embedded /> : activeTab === 'requests' ? <SwapHistoryPage embedded initialView="mine" /> : activeTab === 'completed' ? <SwapHistoryPage embedded initialView="completed" /> : (
+      {activeTab === 'matches' ? <MatchesPage embedded selectedWeek={weekStart} /> : activeTab === 'requests' ? <SwapHistoryPage embedded initialView="mine" /> : activeTab === 'completed' ? <SwapHistoryPage embedded initialView="completed" /> : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <select aria-label="Filter offers by weekly contract" className="input-field w-auto py-2" value={contractFilter} onChange={(e) => setContractFilter(e.target.value as typeof contractFilter)}><option value="all">All weekly contracts</option><option value="40">40 hours/week</option><option value="28">28 hours/week</option></select>

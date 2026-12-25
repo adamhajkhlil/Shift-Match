@@ -9,11 +9,12 @@ import type { EnrichedMatch } from '../types/database';
 import { addDaysISO, formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
-export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
+export function MatchesPage({ embedded = false, selectedWeek }: { embedded?: boolean; selectedWeek?: string }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [weekStart, setWeekStart] = useState(params.get('week') || localStorage.getItem('shiftmatch-selected-week') || addDaysISO(getMondayISO(), 7));
+  const activeWeekStart = selectedWeek ?? weekStart;
   const [matches, setMatches] = useState<EnrichedMatch[]>([]);
   const [swipes, setSwipes] = useState<Record<string, 'liked' | 'passed'>>({});
   const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
@@ -25,16 +26,17 @@ export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    if (selectedWeek !== undefined) return;
     localStorage.setItem('shiftmatch-selected-week', weekStart);
     setParams((current) => { const next = new URLSearchParams(current); next.set('week', weekStart); return next; }, { replace: true });
-  }, [weekStart, setParams]);
+  }, [weekStart, selectedWeek, setParams]);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
     const run = async () => {
       try {
-        const latest = await fetchMyMatches(user.id, weekStart);
+        const latest = await fetchMyMatches(user.id, activeWeekStart);
         const current = latest.filter((m) => !m.is_completed);
         const decisions = await fetchMatchSwipes(user.id, current.map((m) => m.id));
         if (active) { setMatches(latest); setSwipes(decisions); setError(null); }
@@ -56,7 +58,7 @@ export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [user, weekStart]);
+  }, [user, activeWeekStart]);
 
   const completed = matches.filter((m) => m.is_completed);
   const available = useMemo(
@@ -135,12 +137,12 @@ export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
             <h1 className="text-2xl font-bold">My Matches</h1>
           </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Swipe through reciprocal shift matches for {formatWeekRange(weekStart)}.
+            Swipe through reciprocal shift matches for {formatWeekRange(activeWeekStart)}.
           </p>
         </div>}
-        <div className="w-full sm:w-72">
+        {!embedded && <div className="w-full sm:w-72">
           <WeekSelector value={weekStart} onChange={setWeekStart} />
-        </div>
+        </div>}
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -245,7 +247,7 @@ export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
         <EmptyState
           title="No possible matches for this week"
           description="Reciprocal matches appear when a colleague's offer fits your preferences and your offer fits theirs for the same week."
-          action={<Link to={`/schedule/new?week=${weekStart}`} className="btn-primary">Update My Schedule</Link>}
+          action={<Link to={`/schedule/new?week=${activeWeekStart}`} className="btn-primary">Update My Schedule</Link>}
         />
       )}
 
