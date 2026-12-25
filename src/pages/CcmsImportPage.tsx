@@ -313,7 +313,7 @@ export function CcmsImportPage() {
   };
   const focusNextReviewTime = (date: string, field: 'start' | 'end' | 'total') => {
     const index = orderedRows.findIndex(row => row.date === date);
-    const next = field === 'start' ? date + '-end' : field === 'end' ? date + '-total' : orderedRows[index + 1]?.date + '-start';
+    const next = field === 'start' ? date + '-end' : field === 'end' ? date + '-total' : orderedRows[index + 1] ? orderedRows[index + 1].date + '-start' : null;
     if (next) window.setTimeout(() => reviewTimeRefs.current[next]?.focus(), 30);
   };
   const updateReviewTime = (row: ReviewRow, field: 'start' | 'end' | 'total', raw: string) => {
