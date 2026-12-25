@@ -91,13 +91,13 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
         )}
       </div>
       {showPeople && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">People who reacted</div>
+        <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="sticky top-0 mb-1 bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-900 dark:text-slate-400">People who reacted</div>
           {reactions.map((reaction) => reaction.person ? (
-            <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} className="flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
+            <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-slate-50 dark:hover:bg-slate-800">
               <PersonAvatar name={`${reaction.person.first_name} ${reaction.person.last_name}`} avatarUrl={reaction.person.avatar_url} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
-              <span aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
+              <span className="text-xs" aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
             </Link>
           ) : null)}
         </div>
