@@ -36,7 +36,10 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
       if (restoreError || !restored.session) throw restoreError || new Error('Session was not persisted.');
       void notifyUnreadNativeAlerts(data.session.user.id);
       await Browser.close().catch(() => undefined);
-      window.location.replace('/');
+      // Keep the existing WebView alive: a full reload here can race the
+      // AuthProvider's startup session read and send a successful login back to /login.
+      window.history.replaceState({}, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
     } catch (error) {
       console.error('Android sign-in callback failed', error);
       window.dispatchEvent(new CustomEvent('shiftmatch:auth-error', {
