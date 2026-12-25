@@ -13,7 +13,7 @@ import { friendlyErrorMessage } from '../utils/errors';
 
 import React from 'react';
 
-// Mention IDs are stored as invisible zero-width characters while composing, then
+// Keep mention IDs invisible while composing, then
 // serialized to the notification token only when the post/comment is submitted.
 const ZW0 = '\u200b';
 const ZW1 = '\u200c';
