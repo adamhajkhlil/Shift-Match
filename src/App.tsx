@@ -14,7 +14,6 @@ import { HomeDashboardPage } from './pages/HomeDashboardPage';
 import { EmployeeFeedPage } from './pages/EmployeeFeedPage';
 import { MySchedulePage } from './pages/MySchedulePage';
 import { ScheduleOfferFormPage } from './pages/ScheduleOfferFormPage';
-import { MatchesPage } from './pages/MatchesPage';
 import { OfferMarketplacePage } from './pages/OfferMarketplacePage';
 import { MatchDetailsPage } from './pages/MatchDetailsPage';
 import { DirectoryPage } from './pages/DirectoryPage';
