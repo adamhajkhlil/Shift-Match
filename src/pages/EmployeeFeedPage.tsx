@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { PersonAvatar } from '../components/PersonAvatar';
@@ -9,6 +10,36 @@ import {
   type FeedComment, type FeedPost, type FeedReactionKind,
 } from '../services/employeeFeedService';
 import { friendlyErrorMessage } from '../utils/errors';
+
+import React from 'react';
+
+// Mention IDs are stored as invisible zero-width characters while composing, then
+// serialized to the notification token only when the post/comment is submitted.
+const ZW0 = '\u200b';
+const ZW1 = '\u200c';
+const ZW_START = '\u2063';
+const ZW_END = '\u2064';
+function encodeMention(name: string, id: string): string {
+  const bits = [...id].map((char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const hidden = bits.split('').map((digit) => parseInt(digit, 16).toString(2).padStart(4, '0')).join('').replace(/0/g, ZW0).replace(/1/g, ZW1);
+  return name + ZW_START + hidden + ZW_END;
+}
+function serializeMentions(value: string): string {
+  return value.replace(/([^\u2063]+)\u2063([\u200b\u200c]+)\u2064/g, (_all, name: string, hidden: string) => {
+    const bits = hidden.replaceAll(ZW0, '0').replaceAll(ZW1, '1');
+    let hex = '';
+    for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    const id = hex.match(/.{1,2}/g)?.map((part) => String.fromCharCode(parseInt(part, 16))).join('') || '';
+    return /^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name;
+  });
+}
+function renderFeedText(value: string): React.ReactNode[] {
+  const parts = value.split(/(@\[[^\]]+\]\([0-9a-fA-F-]{36}\))/g);
+  return parts.map((part, index) => {
+    const match = part.match(/^@\[([^\]]+)\]\(([0-9a-fA-F-]{36})\)$/);
+    return match ? <Link key={index} to={`/colleagues/${match[2]}`} className="font-semibold text-brand-600 hover:underline dark:text-brand-300">{match[1]}</Link> : <React.Fragment key={index}>{part}</React.Fragment>;
+  });
+}
 
 const REACTIONS: { value: FeedReactionKind; emoji: string; label: string }[] = [
   { value: 'like', emoji: '👍', label: 'Like' },
@@ -72,8 +103,25 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
   compact?: boolean;
 }) {
   const [showPeople, setShowPeople] = useState(false);
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const own = reactions.find((r) => r.user_id === userId)?.reaction;
   const counts = REACTIONS.map((r) => ({ ...r, count: reactions.filter((item) => item.reaction === r.value).length })).filter((r) => r.count > 0);
+  useEffect(() => {
+    if (!showPeople) return;
+    const position = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(300, window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      const top = Math.min(rect.bottom + 8, window.innerHeight - 220);
+      setPopoverStyle({ position: 'fixed', top, left, width, maxHeight: Math.max(180, window.innerHeight - top - 12), zIndex: 1000 });
+    };
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+  }, [showPeople]);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -84,23 +132,25 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
           </button>
         ))}
         {counts.length > 0 && (
-          <button type="button" onClick={() => setShowPeople((value) => !value)} aria-expanded={showPeople}
+          <button ref={triggerRef} type="button" onClick={() => setShowPeople((value) => !value)} aria-expanded={showPeople}
             className="ml-1 rounded-full px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
             {counts.map((r) => `${r.emoji} ${r.count}`).join('  ')} · {reactions.length} {reactions.length === 1 ? 'reaction' : 'reactions'}
           </button>
         )}
       </div>
-      {showPeople && (
-        <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
-          <div className="sticky top-0 mb-1 bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-500 dark:bg-slate-900 dark:text-slate-400">People who reacted</div>
-          {reactions.map((reaction) => reaction.person ? (
-            <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <PersonAvatar name={`${reaction.person.first_name} ${reaction.person.last_name}`} avatarUrl={reaction.person.avatar_url} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
-              <span className="text-xs" aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
-            </Link>
-          ) : null)}
-        </div>
+      {showPeople && createPortal(
+        <div style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="border-b border-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">People who reacted</div>
+          <div className="max-h-60 overflow-y-auto overscroll-contain p-1.5">
+            {reactions.map((reaction) => reaction.person ? (
+              <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} onClick={() => setShowPeople(false)} className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+                <PersonAvatar name={`${reaction.person.first_name} ${reaction.person.last_name}`} avatarUrl={reaction.person.avatar_url} size="sm" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
+                <span className="text-sm" aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
+              </Link>
+            ) : null)}
+          </div>
+        </div>, document.body
       )}
     </div>
   );
@@ -114,108 +164,104 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
   const [people, setPeople] = useState<MentionCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (query === null) return;
     const client = supabase;
-    if (!client) {
-      setLoadError('Colleague search is unavailable. Please try again.');
-      return;
-    }
+    if (!client) { setLoadError('Colleague search is unavailable. Please try again.'); return; }
     let cancelled = false;
     const loadPeople = async () => {
-      setSearching(true);
-      setLoadError(null);
+      setSearching(true); setLoadError(null);
       try {
-        const { data, error } = await client
-          .from('profiles')
-          .select('id,first_name,last_name,avatar_url')
-          .eq('status', 'approved')
-          .order('first_name')
-          .limit(1000);
+        const { data, error } = await client.from('profiles').select('id,first_name,last_name,avatar_url')
+          .eq('status', 'approved').order('first_name').limit(1000);
         if (cancelled) return;
         if (error) throw error;
         setPeople((data || []) as MentionCandidate[]);
       } catch {
-        if (!cancelled) {
-          setPeople([]);
-          setLoadError('Could not load colleagues. Please try again.');
-        }
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
+        if (!cancelled) { setPeople([]); setLoadError('Could not load colleagues. Please try again.'); }
+      } finally { if (!cancelled) setSearching(false); }
     };
     void loadPeople();
     return () => { cancelled = true; };
   }, [query === null]);
 
+  useEffect(() => {
+    if (query === null) return;
+    const position = () => {
+      const rect = textareaRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      const top = Math.min(rect.bottom + 8, window.innerHeight - 260);
+      setPopoverStyle({ position: 'fixed', top, left, width, maxHeight: Math.max(190, window.innerHeight - top - 12), zIndex: 1100 });
+    };
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+  }, [query]);
+
   const filteredPeople = useMemo(() => {
     const term = (query || '').trim().toLocaleLowerCase();
     if (!term) return people;
-    return people.filter((person) =>
-      `${person.first_name} ${person.last_name}`.toLocaleLowerCase().includes(term) ||
-      person.first_name.toLocaleLowerCase().includes(term) ||
-      person.last_name.toLocaleLowerCase().includes(term)
-    );
+    return people.filter((person) => `${person.first_name} ${person.last_name}`.toLocaleLowerCase().includes(term) ||
+      person.first_name.toLocaleLowerCase().includes(term) || person.last_name.toLocaleLowerCase().includes(term));
   }, [people, query]);
 
   const openPicker = () => {
     const next = value && !/\s$/.test(value) ? `${value} @` : `${value}@`;
-    onChange(next);
-    setQuery('');
+    onChange(next); setQuery('');
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
-
   const handleChange = (next: string) => {
     onChange(next);
     const match = next.match(/(?:^|\s)@([^@\s]*)$/u);
     setQuery(match ? match[1] : null);
   };
-
   const replaceCurrentMention = (token: string) => {
     const next = value.replace(/@[^@\s]*$/u, token);
-    onChange(next);
-    setQuery(null);
-    textareaRef.current?.focus();
+    onChange(next); setQuery(null); textareaRef.current?.focus();
   };
-
-  const choose = (person: MentionCandidate) => {
-    replaceCurrentMention(`@[${person.first_name} ${person.last_name}](${person.id}) `);
-  };
+  const choose = (person: MentionCandidate) => replaceCurrentMention(encodeMention(`${person.first_name} ${person.last_name}`, person.id));
 
   return (
     <div className="relative space-y-1.5">
       <div className="flex items-center justify-between">
         <span className="text-[11px] text-slate-500 dark:text-slate-400">Mention a colleague</span>
-        <button type="button" onClick={openPicker}
+        <button ref={triggerRef} type="button" onClick={openPicker}
           className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 px-3 text-sm font-bold text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/50 dark:text-brand-300 dark:hover:bg-brand-900"
-          aria-label="Open colleague mentions"> @ </button>
+          aria-label="Open colleague mentions">@</button>
       </div>
-      <textarea ref={textareaRef} value={value} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
+      <textarea ref={textareaRef} value={value.replace(/\u2063[\u200b\u200c]+\u2064/g, '')} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
         placeholder={placeholder} className={className} />
-      {query !== null && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          <div className="px-2 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{query ? `Matching “${query}”` : 'Choose a colleague to mention'}</div>
-          {searching ? <div className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">Loading colleagues…</div> : loadError ? (
-            <div className="px-2 py-2 text-xs text-red-600 dark:text-red-400">{loadError}</div>
-          ) : (
-            <>
+      {query !== null && createPortal(
+        <div style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="border-b border-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            {query ? `Matching “${query}”` : 'Choose a colleague to mention'}
+          </div>
+          <div className="max-h-60 overflow-y-auto overscroll-contain p-1.5">
+            {searching ? <div className="px-3 py-3 text-sm text-slate-500">Loading colleagues…</div> : loadError ? (
+              <div className="px-3 py-3 text-sm text-red-600 dark:text-red-400">{loadError}</div>
+            ) : <>
               <button type="button" onClick={() => replaceCurrentMention('@[Everyone](all) ')}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs dark:bg-brand-900">👥</span>
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 py-2 text-left font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-xs dark:bg-brand-900">👥</span>
                 <span className="text-sm">Select all colleagues</span>
               </button>
               {filteredPeople.length ? filteredPeople.map((person) => (
                 <button key={person.id} type="button" onClick={() => choose(person)}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800">
+                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800">
                   <PersonAvatar name={`${person.first_name} ${person.last_name}`} avatarUrl={person.avatar_url} size="sm" />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-slate-100">{person.first_name} {person.last_name}</span>
                 </button>
-              )) : <div className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">No approved employees found.</div>}
-            </>
-          )}
-        </div>
+              )) : <div className="px-3 py-3 text-sm text-slate-500 dark:text-slate-400">No approved employees found.</div>}
+            </>}
+          </div>
+        </div>, document.body
       )}
     </div>
   );
@@ -278,7 +324,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
     if (!user || posting || (!content.trim() && !selectedFiles.length)) return;
     setPosting(true); setError(null);
     try {
-      await createFeedPost(user.id, content, selectedFiles);
+      await createFeedPost(user.id, serializeMentions(content), selectedFiles);
       setContent(''); setSelectedFiles([]);
       await load();
     } catch (err) { setError(friendlyErrorMessage(err)); }
@@ -289,7 +335,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
     if (!user || busyKey || (!commentDrafts[postId]?.trim() && !(commentFiles[postId]?.length))) return;
     setBusyKey(postId); setError(null);
     try {
-      await createFeedComment(user.id, postId, commentDrafts[postId] || '', commentFiles[postId] || []);
+      await createFeedComment(user.id, postId, serializeMentions(commentDrafts[postId] || ''), commentFiles[postId] || []);
       setCommentDrafts((old) => ({ ...old, [postId]: '' }));
       setCommentFiles((old) => ({ ...old, [postId]: [] }));
       await load();
@@ -362,7 +408,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
               <div className="min-w-0 flex-1"><Link to={profileLink(post.author_id)} className="text-sm font-bold hover:text-brand-600">{authorName}</Link><div className="text-xs text-slate-500">{new Date(post.created_at).toLocaleString()}</div></div>
               {post.author_id === user?.id && <button type="button" onClick={() => void removePost(post)} disabled={busyKey === post.id} className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30">Delete</button>}
             </div>
-            {post.content && <p className="whitespace-pre-wrap px-4 text-sm leading-relaxed">{post.content}</p>}
+            {post.content && <p className="whitespace-pre-wrap px-4 text-sm leading-relaxed">{renderFeedText(post.content)}</p>}
             <div className="px-4 pb-3"><MediaGrid paths={post.media_paths} urls={post.media_urls} types={post.media_types} /></div>
             <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 dark:border-slate-800">
               <ReactionButtons reactions={post.reactions} userId={user?.id || ''} onReact={(r) => void reactPost(post, r)} compact />
@@ -377,7 +423,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
                       <Link to={profileLink(comment.author_id)} className="shrink-0"><PersonAvatar name={commenterName} avatarUrl={comment.author.avatar_url} size="sm" /></Link>
                       <div className="min-w-0 flex-1 rounded-2xl bg-white p-3 dark:bg-slate-900">
                         <div className="flex items-center gap-2"><Link to={profileLink(comment.author_id)} className="text-xs font-bold hover:text-brand-600">{commenterName}</Link>{comment.author_id === user?.id && <button type="button" onClick={() => void removeComment(comment)} className="ml-auto text-[11px] text-red-600 dark:text-red-400">Delete</button>}</div>
-                        {comment.content && <p className="mt-1 whitespace-pre-wrap text-sm">{comment.content}</p>}
+                        {comment.content && <p className="mt-1 whitespace-pre-wrap text-sm">{renderFeedText(comment.content)}</p>}
                         <MediaGrid paths={comment.media_paths} urls={comment.media_urls} types={comment.media_types} />
                         <div className="mt-2"><ReactionButtons reactions={comment.reactions} userId={user?.id || ''} onReact={(r) => void reactComment(comment, r)} compact /></div>
                       </div>
