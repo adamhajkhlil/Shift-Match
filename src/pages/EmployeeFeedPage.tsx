@@ -131,6 +131,7 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
   const [showPeople, setShowPeople] = useState(false);
   const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const own = reactions.find((r) => r.user_id === userId)?.reaction;
   const counts = REACTIONS.map((r) => ({ ...r, count: reactions.filter((item) => item.reaction === r.value).length })).filter((r) => r.count > 0);
   useEffect(() => {
@@ -143,10 +144,23 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
       const top = Math.min(rect.bottom + 8, window.innerHeight - 220);
       setPopoverStyle({ position: 'fixed', top, left, width, maxHeight: Math.max(180, window.innerHeight - top - 12), zIndex: 1000 });
     };
+    const outsideTap = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (popoverRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setShowPeople(false);
+    };
+    const outsideScroll = (event: Event) => {
+      if (!popoverRef.current?.contains(event.target as Node)) setShowPeople(false);
+    };
     position();
+    document.addEventListener('pointerdown', outsideTap, true);
+    window.addEventListener('scroll', outsideScroll, true);
     window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+    return () => {
+      document.removeEventListener('pointerdown', outsideTap, true);
+      window.removeEventListener('scroll', outsideScroll, true);
+      window.removeEventListener('resize', position);
+    };
   }, [showPeople]);
   return (
     <div className="space-y-2">
@@ -165,7 +179,7 @@ function ReactionButtons({ reactions, userId, onReact, compact = false }: {
         )}
       </div>
       {showPeople && createPortal(
-        <div style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
+        <div ref={popoverRef} style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
           <div className="border-b border-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">People who reacted</div>
           <div className="max-h-60 overflow-y-auto overscroll-contain p-1.5">
             {reactions.map((reaction) => reaction.person ? (
@@ -193,6 +207,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
   const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (query === null) return;
@@ -225,10 +240,23 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
       const top = Math.min(rect.bottom + 8, window.innerHeight - 260);
       setPopoverStyle({ position: 'fixed', top, left, width, maxHeight: Math.max(190, window.innerHeight - top - 12), zIndex: 1100 });
     };
+    const outsideTap = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (popoverRef.current?.contains(target) || textareaRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setQuery(null);
+    };
+    const outsideScroll = (event: Event) => {
+      if (!popoverRef.current?.contains(event.target as Node)) setQuery(null);
+    };
     position();
+    document.addEventListener('pointerdown', outsideTap, true);
+    window.addEventListener('scroll', outsideScroll, true);
     window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+    return () => {
+      document.removeEventListener('pointerdown', outsideTap, true);
+      window.removeEventListener('scroll', outsideScroll, true);
+      window.removeEventListener('resize', position);
+    };
   }, [query]);
 
   const filteredPeople = useMemo(() => {
