@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import ApkUpdater from 'cordova-plugin-apkupdater';
 import { App } from '@capacitor/app';
-import { AndroidPermissionManager } from './AndroidPermissionManager';
 
 const EMBEDDED_BUILD = Number(import.meta.env.VITE_ANDROID_BUILD_NUMBER || 0);
 const LATEST_RELEASE_MANIFEST = 'https://raw.githubusercontent.com/adamhajkhlil/Shift-Match/release-manifest/latest-version.json';
@@ -176,5 +175,8 @@ export function MandatoryUpdateGate() {
     </div>;
   }
 
-  return <AndroidPermissionManager />;
+  // Do not interrupt the direct launch-to-home flow with a permissions modal.
+  // Permissions remain manageable from Profile -> App Permissions and are
+  // requested contextually when a feature needs them.
+  return null;
 }

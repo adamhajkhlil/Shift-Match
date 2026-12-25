@@ -9,6 +9,8 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   const { loading, user, profile } = useAuth();
   const navigate = useNavigate();
   const hasPlayed = useRef(false);
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
@@ -19,14 +21,22 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
 
     hasPlayed.current = true;
     setPlaying(true);
-    const timer = window.setTimeout(() => {
+    let timer = 0;
+    const finishWhenReady = () => {
+      // Keep the branded intro visible if the saved login session is still
+      // being restored; never expose an intermediate loading screen.
+      if (nativeAndroid && loadingRef.current) {
+        timer = window.setTimeout(finishWhenReady, 80);
+        return;
+      }
       setPlaying(false);
       if (nativeAndroid) {
         document.documentElement.dataset.shiftmatchIntroFinished = 'true';
         window.dispatchEvent(new Event('shiftmatch:intro-finished'));
       }
       navigate('/', { replace: true });
-    }, INTRO_DURATION_MS);
+    };
+    timer = window.setTimeout(finishWhenReady, INTRO_DURATION_MS);
 
     // Do not cancel on React StrictMode's development effect replay; the
     // one-shot timer belongs to this app launch, not the effect lifecycle.
