@@ -5,7 +5,7 @@ import { WeekSelector } from '../components/WeekSelector';
 import { EmptyState } from '../components/EmptyState';
 import { createSwapRequestFromOffer, fetchPublishedOffers, type MarketplaceOffer } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
-import { formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { addDaysISO, formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { fetchPermanentSchedulePreferences } from '../services/scheduleService';
