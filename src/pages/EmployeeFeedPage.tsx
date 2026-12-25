@@ -25,7 +25,7 @@ function encodeMention(name: string, id: string): string {
   return name + ZW_START + hidden + ZW_END;
 }
 function restoreMentionMetadata(previous: string, next: string): string {
-  const matches = [...previous.matchAll(/([^\\u2063]+)\\u2063([\\u200b\\u200c]+)\\u2064/g)];
+  const matches = [...previous.matchAll(/([^⁣]+)⁣([​‌]+)⁤/g)];
   let restored = next;
   for (const match of matches) {
     const visibleName = match[1];
