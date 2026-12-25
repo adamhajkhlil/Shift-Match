@@ -20,6 +20,10 @@ export function OfferMarketplacePage() {
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get('tab');
   const [activeTab, setActiveTab] = useState<SwapTab>(requestedTab === 'matches' || requestedTab === 'requests' || requestedTab === 'completed' ? requestedTab : 'offers');
+  useEffect(() => {
+    const next: SwapTab = requestedTab === 'matches' || requestedTab === 'requests' || requestedTab === 'completed' ? requestedTab : 'offers';
+    if (activeTab !== next) setActiveTab(next);
+  }, [requestedTab]);
   const [weekStart, setWeekStart] = useState(params.get('week') || localStorage.getItem('shiftmatch-selected-week') || addDaysISO(getMondayISO(), 7));
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [loading, setLoading] = useState(true);
