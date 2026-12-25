@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-const ANDROID_APK_URL = 'https://github.com/adamhajkhlil/Shift-Match/releases/latest/download/ShiftMatch.apk';
+const ANDROID_APK_URL = 'https://github.com/adamhajkhlil/Shift-Match/releases/latest/download/app-debug.apk';
 
 export function InstallAppPage() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -45,7 +45,7 @@ export function InstallAppPage() {
           <span className="text-xs rounded-full bg-slate-100 text-slate-700 px-2.5 py-1 font-semibold">Latest build</span>
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-400">Download the latest Android app directly to your phone. No GitHub sign-in, ZIP extraction, or build-page steps.</p>
-        <a className="btn-primary inline-flex w-full sm:w-auto items-center justify-center" href={ANDROID_APK_URL} download="ShiftMatch.apk">Download ShiftMatch for Android (APK)</a>
+        <a className="btn-primary inline-flex w-full sm:w-auto items-center justify-center" href={ANDROID_APK_URL} download="app-debug.apk">Download ShiftMatch for Android (APK)</a>
         <p className="text-xs text-slate-500">After the download finishes, tap the downloaded APK and confirm Install. Android may ask once to allow installs from your browser.</p>
       </section>
 
