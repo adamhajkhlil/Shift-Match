@@ -444,8 +444,8 @@ jobs:
           content = path.read_text()
           version = int(os.environ["ANDROID_BUILD_NUMBER"])
           # Replace Capacitor's generated defaults; never leave duplicate version fields.
-          content, code_count = re.subn(r'(?m)^([ \\t]*)versionCode\\s*(?:=\\s*)?\\d+\\b', lambda m: f"{m.group(1)}versionCode {version}", content, count=1)
-          content, name_count = re.subn(r"""(?m)^([ \\t]*)versionName\\s*(?:=\\s*)?["'][^"']*["']""", lambda m: f'{m.group(1)}versionName "1.{version}"', content, count=1)
+          content, code_count = re.subn(r'(?m)^([ \t]*)versionCode\s*(?:=\s*)?\d+\b', lambda m: f"{m.group(1)}versionCode {version}", content, count=1)
+          content, name_count = re.subn(r"""(?m)^([ \t]*)versionName\s*(?:=\s*)?["'][^"']*["']""", lambda m: f'{m.group(1)}versionName "1.{version}"', content, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit(f"Expected one existing versionCode and versionName; found code={code_count}, name={name_count}")
           path.write_text(content)
