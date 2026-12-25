@@ -55,7 +55,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
             <img src="/icons/icon-512.png" alt="ShiftMatch" className="sm-launch-logo" />
           </div>
           <div className="sm-launch-wordmark">ShiftMatch</div>
-          <div className="sm-launch-tagline">Make every shift work.</div>
+          <div className="sm-launch-tagline">Make every shift count.</div>
           <div className="sm-launch-progress"><span /></div>
         </div>
       )}
