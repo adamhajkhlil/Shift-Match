@@ -1,3 +1,6 @@
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS edited_at timestamptz;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
 -- Allow employees to edit or soft-delete only their own chat messages.
 -- Read receipts reuse conversation_members.last_read_at.
 CREATE OR REPLACE FUNCTION public.edit_own_message(p_message_id uuid, p_body text)
