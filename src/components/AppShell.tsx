@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Link, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { supabase } from '../lib/supabase';
@@ -13,6 +13,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, isManagement, profile } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
+  const tabTouchStart = useRef<{ x: number; y: number } | null>(null);
   const [swUpdate, setSwUpdate] = useState<ServiceWorkerRegistration | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -160,6 +162,26 @@ export function AppShell({ children }: { children: ReactNode }) {
     { to: '/profile', label: labels.profile, icon: UserIcon, badge: 0 },
   ];
 
+  const swipeTabs = navItems.map((item) => item.to);
+  const currentTabIndex = swipeTabs.findIndex((path) => path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`));
+  const handleTabSwipeStart = (event: React.TouchEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, select, button, a, [role="button"], [data-no-tab-swipe]')) { tabTouchStart.current = null; return; }
+    const touch = event.changedTouches[0];
+    if (touch) tabTouchStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const handleTabSwipeEnd = (event: React.TouchEvent<HTMLElement>) => {
+    const start = tabTouchStart.current;
+    tabTouchStart.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch || currentTabIndex < 0) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 85 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+    const nextIndex = currentTabIndex + (dx < 0 ? 1 : -1);
+    if (nextIndex >= 0 && nextIndex < swipeTabs.length) navigate(swipeTabs[nextIndex]);
+  };
+
   const renderBadge = (count: number) =>
     count > 0 ? (
       <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center shadow">
@@ -271,7 +293,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8">
+        <main onTouchStart={handleTabSwipeStart} onTouchEnd={handleTabSwipeEnd} className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8">
           {(location.pathname === '/schedule' || location.pathname.startsWith('/schedule/')) && <WeeklyContractControl />}
           {children}
         </main>
