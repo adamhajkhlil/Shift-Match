@@ -7,6 +7,7 @@ import { PersonAvatar } from '../components/PersonAvatar';
 import type { AppRole } from '../types/database';
 import { friendlyErrorMessage } from '../utils/errors';
 import { formatTimeHHMM } from '../utils/schedule';
+import { EmployeeFeedPage } from './EmployeeFeedPage';
 
 type Colleague = { id:string; first_name:string; last_name:string; avatar_url:string|null; phone:string|null; show_phone_to_colleagues:boolean; availability_note:string|null; status:string };
 export function ColleagueProfilePage() {
@@ -50,5 +51,6 @@ export function ColleagueProfilePage() {
         </div>
       </div>
     </section>
+    <section className="space-y-3"><h2 className="text-xl font-bold">Posts</h2><EmployeeFeedPage profileUserId={person.id} /></section>
   </div>;
 }
