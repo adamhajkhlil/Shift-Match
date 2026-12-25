@@ -161,7 +161,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
   }, [people, query]);
 
   const openPicker = () => {
-    const next = value && !/\\s$/.test(value) ? `${value} @` : `${value}@`;
+    const next = value && !/\s$/.test(value) ? `${value} @` : `${value}@`;
     onChange(next);
     setQuery('');
     requestAnimationFrame(() => textareaRef.current?.focus());
@@ -169,12 +169,12 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
 
   const handleChange = (next: string) => {
     onChange(next);
-    const match = next.match(/(?:^|\\s)@([^@\\s]*)$/u);
+    const match = next.match(/(?:^|\s)@([^@\s]*)$/u);
     setQuery(match ? match[1] : null);
   };
 
   const replaceCurrentMention = (token: string) => {
-    const next = value.replace(/@[^@\\s]*$/u, token);
+    const next = value.replace(/@[^@\s]*$/u, token);
     onChange(next);
     setQuery(null);
     textareaRef.current?.focus();
