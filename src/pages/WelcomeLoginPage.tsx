@@ -32,7 +32,7 @@ export function WelcomeLoginPage() {
           <img src="/icons/icon-192.png" alt="ShiftMatch logo" className="w-16 h-16 mx-auto rounded-2xl shadow-md" />
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">ShiftMatch</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Exchange rotating weekly schedules, discover reciprocal matches, message colleagues, and get supervisor approval — all in one place.
+            Manage your weekly schedule, discover smart shift-swap matches, chat and call colleagues, track attendance, and simulate your monthly pay — all in one place.
           </p>
         </div>
 
