@@ -174,6 +174,7 @@ export interface MarketplaceOffer extends WeeklyOffer {
   profile: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url' | 'weekly_hours'>;
   is_own_offer: boolean;
   publisher_prefers_this_time: boolean;
+  preferred_schedules: Array<{ start_time: string; end_time: string; is_overnight: boolean }>;
   can_request_same_contract: boolean;
 }
 
@@ -205,6 +206,11 @@ export async function fetchPublishedOffers(weekStart: string, excludeUserId: str
       ...(offer as WeeklyOffer & { profile: MarketplaceOffer['profile'] }),
       is_own_offer: offer.user_id === excludeUserId,
       publisher_prefers_this_time: matches,
+      preferred_schedules: pref ? [
+        { start_time: pref.pref1_start_time, end_time: pref.pref1_end_time, is_overnight: false },
+        { start_time: pref.pref2_start_time, end_time: pref.pref2_end_time, is_overnight: false },
+        { start_time: pref.pref3_start_time, end_time: pref.pref3_end_time, is_overnight: false },
+      ].filter((item) => item.start_time && item.end_time) : [],
       can_request_same_contract: Number((offer as any).profile?.weekly_hours ?? 40) === currentWeeklyHours,
     };
   });
