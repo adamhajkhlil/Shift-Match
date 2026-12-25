@@ -173,6 +173,7 @@ const monthDefault = '2026-12';
 export function CcmsImportPage() {
   const { user } = useAuth();
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const reviewTimeRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [period,setPeriod]=useState(monthDefault);
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [detected, setDetected] = useState<string[]>([]);
@@ -267,6 +268,28 @@ export function CcmsImportPage() {
         }
       }
     }
+    // Reuse a consistent exact schedule from another day in the same Monday-Sunday week.
+    // Never infer a schedule for a row already identified as a rest day.
+    const weekly = new Map<string, ReviewRow[]>();
+    for (const row of all) {
+      const d = new Date(row.date + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      const key = d.toISOString().slice(0, 10);
+      weekly.set(key, [...(weekly.get(key) || []), row]);
+    }
+    for (const weekRows of weekly.values()) {
+      const known = [...new Set(weekRows.filter(row => !row.offDay && row.times.length === 2).map(row => row.times.join('|')))];
+      if (known.length !== 1) continue;
+      const template = known[0].split('|');
+      for (const row of weekRows) {
+        if (row.offDay || row.times.length === 2) continue;
+        const hasEvidenceOfScheduledDay = (row.worked !== null && row.worked !== '00:00') || (row.choice !== undefined && row.choice !== '' && row.choice !== 'Repos');
+        if (!hasEvidenceOfScheduledDay) continue;
+        row.times = template;
+        row.scheduleText = template.join(' ');
+        row.issues = row.issues.filter(issue => !/Schedule not read reliably/.test(issue));
+      }
+    }
     setRows(all); setDetected([...found]); setDuplicates(readings - found.size); setAnalysed(ok); setAnalysisErrors(failures);
     setMessage(ok + ' of ' + savedPhotos.length + ' photo(s) analysed. All photos are kept on this phone.');
     setBusy(false);
@@ -282,8 +305,43 @@ export function CcmsImportPage() {
     const end = side === 'end' ? formatTimeDigits(raw) : (current[1] || '');
     const scheduleText = [start, end].filter(Boolean).join(' ');
     const times = readTimes(scheduleText);
-    patchRow(row.date, { scheduleText, times: times.length === 2 ? times : [], offDay: false,
-      issues: row.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) });
+    const nextTimes = times.length === 2 ? times : [];
+    const monday = new Date(row.date + 'T12:00:00Z');
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const weekStart = monday.toISOString().slice(0, 10);
+    setReviewOpen(false);
+    setRows(current => current.map(item => {
+      const d = new Date(item.date + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      const sameWeek = d.toISOString().slice(0, 10) === weekStart;
+      if (item.date === row.date) return { ...item, scheduleText, times: nextTimes, offDay: false,
+        issues: item.issues.filter(i => /Blue Total|Worked time|photos disagree/.test(i)) };
+      if (sameWeek && nextTimes.length === 2 && !item.offDay && item.times.length !== 2 &&
+          ((item.worked !== null && item.worked !== '00:00') || (item.choice && item.choice !== 'Repos'))) {
+        return { ...item, times: nextTimes, scheduleText: nextTimes.join(' '),
+          issues: item.issues.filter(i => !/Schedule not read reliably/.test(i)) };
+      }
+      return item;
+    }));
+  };
+  const focusNextReviewTime = (date: string, field: 'start' | 'end' | 'total') => {
+    const index = orderedRows.findIndex(row => row.date === date);
+    const next = field === 'start' ? date + '-end' : field === 'end' ? date + '-total' : orderedRows[index + 1]?.date + '-start';
+    if (next) window.setTimeout(() => reviewTimeRefs.current[next]?.focus(), 30);
+  };
+  const updateReviewTime = (row: ReviewRow, field: 'start' | 'end' | 'total', raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    if (field === 'start' || field === 'end') patchScheduleTime(row, field, digits);
+    else patchRow(row.date, { worked: formatTimeDigits(digits) || null, issues: row.issues.filter(i => !/Blue Total|Worked time/.test(i)) });
+    if (digits.length === 4) focusNextReviewTime(row.date, field);
+  };
+  const updateReviewStatus = (row: ReviewRow, choice: string) => {
+    const status = choice as ReviewRow['choice'];
+    patchRow(row.date, {
+      choice: status,
+      offDay: status === 'Repos',
+      ...(status === 'Absent' || status === 'Repos' ? { worked: '00:00' } : {}),
+    });
   };
   const addByHand = (date: string) => setRows(current => current.some(r => r.date === date) ? current
     : [...current, { date, times: [], offDay: false, worked: null, issues: [], y: 0, photo: -1, manual: true }]);
@@ -362,15 +420,23 @@ export function CcmsImportPage() {
     </section>
     <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4 space-y-3">
       <h2 className="font-bold">3. Review extracted pointage</h2>
-      <p className="text-xs text-slate-400">Only the first (top-left) and last (bottom-right) schedule times are used. The two middle times are ignored. A 09:00–18:00 span means 8 scheduled hours after the one-hour break. Attendance is calculated automatically from the blue daily Total; no daily status entry is needed.</p>
+      <p className="text-xs text-slate-400">Enter times as HHMM or HH:MM. When four digits are entered, focus moves to the next time automatically. Confirm each day's status. If a clear schedule is found on another day of the same week, it is copied to days with missing schedule times (rest days are never filled).</p>
       {orderedRows.map(r => {
         const problems = rowProblems(r);
         return <div key={r.date} className={'rounded-lg border p-2 text-xs space-y-2 ' + (problems.length ? 'border-amber-700 bg-amber-950/20' : 'border-slate-800')}>
           <div className="flex justify-between gap-2"><b className="tabular-nums">{r.date}</b><span className={problems.length ? 'text-amber-300' : 'text-emerald-300'}>{problems.length ? 'Check needed' : 'Reviewed'}</span></div>
-          <div className="grid grid-cols-[1fr_1fr_5rem] gap-2">
-            <input {...timeInputProps} aria-label={'Shift start ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="Start" value={(r.scheduleText ?? r.times.join(' ')).split(/\s+/)[0] || ''} onChange={e => patchScheduleTime(r, 'start', e.target.value)} />
-            <input {...timeInputProps} aria-label={'Shift end ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="End" value={(r.scheduleText ?? r.times.join(' ')).split(/\s+/)[1] || ''} onChange={e => patchScheduleTime(r, 'end', e.target.value)} />
-            <input {...timeInputProps} aria-label={'Blue Total ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="Total" value={r.worked || ''} onChange={e => patchRow(r.date, { worked: formatTimeDigits(e.target.value) || null, issues: r.issues.filter(i => !/Blue Total|Worked time/.test(i)) })} />
+          <div className="grid grid-cols-3 gap-2">
+            <input {...timeInputProps} ref={el => { reviewTimeRefs.current[r.date + '-start'] = el; }} aria-label={'Shift start ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="Start" value={(r.scheduleText ?? r.times.join(' ')).split(/\s+/)[0] || ''} onChange={e => updateReviewTime(r, 'start', e.target.value)} />
+            <input {...timeInputProps} ref={el => { reviewTimeRefs.current[r.date + '-end'] = el; }} aria-label={'Shift end ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="End" value={(r.scheduleText ?? r.times.join(' ')).split(/\s+/)[1] || ''} onChange={e => updateReviewTime(r, 'end', e.target.value)} />
+            <input {...timeInputProps} ref={el => { reviewTimeRefs.current[r.date + '-total'] = el; }} aria-label={'Blue Total ' + r.date} className="input-field min-w-0 text-xs text-center tabular-nums" placeholder="Total" value={r.worked || ''} onChange={e => updateReviewTime(r, 'total', e.target.value)} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-[11px] text-slate-400" htmlFor={'ccms-status-' + r.date}>Confirm status</label>
+            <select id={'ccms-status-' + r.date} className="input-field flex-1 min-w-0 py-2 text-xs" value={statusOf(r)} onChange={e => updateReviewStatus(r, e.target.value)}>
+              <option value="">Choose status…</option>
+              {(['Présent','Absent','Repos','Congé payé','Congé maladie'] as const).map(status => <option key={status} value={status}>{status}</option>)}
+            </select>
+            {statusOf(r) === 'Présent' && r.times.length === 2 && isDuration(r.worked) && <span className="text-[11px] font-semibold text-red-300">Missing: {fromMinutes(Math.max(0, toMinutes(r.times[1]) - toMinutes(r.times[0]) - 60 - toMinutes(r.worked!)))}</span>}
           </div>
           {problems.map(p => <p key={p} className="text-amber-200">{p}</p>)}
           <div className="flex gap-3">{r.photo >= 0 && <button type="button" onClick={() => void showPhoto(r)} className="underline">Show in photo</button>}{r.issues.length > 0 && <button type="button" onClick={() => patchRow(r.date, { issues: [] })} className="underline">I checked: values are correct</button>}</div>
