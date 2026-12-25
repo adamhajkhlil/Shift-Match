@@ -8,9 +8,9 @@ function normTime(t) {
 const daySet = (...values) => values.filter(Boolean);
 function overlap(a, b) { const set = new Set(b); return a.some((d) => set.has(d)); }
 function exact(a, b) { return a.length === b.length && [...a].sort().every((d, i) => d === [...b].sort()[i]); }
-function pref(candidate, start, end) {
+function pref(candidate, start) {
   for (const [n, from, to] of [[1,candidate.pref1StartTime,candidate.pref1EndTime],[2,candidate.pref2StartTime,candidate.pref2EndTime],[3,candidate.pref3StartTime,candidate.pref3EndTime]]) {
-    if (from && to && normTime(from) === start && normTime(to) === end) return n;
+    if (from && to && normTime(from) === start) return n;
   }
   return null;
 }
@@ -19,12 +19,13 @@ function evaluateReciprocalMatch(a, b) {
   if (a.accountStatus !== 'approved' || b.accountStatus !== 'approved') return null;
   if ((a.weeklyHours ?? 40) !== (b.weeklyHours ?? 40)) return null;
   if (!['published','matched'].includes(a.offerStatus) || !['published','matched'].includes(b.offerStatus)) return null;
-  const ap = pref(a, normTime(b.startTime), normTime(b.endTime));
-  const bp = pref(b, normTime(a.startTime), normTime(a.endTime));
+  const ap = pref(a, normTime(b.startTime));
+  const bp = pref(b, normTime(a.startTime));
   const aOff = daySet(a.prefDayOff1,a.prefDayOff2,a.prefDayOff3);
   const bOff = daySet(b.prefDayOff1,b.prefDayOff2,b.prefDayOff3);
   const aDays = overlap(aOff, daySet(b.dayOff1,b.dayOff2,b.dayOff3));
   const bDays = overlap(bOff, daySet(a.dayOff1,a.dayOff2,a.dayOff3));
+  if (ap === null || bp === null) return null;
   if (!aDays && !bDays) return null;
   const aExact = exact(aOff, daySet(b.dayOff1,b.dayOff2,b.dayOff3));
   const bExact = exact(bOff, daySet(a.dayOff1,a.dayOff2,a.dayOff3));
@@ -39,10 +40,15 @@ test('40h reciprocal shift + both exact days off => perfect match',()=>{
  const a=candidate({userId:'a'}), b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',pref1StartTime:'13:00',pref1EndTime:'22:00'});
  const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great'); assert.equal(r.userAMatchedPref,1); assert.equal(r.userBMatchedPref,1);
 });
-test('one-sided day-off overlap => good match even when shift times differ',()=>{
+test('day-off overlap cannot create a good match when preferred shift starts do not match',()=>{
  const a=candidate({userId:'a',dayOff1:THU,dayOff2:FRI,prefDayOff1:SAT,prefDayOff2:SUN,pref1StartTime:'06:00',pref1EndTime:'15:00'});
  const b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',dayOff1:THU,dayOff2:WED,prefDayOff1:FRI,prefDayOff2:SAT,pref1StartTime:'14:00',pref1EndTime:'23:00'});
- const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'good'); assert.equal(r.userAMatchedPref,null); assert.equal(r.userBMatchedPref,null);
+ assert.equal(evaluateReciprocalMatch(a,b),null);
+});
+test('preferred shift start matches even when end time and lunch timing differ',()=>{
+ const a=candidate({userId:'a',startTime:'13:00',endTime:'22:00',pref1StartTime:'09:00',pref1EndTime:'18:00'});
+ const b=candidate({userId:'b',startTime:'09:00',endTime:'17:30',pref1StartTime:'13:00',pref1EndTime:'21:30'});
+ const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great'); assert.equal(r.userAMatchedPref,1); assert.equal(r.userBMatchedPref,1);
 });
 test('no shared preferred days off => no match even if shift times match',()=>{
  const a=candidate({userId:'a',prefDayOff1:SAT,prefDayOff2:SUN});
