@@ -49,11 +49,12 @@ BEGIN
       )
       ON CONFLICT (user_id, dedupe_key) DO NOTHING;
     END LOOP;
-  ELSE
-    FOR v_match IN
+  END IF;
+
+  FOR v_match IN
       SELECT regexp_matches(
         v_content,
-        '@\\[[^]]+\\]\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\)',
+        E'@\\\\[[^]]+\\\\]\\\\(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\\\)',
         'g'
       )
     LOOP
@@ -77,8 +78,7 @@ BEGIN
         )
         ON CONFLICT (user_id, dedupe_key) DO NOTHING;
       END IF;
-    END LOOP;
-  END IF;
+  END LOOP;
 
   RETURN NEW;
 END;
