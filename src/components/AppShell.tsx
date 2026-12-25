@@ -154,14 +154,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const navItems = [
     { to: '/', label: labels.home, icon: HomeIcon, badge: 0 },
+    { to: '/feed', label: labels.feed, icon: FeedIcon, badge: 0 },
     { to: '/schedule', label: labels.schedule, icon: CalendarIcon, badge: 0 },
-    { to: '/matches', label: labels.matches, icon: MatchIcon, badge: 0 },
     { to: '/offers', label: labels.offers, icon: CalendarIcon, badge: 0 },
     { to: '/messages', label: labels.messages, icon: ChatIcon, badge: unreadMessages },
     { to: '/notifications', label: labels.alerts, icon: BellIcon, badge: unreadAlerts },
     { to: '/profile', label: labels.profile, icon: UserIcon, badge: 0 },
   ];
-
   const swipeTabs = navItems.map((item) => item.to);
   const currentTabIndex = swipeTabs.findIndex((path) => path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`));
   const handleTabSwipeStart = (event: TouchEvent<HTMLElement>) => {
