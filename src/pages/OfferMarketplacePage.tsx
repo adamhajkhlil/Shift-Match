@@ -5,7 +5,7 @@ import { WeekSelector } from '../components/WeekSelector';
 import { EmptyState } from '../components/EmptyState';
 import { createSwapRequestFromOffer, fetchPublishedOffers, type MarketplaceOffer } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
-import { formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { addDaysISO, formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 import { PersonAvatar } from '../components/PersonAvatar';
 import { fetchPermanentSchedulePreferences } from '../services/scheduleService';
@@ -14,7 +14,7 @@ export function OfferMarketplacePage() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
+  const [weekStart, setWeekStart] = useState(params.get('week') || localStorage.getItem('shiftmatch-selected-week') || addDaysISO(getMondayISO(), 7));
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
@@ -24,7 +24,10 @@ export function OfferMarketplacePage() {
   const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
   const [timeFilter, setTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'overnight' | 'preferred'>('all');
 
-  useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
+  useEffect(() => {
+    localStorage.setItem('shiftmatch-selected-week', weekStart);
+    setParams({ week: weekStart }, { replace: true });
+  }, [weekStart, setParams]);
 
   useEffect(() => {
     if (!user) return;
@@ -100,6 +103,7 @@ export function OfferMarketplacePage() {
         <div className="flex flex-wrap gap-2">
         <Link to="/matches" className="btn-secondary">Matches</Link>
         <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
+        <Link to="/swaps?view=completed" className="btn-secondary">Successful Swaps</Link>
         </div>
         <select aria-label="Filter offers by weekly contract" className="input-field w-auto py-2" value={contractFilter} onChange={(e) => setContractFilter(e.target.value as typeof contractFilter)}><option value="all">All weekly contracts</option><option value="40">40 hours/week</option><option value="28">28 hours/week</option></select>
         <select aria-label="Filter offers by shift time" className="input-field w-auto py-2" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as typeof timeFilter)}><option value="all">All shift times</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="overnight">Overnight</option><option value="preferred" disabled={preferredRanges.length === 0}>My preferred times</option></select>
