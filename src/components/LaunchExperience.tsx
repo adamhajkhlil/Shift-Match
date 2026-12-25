@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../hooks/useAuth';
 
-const INTRO_DURATION_MS = 2420;
+const INTRO_DURATION_MS = 3000;
 
 export function LaunchExperience({ children }: { children: ReactNode }) {
   const { loading, user, profile } = useAuth();
@@ -18,6 +18,8 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    if (!nativeAndroid) document.getElementById('shiftmatch-startup-cover')?.remove();
     const onUpdateReady = () => setUpdateReady(true);
     window.addEventListener('shiftmatch:update-ready', onUpdateReady);
     if (document.documentElement.dataset.shiftmatchReady === 'true') setUpdateReady(true);
@@ -53,6 +55,11 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
     // one-shot timer belongs to this app launch, not the effect lifecycle.
   }, [loading, user?.id, profile?.status, navigate, updateReady]);
 
+  useEffect(() => {
+    // Remove the HTML cover only after React has committed the intro overlay.
+    if (playing) document.getElementById('shiftmatch-startup-cover')?.remove();
+  }, [playing]);
+
   return (
     <>
       <div className={playing ? 'pointer-events-none select-none opacity-0' : 'transition-opacity duration-200'}>
@@ -64,7 +71,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
           <div className="sm-launch-orbit sm-launch-orbit-one" />
           <div className="sm-launch-orbit sm-launch-orbit-two" />
           <div className="sm-launch-logo-wrap">
-            <img src="/icons/icon-512.png" alt="ShiftMatch" className="sm-launch-logo" />
+            <img src="/icons/icon-512.png?v=4" alt="ShiftMatch" className="sm-launch-logo" />
           </div>
           <div className="sm-launch-wordmark">ShiftMatch</div>
           <div className="sm-launch-tagline">Make every shift count.</div>
