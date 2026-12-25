@@ -48,6 +48,7 @@ test('impossible schedules are rejected', () => {
   assert.equal(isValidSchedule(['20:00', '19:00']), false);
   assert.equal(isValidSchedule(['22:00', '07:00']), true);
   assert.equal(scheduledMinutes(['09:00', '18:00']), 480);
+  assert.equal(scheduledMinutes(['09:00', '17:00']), 420, 'seven-hour contracts have no lunch deduction');
   assert.equal(scheduledMinutes(['00:00', '09:00']), 480);
   assert.equal(scheduledMinutes(['15:00', '24:00']), 480);
 });
