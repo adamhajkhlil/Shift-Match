@@ -25,12 +25,13 @@ function encodeMention(name: string, id: string): string {
   return name + ZW_START + hidden + ZW_END;
 }
 function restoreMentionMetadata(previous: string, next: string): string {
-  const matches = [...previous.matchAll(/([^⁣]+)⁣([​‌]+)⁤/g)];
+  const matches = [...previous.matchAll(/(^|\\s)([^⁣]+?)⁣([​‌]+)⁤/g)];
   let restored = next;
   for (const match of matches) {
-    const visibleName = match[1];
-    if (visibleName && restored.includes(visibleName) && !restored.includes(match[0])) {
-      restored = restored.replace(visibleName, match[0]);
+    const visibleName = match[2];
+    const visibleWithSpace = (match[1] || '') + visibleName;
+    if (visibleName && restored.includes(visibleWithSpace) && !restored.includes(match[0])) {
+      restored = restored.replace(visibleWithSpace, match[0]);
     }
   }
   return restored;
