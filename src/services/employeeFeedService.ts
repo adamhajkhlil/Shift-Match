@@ -62,6 +62,14 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
   ])];
   const { data: people, error: peopleError } = await sb.from('profiles').select(personFields).in('id', peopleIds).eq('status', 'approved');
   if (peopleError) throw peopleError;
+  const allMediaPaths = [...postRows, ...commentRows].flatMap((row: any) => row.media_paths || []);
+  const signedUrlByPath = new Map<string, string>();
+  for (let i = 0; i < allMediaPaths.length; i += 50) {
+    const batch = allMediaPaths.slice(i, i + 50);
+    const { data: signed, error: signedError } = await sb.storage.from('employee-feed').createSignedUrls(batch, 86400);
+    if (signedError) throw signedError;
+    for (const item of signed || []) if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl);
+  }
   const peopleById = new Map((people || []).map((p: any) => [p.id, p as FeedPerson]));
   const commentReactions = commentReactionRes.data || [];
   const commentsByPost = new Map<string, FeedComment[]>();
@@ -70,6 +78,7 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
     if (!author) continue;
     const item: FeedComment = {
       ...c, author,
+      media_urls: (c.media_paths || []).map((path: string) => signedUrlByPath.get(path) || ''),
       reactions: commentReactions.filter((r: any) => r.comment_id === c.id) as FeedReaction[],
     };
     commentsByPost.set(c.post_id, [...(commentsByPost.get(c.post_id) || []), item]);
@@ -79,6 +88,7 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
     if (!author) return [];
     return [{
       ...p, author,
+      media_urls: (p.media_paths || []).map((path: string) => signedUrlByPath.get(path) || ''),
       reactions: (postReactionRes.data || []).filter((r: any) => r.post_id === p.id) as FeedReaction[],
       comments: commentsByPost.get(p.id) || [],
     } as FeedPost];
