@@ -67,14 +67,6 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
     if (signedError) throw signedError;
     for (const item of signed || []) if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl);
   }
-  const allMediaPaths = [...postRows, ...commentRows].flatMap((row: any) => row.media_paths || []);
-  const signedUrlByPath = new Map<string, string>();
-  for (let i = 0; i < allMediaPaths.length; i += 50) {
-    const batch = allMediaPaths.slice(i, i + 50);
-    const { data: signed, error: signedError } = await sb.storage.from('employee-feed').createSignedUrls(batch, 86400);
-    if (signedError) throw signedError;
-    for (const item of signed || []) if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl);
-  }
   const peopleById = new Map((people || []).map((p: any) => [p.id, p as FeedPerson]));
   const commentReactions = commentReactionRes.data || [];
   const commentsByPost = new Map<string, FeedComment[]>();
