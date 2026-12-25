@@ -40,6 +40,8 @@ export function NotificationBanner() {
           const category = ['great_match', 'good_match'].includes(type) ? 'match_alerts'
             : type.startsWith('swap_') ? 'swap_alerts'
             : type === 'announcement' ? 'announcement_alerts'
+            : type === 'feed_post' ? 'feed_alerts'
+            : ['reaction', 'feed_reaction'].includes(type) ? 'reaction_alerts'
             : ['private_message', 'group_message'].includes(type) ? 'message_alerts'
             : null;
           if (category && preferences?.[category as keyof typeof preferences] === false) return;
