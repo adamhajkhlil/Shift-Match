@@ -25,25 +25,39 @@ function encodeMention(name: string, id: string): string {
   return name + ZW_START + hidden + ZW_END;
 }
 function restoreMentionMetadata(previous: string, next: string): string {
-  const matches = [...previous.matchAll(/(^| )([^⁣]+?)⁣([​‌]+)⁤/g)];
   let restored = next;
-  for (const match of matches) {
-    const visibleName = match[2];
-    const visibleWithSpace = (match[1] || '') + visibleName;
-    if (visibleName && restored.includes(visibleWithSpace) && !restored.includes(match[0])) {
-      restored = restored.replace(visibleWithSpace, match[0]);
-    }
+  let cursor = 0;
+  while (true) {
+    const marker = previous.indexOf(ZW_START, cursor);
+    if (marker < 0) break;
+    const end = previous.indexOf(ZW_END, marker + 1);
+    if (end < 0) break;
+    const boundary = Math.max(previous.lastIndexOf(' ', marker - 1), previous.lastIndexOf('\n', marker - 1), previous.lastIndexOf('\t', marker - 1)) + 1;
+    const name = previous.slice(boundary, marker);
+    const fullToken = previous.slice(boundary, end + 1);
+    if (name && restored.includes(name) && !restored.includes(fullToken)) restored = restored.replace(name, fullToken);
+    cursor = end + 1;
   }
   return restored;
 }
 function serializeMentions(value: string): string {
-  return value.replace(/(^|[ \\n\\t])([^⁣]+?)⁣([​‌]+)⁤/g, (_all, prefix: string, name: string, hidden: string) => {
+  let result = '';
+  let cursor = 0;
+  while (true) {
+    const marker = value.indexOf(ZW_START, cursor);
+    if (marker < 0) return result + value.slice(cursor);
+    const end = value.indexOf(ZW_END, marker + 1);
+    if (end < 0) return result + value.slice(cursor);
+    const boundary = Math.max(value.lastIndexOf(' ', marker - 1), value.lastIndexOf('\n', marker - 1), value.lastIndexOf('\t', marker - 1)) + 1;
+    const name = value.slice(boundary, marker);
+    const hidden = value.slice(marker + 1, end);
     const bits = hidden.replaceAll(ZW0, '0').replaceAll(ZW1, '1');
     let hex = '';
     for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
     const id = hex.match(/.{1,2}/g)?.map((part) => String.fromCharCode(parseInt(part, 16))).join('') || '';
-    return prefix + (/^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name);
-  });
+    result += value.slice(cursor, boundary) + (name && /^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name);
+    cursor = end + 1;
+  }
 }
 function renderFeedText(value: string): React.ReactNode[] {
   const parts = value.split(/(@\[[^\]]+\]\([0-9a-fA-F-]{36}\))/g);
