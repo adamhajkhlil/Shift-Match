@@ -24,6 +24,7 @@ export function NotificationSettingsPage() {
     message_alerts: true,
     swap_alerts: true,
     announcement_alerts: true,
+    feed_alerts: true,
     reaction_alerts: true,
     call_alerts: true,
     urgent_call_alerts: true,
@@ -47,7 +48,7 @@ export function NotificationSettingsPage() {
   useEffect(() => {
     if (!profile?.notification_preferences) return;
     const saved = profile.notification_preferences;
-    setPrefs({ reaction_alerts: true, call_alerts: true, urgent_call_alerts: true, urgent_alerts: true, ...saved });
+    setPrefs({ feed_alerts: true, reaction_alerts: true, call_alerts: true, urgent_call_alerts: true, urgent_alerts: true, ...saved });
     setMode(saved.delivery_mode || (saved.push_enabled ? 'both' : 'banner'));
     setNotificationSound(saved.notification_sound || 'default');
     if (nativeAndroid) void Preferences.set({ key: 'shiftmatch.notification-sound', value: saved.notification_sound || 'default' });
@@ -294,7 +295,8 @@ export function NotificationSettingsPage() {
           { key: 'message_alerts', label: 'Private and group messages' },
           { key: 'swap_alerts', label: 'Swap requests, acceptances, and approvals' },
           { key: 'announcement_alerts', label: 'Management announcements' },
-          { key: 'reaction_alerts', label: 'Message likes and reactions' },
+          { key: 'feed_alerts', label: 'New employee feed posts' },
+          { key: 'reaction_alerts', label: 'Reactions to your posts and comments' },
           { key: 'call_alerts', label: 'Incoming audio and video calls' },
         ].map(({ key, label }) => {
           const k = key as keyof typeof prefs;
