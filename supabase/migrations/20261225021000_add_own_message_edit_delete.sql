@@ -3,10 +3,16 @@ ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 
 -- Allow employees to edit or soft-delete only their own chat messages.
 -- Read receipts reuse conversation_members.last_read_at.
+DROP POLICY IF EXISTS messages_update_own ON public.messages;
+CREATE POLICY messages_update_own ON public.messages
+  FOR UPDATE TO authenticated
+  USING (sender_id = auth.uid() AND public.is_approved(auth.uid()) AND public.is_conversation_member(conversation_id, auth.uid()))
+  WITH CHECK (sender_id = auth.uid() AND public.is_approved(auth.uid()) AND public.is_conversation_member(conversation_id, auth.uid()));
+
 CREATE OR REPLACE FUNCTION public.edit_own_message(p_message_id uuid, p_body text)
 RETURNS TABLE(body text, edited_at timestamptz)
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public
 AS $$
 BEGIN
