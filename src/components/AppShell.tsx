@@ -15,6 +15,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const tabTouchStart = useRef<{ x: number; y: number } | null>(null);
+  const previousTabIndex = useRef<number>(-1);
+  const [tabSwipeDirection, setTabSwipeDirection] = useState<'left' | 'right'>('left');
   const [swUpdate, setSwUpdate] = useState<ServiceWorkerRegistration | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -174,9 +176,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
   const swipeTabs = navItems.map((item) => item.to);
   const currentTabIndex = swipeTabs.findIndex((path) => path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`));
+  useEffect(() => {
+    if (currentTabIndex >= 0 && previousTabIndex.current >= 0 && currentTabIndex !== previousTabIndex.current) {
+      setTabSwipeDirection(currentTabIndex > previousTabIndex.current ? 'left' : 'right');
+    }
+    previousTabIndex.current = currentTabIndex;
+  }, [currentTabIndex, location.pathname]);
+
   const handleTabSwipeStart = (event: TouchEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.closest('input, textarea, select, button, a, [role="button"], [data-no-tab-swipe]')) { tabTouchStart.current = null; return; }
     const touch = event.changedTouches[0];
     if (touch) tabTouchStart.current = { x: touch.clientX, y: touch.clientY };
   };
@@ -189,7 +196,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     const dy = touch.clientY - start.y;
     if (Math.abs(dx) < 85 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
     const nextIndex = currentTabIndex + (dx < 0 ? 1 : -1);
-    if (nextIndex >= 0 && nextIndex < swipeTabs.length) navigate(swipeTabs[nextIndex]);
+    if (nextIndex >= 0 && nextIndex < swipeTabs.length) {
+      event.preventDefault();
+      setTabSwipeDirection(dx < 0 ? 'left' : 'right');
+      navigate(swipeTabs[nextIndex]);
+    }
   };
 
   const renderBadge = (count: number) =>
@@ -200,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     ) : null;
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-950">
+    <div onTouchStart={handleTabSwipeStart} onTouchEnd={handleTabSwipeEnd} onTouchCancel={() => { tabTouchStart.current = null; }} className="min-h-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-950 touch-pan-y">
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <div className="flex items-center justify-between px-5 h-16 border-b border-slate-200 dark:border-slate-800">
           <Link to="/" className="flex items-center gap-2.5">
@@ -303,9 +314,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        <main onTouchStart={handleTabSwipeStart} onTouchEnd={handleTabSwipeEnd} className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8 touch-pan-y">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-24 md:pb-8">
           {(location.pathname === '/schedule' || location.pathname.startsWith('/schedule/')) && <WeeklyContractControl />}
-          {children}
+          <div key={location.pathname} className={`tab-page-transition tab-page-${tabSwipeDirection}`}>
+            {children}
+          </div>
         </main>
 
         <nav

@@ -96,3 +96,11 @@
     animation-duration: .2s !important; animation-delay: 0s !important;
   }
 }
+
+
+/* Fluid horizontal transitions between primary app tabs. */
+.tab-page-transition { min-height: 100%; animation: tab-page-enter 260ms cubic-bezier(.22,.75,.25,1) both; will-change: transform, opacity; }
+.tab-page-left { --tab-enter-x: 28px; }
+.tab-page-right { --tab-enter-x: -28px; }
+@keyframes tab-page-enter { from { opacity: .72; transform: translate3d(var(--tab-enter-x, 28px), 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .tab-page-transition { animation-duration: 1ms; } }

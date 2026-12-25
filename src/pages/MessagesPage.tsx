@@ -26,6 +26,7 @@ export function MessagesPage() {
   const [showAllUsers, setShowAllUsers] = useState(false);
   const [userResults, setUserResults] = useState<Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email' | 'avatar_url'>>>([]);
   const [userSearchLoading, setUserSearchLoading] = useState(false);
+  const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null);
 
   const load = async () => {
     if (!user) return;
@@ -69,6 +70,23 @@ export function MessagesPage() {
       if (error) throw error;
       setUserResults((data || []) as Array<Pick<Profile, 'id' | 'first_name' | 'last_name' | 'email' | 'avatar_url'>>);
     } catch (err) { setError(friendlyErrorMessage(err)); } finally { setUserSearchLoading(false); }
+  };
+
+  const removeConversation = async (conversation: Conversation) => {
+    if (!user || deletingConversationId) return;
+    const title = getTitle(conversation);
+    if (!window.confirm(`Remove “${title}” from your Messages list? Other participants will keep the conversation.`)) return;
+    setDeletingConversationId(conversation.id);
+    setError(null);
+    try {
+      const { error: removeError } = await requireSupabase().rpc('remove_own_conversation', { p_conversation_id: conversation.id });
+      if (removeError) throw removeError;
+      setConversations((current) => current.filter((item) => item.id !== conversation.id));
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setDeletingConversationId(null);
+    }
   };
 
   const startDirectMessage = async (personId: string) => {
@@ -199,25 +217,32 @@ export function MessagesPage() {
             const avatarUrl = c.type === 'group' ? undefined : c.members?.find((m) => m.user_id !== user?.id)?.profile?.avatar_url;
             const unread = (c.unread_count ?? 0) > 0;
             return (
-              <Link key={c.id} to={`/messages/${c.id}`} className={`group relative flex items-center gap-3 overflow-hidden rounded-2xl border p-3.5 sm:p-4 transition-all hover:-translate-y-0.5 hover:shadow-md ${unread ? 'border-brand-200 bg-brand-50/70 dark:border-brand-800 dark:bg-slate-900' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}>
+              <div key={c.id} className={`group relative flex items-center gap-3 overflow-hidden rounded-2xl border p-3.5 sm:p-4 transition-all hover:-translate-y-0.5 hover:shadow-md ${unread ? 'border-brand-200 bg-brand-50/70 dark:border-brand-800 dark:bg-slate-900' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}>
                 {unread && <span className="absolute inset-y-0 left-0 w-1 bg-brand-600" />}
-                <div className="relative shrink-0">
-                  {c.type === 'group' ? <PersonAvatar name={title} size="lg" /> : <PersonAvatar name={title} avatarUrl={avatarUrl} size="lg" />}
-                  {unread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-brand-600 dark:border-slate-900" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`truncate text-sm ${unread ? 'font-extrabold text-slate-950 dark:text-white' : 'font-bold text-slate-800 dark:text-slate-100'}`}>{title}</span>
-                    {c.is_management_channel && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">Management</span>}
-                    {c.type === 'group' && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">Group</span>}
+                <Link to={`/messages/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="relative shrink-0">
+                    {c.type === 'group' ? <PersonAvatar name={title} size="lg" /> : <PersonAvatar name={title} avatarUrl={avatarUrl} size="lg" />}
+                    {unread && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-brand-600 dark:border-slate-900" />}
                   </div>
-                  <p className={`mt-1 truncate text-xs ${unread ? 'font-semibold text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>{c.last_message || 'No messages yet — say hello'}</p>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-2">
-                  {c.last_message_at && <span className="text-[10px] text-slate-400 dark:text-slate-500">{formatTimestampLocal(c.last_message_at)}</span>}
-                  {unread ? <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-brand-600 px-2 py-1 text-[10px] font-extrabold text-white">{c.unread_count}</span> : <span className="text-slate-300 transition-transform group-hover:translate-x-0.5 dark:text-slate-600" aria-hidden="true">›</span>}
-                </div>
-              </Link>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`truncate text-sm ${unread ? 'font-extrabold text-slate-950 dark:text-white' : 'font-bold text-slate-800 dark:text-slate-100'}`}>{title}</span>
+                      {c.is_management_channel && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">Management</span>}
+                      {c.type === 'group' && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">Group</span>}
+                    </div>
+                    <p className={`mt-1 truncate text-xs ${unread ? 'font-semibold text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>{c.last_message || 'No messages yet — say hello'}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    {c.last_message_at && <span className="text-[10px] text-slate-400 dark:text-slate-500">{formatTimestampLocal(c.last_message_at)}</span>}
+                    {unread && <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-brand-600 px-2 py-1 text-[10px] font-extrabold text-white">{c.unread_count}</span>}
+                  </div>
+                </Link>
+                <button type="button" onClick={() => void removeConversation(c)} disabled={deletingConversationId === c.id}
+                  aria-label={`Remove conversation with ${title}`} title="Remove conversation"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:text-slate-500 dark:hover:bg-red-950/40 dark:hover:text-red-400">
+                  {deletingConversationId === c.id ? <span className="text-xs">…</span> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" /></svg>}
+                </button>
+              </div>
             );
           })}
         </div>
