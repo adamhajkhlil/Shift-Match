@@ -139,7 +139,7 @@ export function HomeDashboardPage() {
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Schedule for {formatWeekRange(selectedWeek)}
             </h2>
-            <p className="text-xs text-slate-500">Monday–Sunday · Africa/Tunis timezone</p>
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Monday–Sunday · Africa/Tunis timezone</p>
           </div>
           {offer && <OfferStatusBadge status={offer.status} />}
         </div>
@@ -156,11 +156,11 @@ export function HomeDashboardPage() {
                 const offDays = [offer.day_off_1, offer.day_off_2, offer.day_off_3].filter(Boolean);
                 const isOff = offDays.includes(dateKey);
                 return (
-                  <div key={dateKey} className={`min-w-0 rounded-lg border p-1.5 sm:p-3 text-center ${isOff ? 'border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60' : 'border-brand-200 bg-brand-50/70 dark:border-brand-900 dark:bg-brand-950/30'}`}>
-                    <div className="text-[9px] font-semibold uppercase text-slate-500 sm:text-xs">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index]}</div>
+                  <div key={dateKey} className={`min-w-0 rounded-lg border p-1.5 sm:p-3 text-center ${isOff ? 'border-slate-300 bg-slate-100 dark:border-slate-600 dark:bg-slate-800' : 'border-brand-300 bg-brand-50 dark:border-brand-700 dark:bg-brand-900/50'}`}>
+                    <div className="text-[9px] font-bold uppercase text-slate-700 dark:text-slate-200 sm:text-xs">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][index]}</div>
                     <div className="text-xs font-bold text-slate-800 dark:text-slate-100 sm:text-sm">{date.getDate()}</div>
                     {isOff ? (
-                      <div className="mt-2 text-[9px] font-semibold text-slate-500 sm:text-xs">OFF</div>
+                      <div className="mt-2 text-[9px] font-bold text-slate-700 dark:text-slate-200 sm:text-xs">OFF</div>
                     ) : (
                       <div className="mt-2 space-y-0.5 text-[9px] font-semibold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
                         <div>{formatTimeHHMM(offer.start_time)}</div>
@@ -182,7 +182,7 @@ export function HomeDashboardPage() {
               <div className="text-xs text-slate-600 dark:text-slate-400">
                 Days off: {[offer.day_off_1, offer.day_off_2, offer.day_off_3].filter((day): day is string => Boolean(day)).map(formatShortDay).join(', ')}
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-slate-600 dark:text-slate-300">
                 {(offer.shift_span_minutes / 60).toFixed(0)}h shift ({(offer.paid_minutes / 60).toFixed(0)}h paid{profile?.weekly_hours === 28 ? ' · no lunch break' : ' + 1h break'})
               </div>
             </div>
