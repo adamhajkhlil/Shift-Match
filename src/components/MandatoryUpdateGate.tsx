@@ -14,7 +14,7 @@ export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [introFinished, setIntroFinished] = useState(() => !isAndroidApp() || document.documentElement.dataset.shiftmatchIntroFinished === 'true');
   const [checking, setChecking] = useState(true);
-  const [checkError, setCheckError] = useState<string | null>(null);
+  const [, setCheckError] = useState<string | null>(null);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
   const [downloading, setDownloading] = useState(false);
   const [downloadReady, setDownloadReady] = useState(false);
