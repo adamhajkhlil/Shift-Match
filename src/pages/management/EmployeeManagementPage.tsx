@@ -5,10 +5,12 @@ import {
   fetchAllEmployeesWithRoles,
   setSupervisorRole,
   updateEmployeeAccountStatus,
+  deleteEmployeeAccount,
 } from '../../services/managementService';
 import { getOrCreatePrivateConversation } from '../../services/messageService';
 import type { Profile, RolePermissions, UserRoleRecord } from '../../types/database';
 import { AccountStatusBadge, RoleBadge } from '../../components/StatusBadge';
+import { PersonAvatar } from '../../components/PersonAvatar';
 import { friendlyErrorMessage } from '../../utils/errors';
 
 type Row = Profile & { role_record?: UserRoleRecord };
@@ -23,6 +25,7 @@ export function EmployeeManagementPage() {
   );
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = async () => {
     try {
@@ -55,6 +58,22 @@ export function EmployeeManagementPage() {
       await load();
     } catch (err) {
       setError(friendlyErrorMessage(err));
+    }
+  };
+
+  const deleteAccount = async (target: Row) => {
+    if (!isOwner || target.id === user?.id || target.role_record?.role === 'owner') return;
+    const label = `${target.first_name} ${target.last_name} (${target.email})`;
+    if (!window.confirm(`Permanently delete ${label}? This removes their ShiftMatch account and associated app data. This cannot be undone.`)) return;
+    setError(null);
+    setDeletingId(target.id);
+    try {
+      await deleteEmployeeAccount(target.id);
+      await load();
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -142,13 +161,12 @@ export function EmployeeManagementPage() {
             <div key={emp.id} className="card p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
-                  <button type="button" onClick={() => emp.id !== user?.id && void messageEmployee(emp.id)} aria-label={`Message ${emp.first_name} ${emp.last_name}`} className="w-10 h-10 shrink-0 overflow-hidden rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 font-bold flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-brand-500">
-                    {emp.avatar_url ? (
-                      <img src={emp.avatar_url} alt={`${emp.first_name} ${emp.last_name}`} className="h-full w-full object-cover" />
-                    ) : (
-                      <>{emp.first_name[0]}{emp.last_name[0]}</>
-                    )}
-                  </button>
+                  <PersonAvatar
+                    name={`${emp.first_name} ${emp.last_name}`}
+                    avatarUrl={emp.avatar_url}
+                    onClick={emp.id !== user?.id ? () => void messageEmployee(emp.id) : undefined}
+                    className="w-10 h-10"
+                  />
                   <div className="min-w-0">
                     <button type="button" onClick={() => emp.id !== user?.id && void messageEmployee(emp.id)} className="font-bold text-sm text-left hover:text-brand-600">{emp.first_name} {emp.last_name}</button>
                     <div className="text-xs text-slate-500">{emp.email}</div>
@@ -185,6 +203,15 @@ export function EmployeeManagementPage() {
                 {isOwner && !isTargetOwner && emp.status === 'approved' && (
                   <button onClick={() => toggleSupervisor(emp)} className="btn-secondary text-xs py-1.5">
                     {empRole === 'supervisor' ? 'Revoke Supervisor' : 'Promote to Supervisor'}
+                  </button>
+                )}
+                {isOwner && !isTargetOwner && emp.id !== user?.id && (
+                  <button
+                    onClick={() => void deleteAccount(emp)}
+                    disabled={deletingId === emp.id}
+                    className="btn-danger text-xs py-1.5 disabled:opacity-60"
+                  >
+                    {deletingId === emp.id ? 'Deleting…' : 'Delete account'}
                   </button>
                 )}
               </div>
