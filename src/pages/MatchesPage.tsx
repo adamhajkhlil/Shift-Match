@@ -26,7 +26,7 @@ export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
 
   useEffect(() => {
     localStorage.setItem('shiftmatch-selected-week', weekStart);
-    setParams({ week: weekStart }, { replace: true });
+    setParams((current) => { const next = new URLSearchParams(current); next.set('week', weekStart); return next; }, { replace: true });
   }, [weekStart, setParams]);
 
   useEffect(() => {
