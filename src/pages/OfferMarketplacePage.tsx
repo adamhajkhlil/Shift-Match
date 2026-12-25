@@ -103,6 +103,7 @@ export function OfferMarketplacePage() {
         <div className="flex flex-wrap gap-2">
         <Link to="/matches" className="btn-secondary">Matches</Link>
         <Link to="/swaps" className="btn-secondary">My Swap Requests</Link>
+        <Link to="/swaps?view=completed" className="btn-secondary">Successful Swaps</Link>
         </div>
         <select aria-label="Filter offers by weekly contract" className="input-field w-auto py-2" value={contractFilter} onChange={(e) => setContractFilter(e.target.value as typeof contractFilter)}><option value="all">All weekly contracts</option><option value="40">40 hours/week</option><option value="28">28 hours/week</option></select>
         <select aria-label="Filter offers by shift time" className="input-field w-auto py-2" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as typeof timeFilter)}><option value="all">All shift times</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option><option value="overnight">Overnight</option><option value="preferred" disabled={preferredRanges.length === 0}>My preferred times</option></select>
