@@ -23,7 +23,7 @@ export function MandatoryUpdateGate() {
   const [installPermissionNeeded, setInstallPermissionNeeded] = useState(false);
   const inFlight = useRef(false);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (allowPrompt = false) => {
     if (!isAndroidApp() || inFlight.current) return;
     inFlight.current = true;
     setChecking(true);
@@ -61,7 +61,10 @@ export function MandatoryUpdateGate() {
         throw new Error('The update service returned an invalid release record.');
       }
 
-      setRelease(latestBuild > current ? { build: latestBuild, downloadUrl } : null);
+      // While the app is already in use, record no blocking UI. The latest
+      // release is checked again when Android reports a background -> active
+      // transition; only that return (or a cold launch) may show the gate.
+      setRelease(latestBuild > current && allowPrompt ? { build: latestBuild, downloadUrl } : null);
       setCheckError(null);
     } catch (error) {
       console.error('ShiftMatch mandatory update check failed:', error);
@@ -82,12 +85,20 @@ export function MandatoryUpdateGate() {
     if (document.documentElement.dataset.shiftmatchIntroFinished === 'true') setIntroFinished(true);
     let disposed = false;
     let appStateListener: { remove: () => Promise<void> } | undefined;
-    void check();
+    void check(true);
+    let wasBackgrounded = false;
     const retryTimer = window.setInterval(() => {
-      if (!disposed) void check();
+      if (!disposed) void check(false);
     }, 5 * 60 * 1000);
     void App.addListener('appStateChange', ({ isActive }) => {
-      if (isActive && !disposed) void check();
+      if (!isActive) {
+        wasBackgrounded = true;
+        return;
+      }
+      if (wasBackgrounded && !disposed) {
+        wasBackgrounded = false;
+        void check(true);
+      }
     }).then((listener) => {
       if (disposed) void listener.remove();
       else appStateListener = listener;
