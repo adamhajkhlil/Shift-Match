@@ -14,7 +14,7 @@ export function OfferMarketplacePage() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
+  const [weekStart, setWeekStart] = useState(params.get('week') || localStorage.getItem('shiftmatch-selected-week') || addDaysISO(getMondayISO(), 7));
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
@@ -24,7 +24,10 @@ export function OfferMarketplacePage() {
   const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
   const [timeFilter, setTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening' | 'overnight' | 'preferred'>('all');
 
-  useEffect(() => setParams({ week: weekStart }, { replace: true }), [weekStart, setParams]);
+  useEffect(() => {
+    localStorage.setItem('shiftmatch-selected-week', weekStart);
+    setParams({ week: weekStart }, { replace: true });
+  }, [weekStart, setParams]);
 
   useEffect(() => {
     if (!user) return;
