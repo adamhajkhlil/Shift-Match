@@ -229,7 +229,6 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
               <ReactionButtons reactions={post.reactions} userId={user?.id || ''} onReact={(r) => void reactPost(post, r)} compact />
               <button type="button" onClick={() => setOpenComments((old) => ({ ...old, [post.id]: !old[post.id] }))} className="text-xs font-semibold text-slate-500 hover:text-brand-600">{post.comments.length} comments</button>
             </div>
-            <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800"><ReactionButtons reactions={post.reactions} userId={user?.id || ''} onReact={(r) => void reactPost(post, r)} /></div>
             {openComments[post.id] && (
               <div className="space-y-3 bg-slate-50 p-4 dark:bg-slate-950/40">
                 {post.comments.map((comment) => {
