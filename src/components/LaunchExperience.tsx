@@ -18,10 +18,14 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
     const onUpdateReady = () => setUpdateReady(true);
     window.addEventListener('shiftmatch:update-ready', onUpdateReady);
     if (document.documentElement.dataset.shiftmatchReady === 'true') setUpdateReady(true);
+    return () => window.removeEventListener('shiftmatch:update-ready', onUpdateReady);
+  }, []);
+
+  useEffect(() => {
+    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
     // On Android, the intro is strictly after the mandatory update check and
     // after any required APK has been installed and the app relaunched.
     const shouldPlay = nativeAndroid ? updateReady : (!loading && !!user && profile?.status === 'approved');
@@ -47,7 +51,6 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
 
     // Do not cancel on React StrictMode's development effect replay; the
     // one-shot timer belongs to this app launch, not the effect lifecycle.
-    return () => window.removeEventListener('shiftmatch:update-ready', onUpdateReady);
   }, [loading, user?.id, profile?.status, navigate, updateReady]);
 
   return (
