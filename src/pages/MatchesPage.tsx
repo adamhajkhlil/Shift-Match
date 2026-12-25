@@ -13,7 +13,7 @@ export function MatchesPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
+  const [weekStart, setWeekStart] = useState(params.get('week') || localStorage.getItem('shiftmatch-selected-week') || addDaysISO(getMondayISO(), 7));
   const [matches, setMatches] = useState<EnrichedMatch[]>([]);
   const [swipes, setSwipes] = useState<Record<string, 'liked' | 'passed'>>({});
   const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
@@ -25,6 +25,7 @@ export function MatchesPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    localStorage.setItem('shiftmatch-selected-week', weekStart);
     setParams({ week: weekStart }, { replace: true });
   }, [weekStart, setParams]);
 
