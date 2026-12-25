@@ -12,11 +12,19 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
   const [playing, setPlaying] = useState(false);
+  const [updateReady, setUpdateReady] = useState(() =>
+    !(Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') ||
+    document.documentElement.dataset.shiftmatchReady === 'true'
+  );
 
   useEffect(() => {
     const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
-    // Start on native WebView startup without waiting for auth or network checks.
-    const shouldPlay = nativeAndroid || (!loading && !!user && profile?.status === 'approved');
+    const onUpdateReady = () => setUpdateReady(true);
+    window.addEventListener('shiftmatch:update-ready', onUpdateReady);
+    if (document.documentElement.dataset.shiftmatchReady === 'true') setUpdateReady(true);
+    // On Android, the intro is strictly after the mandatory update check and
+    // after any required APK has been installed and the app relaunched.
+    const shouldPlay = nativeAndroid ? updateReady : (!loading && !!user && profile?.status === 'approved');
     if (!shouldPlay || hasPlayed.current) return;
 
     hasPlayed.current = true;
@@ -39,7 +47,8 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
 
     // Do not cancel on React StrictMode's development effect replay; the
     // one-shot timer belongs to this app launch, not the effect lifecycle.
-  }, [loading, user?.id, profile?.status, navigate]);
+    return () => window.removeEventListener('shiftmatch:update-ready', onUpdateReady);
+  }, [loading, user?.id, profile?.status, navigate, updateReady]);
 
   return (
     <>
