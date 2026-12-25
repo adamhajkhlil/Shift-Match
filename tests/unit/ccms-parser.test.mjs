@@ -92,6 +92,14 @@ test('attendance is inferred: positive worked time is present and zero is absent
   assert.equal(rowProblems(row).some(x => x.includes('status')), false);
 });
 
+test('a missing schedule is not automatically treated as an absence or a rest day', () => {
+  const row = { date: '2030-03-02', times: [], offDay: false, worked: '00:00', issues: ['Schedule not read reliably'], y: 0, photo: 0 };
+  assert.equal(statusOf(row), '');
+  assert.ok(rowProblems(row).some(issue => issue.includes('schedule')));
+  assert.equal(statusOf({ ...row, choice: 'Absent', times: [S[0], S[3]] }), 'Absent');
+  assert.equal(statusOf({ ...row, choice: 'Repos' }), 'Repos');
+});
+
 test('French day-first and English month-first numeric dates are supported only with clear format evidence', () => {
   assert.equal(readDate('13/11/2026'), '2026-11-13');
   assert.equal(readDate('11/13/2026'), '2026-11-13');
