@@ -36,7 +36,7 @@ const scheduledNetMinutes = (d: DayEntry) => {
   const start = mins(d.shiftStart || '08:00');
   const end = mins(d.shiftEnd || '17:00');
   const span = (end - start + 1440) % 1440;
-  return Math.max(0, span - 60); // one-hour unpaid break
+  return Math.max(0, span - (span > 7 * 60 ? 60 : 0)); // 40h shifts include a 1h break; 28h shifts do not
 };
 const timeFromMins = (n: number) => { const x = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -102,7 +102,7 @@ function firstAvailableDayOfWeek(days: DayEntry[], date: string) {
 }
 function weekKey(date: string) { const d=new Date(date+'T12:00:00Z'); const day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day); return iso(d); }
 function isNationalHoliday(date: string) { return ['2026-03-20','2026-03-21','2026-05-27','2026-05-28','2026-05-01','2026-07-25','2026-08-25','2026-12-17'].includes(date); }
-function scheduledWorkMinutes(day: DayEntry) { const {h:sh,m:sm}=parseTimeParts(day.shiftStart||'08:00'); const {h:eh,m:em}=parseTimeParts(day.shiftEnd||'17:00'); let span=eh*60+em-(sh*60+sm); if(span<0) span+=1440; return Math.max(0,span-60); }
+function scheduledWorkMinutes(day: DayEntry) { const {h:sh,m:sm}=parseTimeParts(day.shiftStart||'08:00'); const {h:eh,m:em}=parseTimeParts(day.shiftEnd||'17:00'); let span=eh*60+em-(sh*60+sm); if(span<0) span+=1440; return Math.max(0,span-(span>7*60?60:0)); }
 function automaticOvertime(day: DayEntry) { return day.status==='Présent' ? Math.max(0,mins(day.worked)-scheduledWorkMinutes(day))/60 : 0; }
 function automaticNightHours(day: DayEntry) {
  if(day.status!=='Présent'||mins(day.worked)<=0)return 0;
