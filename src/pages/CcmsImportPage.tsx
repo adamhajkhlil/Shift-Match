@@ -108,22 +108,9 @@ const analysePhoto = async (file: File, photo: number, start: string, end: strin
     const outside = boxes.filter(b => { const y = (b.top + b.bottom) / 2; return y < strip.top || y > strip.top + strip.height; });
     rows = applyReread(rows, parseCcmsPhoto([...outside, ...zoomed], width, height, start, end, probe).find(r => r.date === row.date));
   }
-  // If the schedule cell is still empty after the dedicated zoomed re-read,
-  // CCMS means there was no schedule: record a rest day with zero worked time.
-  // Do not make the employee type a blue total for a day off.
-  return rows.map(r => {
-    if (!r.times.length && r.issues.some(issue => /Schedule not read reliably/.test(issue))) {
-      const workedOnRestDay = !!r.worked && r.worked !== '00:00';
-      return {
-        ...r, photo, offDay: true, worked: '00:00',
-        issues: [
-          ...r.issues.filter(issue => !/Schedule not read reliably|Blue Total not read/.test(issue)),
-          ...(workedOnRestDay ? ['Worked time on a day with no schedule'] : []),
-        ],
-      };
-    }
-    return { ...r, photo };
-  });
+  // A missing OCR schedule is NOT proof of a rest day. Keep the uncertainty visible;
+  // the weekly schedule template and the employee's explicit status confirmation resolve it.
+  return rows.map(r => ({ ...r, photo }));
 };
 
 const CCMS_PHOTO_DB = 'shiftmatch-ccms-photo-cache';
@@ -337,10 +324,28 @@ export function CcmsImportPage() {
   };
   const updateReviewStatus = (row: ReviewRow, choice: string) => {
     const status = choice as ReviewRow['choice'];
-    patchRow(row.date, {
-      choice: status,
-      offDay: status === 'Repos',
-      ...(status === 'Absent' || status === 'Repos' ? { worked: '00:00' } : {}),
+    setReviewOpen(false);
+    setRows(current => {
+      const d = new Date(row.date + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      const weekStart = d.toISOString().slice(0, 10);
+      const weekRows = current.filter(item => {
+        const day = new Date(item.date + 'T12:00:00Z');
+        day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+        return day.toISOString().slice(0, 10) === weekStart && !item.offDay && item.times.length === 2;
+      });
+      const schedules = [...new Set(weekRows.map(item => item.times.join('|')))];
+      const inferredSchedule = schedules.length === 1 ? schedules[0].split('|') : [];
+      return current.map(item => {
+        if (item.date !== row.date) return item;
+        const times = item.times.length === 2 ? item.times : (status !== 'Repos' ? inferredSchedule : []);
+        return {
+          ...item, choice: status, offDay: status === 'Repos',
+          times, scheduleText: times.length === 2 ? times.join(' ') : item.scheduleText,
+          ...(status === 'Absent' || status === 'Repos' ? { worked: '00:00' } : {}),
+          issues: times.length === 2 ? item.issues.filter(issue => !/Schedule not read reliably/.test(issue)) : item.issues,
+        };
+      });
     });
   };
   const addByHand = (date: string) => setRows(current => current.some(r => r.date === date) ? current
