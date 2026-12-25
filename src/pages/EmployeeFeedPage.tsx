@@ -124,7 +124,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
           .select('id,first_name,last_name,avatar_url')
           .eq('status', 'approved')
           .order('first_name')
-          .limit(100);
+          .limit(1000);
         const term = query.trim().replace(/[%_,()]/g, '');
         if (term) request = request.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%`);
         const { data, error } = await request;
