@@ -5,15 +5,14 @@ export interface FeedPerson { id: string; first_name: string; last_name: string;
 export interface FeedReaction { id: string; user_id: string; reaction: FeedReactionKind; }
 export interface FeedComment {
   id: string; post_id: string; author_id: string; content: string; media_paths: string[]; media_types: string[];
-  created_at: string; author: FeedPerson; reactions: FeedReaction[];
+  created_at: string; author: FeedPerson; reactions: FeedReaction[]; media_urls: string[];
 }
 export interface FeedPost {
   id: string; author_id: string; content: string; media_paths: string[]; media_types: string[];
-  created_at: string; author: FeedPerson; reactions: FeedReaction[]; comments: FeedComment[];
+  created_at: string; author: FeedPerson; reactions: FeedReaction[]; comments: FeedComment[]; media_urls: string[];
 }
 
 const personFields = 'id,first_name,last_name,avatar_url';
-const publicUrl = (path: string) => requireSupabase().storage.from('employee-feed').getPublicUrl(path).data.publicUrl;
 
 async function uploadAttachments(userId: string, files: File[]): Promise<{ paths: string[]; types: string[] }> {
   const sb = requireSupabase();
@@ -34,8 +33,6 @@ async function uploadAttachments(userId: string, files: File[]): Promise<{ paths
   }
   return { paths, types };
 }
-
-export function feedMediaUrl(path: string): string { return publicUrl(path); }
 
 export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> {
   const sb = requireSupabase();
@@ -62,6 +59,14 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
   ])];
   const { data: people, error: peopleError } = await sb.from('profiles').select(personFields).in('id', peopleIds).eq('status', 'approved');
   if (peopleError) throw peopleError;
+  const allMediaPaths = [...postRows, ...commentRows].flatMap((row: any) => row.media_paths || []);
+  const signedUrlByPath = new Map<string, string>();
+  for (let i = 0; i < allMediaPaths.length; i += 50) {
+    const batch = allMediaPaths.slice(i, i + 50);
+    const { data: signed, error: signedError } = await sb.storage.from('employee-feed').createSignedUrls(batch, 86400);
+    if (signedError) throw signedError;
+    for (const item of signed || []) if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl);
+  }
   const allMediaPaths = [...postRows, ...commentRows].flatMap((row: any) => row.media_paths || []);
   const signedUrlByPath = new Map<string, string>();
   for (let i = 0; i < allMediaPaths.length; i += 50) {
