@@ -2,7 +2,7 @@ import { requireSupabase } from '../lib/supabase';
 
 export type FeedReactionKind = 'like' | 'love' | 'haha' | 'wow' | 'sad' | 'angry';
 export interface FeedPerson { id: string; first_name: string; last_name: string; avatar_url: string | null; }
-export interface FeedReaction { id: string; user_id: string; reaction: FeedReactionKind; }
+export interface FeedReaction { id: string; user_id: string; reaction: FeedReactionKind; person?: FeedPerson; }
 export interface FeedComment {
   id: string; post_id: string; author_id: string; content: string; media_paths: string[]; media_types: string[];
   created_at: string; author: FeedPerson; reactions: FeedReaction[]; media_urls: string[];
@@ -56,6 +56,8 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
   const peopleIds = [...new Set([
     ...postRows.map((p: any) => p.author_id),
     ...commentRows.map((c: any) => c.author_id),
+    ...(postReactionRes.data || []).map((r: any) => r.user_id),
+    ...(commentReactionRes.data || []).map((r: any) => r.user_id),
   ])];
   const { data: people, error: peopleError } = await sb.from('profiles').select(personFields).in('id', peopleIds).eq('status', 'approved');
   if (peopleError) throw peopleError;
@@ -76,7 +78,7 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
     const item: FeedComment = {
       ...c, author,
       media_urls: (c.media_paths || []).map((path: string) => signedUrlByPath.get(path) || ''),
-      reactions: commentReactions.filter((r: any) => r.comment_id === c.id) as FeedReaction[],
+      reactions: commentReactions.filter((r: any) => r.comment_id === c.id).map((r: any) => ({ ...r, person: peopleById.get(r.user_id) })) as FeedReaction[],
     };
     commentsByPost.set(c.post_id, [...(commentsByPost.get(c.post_id) || []), item]);
   }
@@ -86,7 +88,7 @@ export async function fetchEmployeeFeed(authorId?: string): Promise<FeedPost[]> 
     return [{
       ...p, author,
       media_urls: (p.media_paths || []).map((path: string) => signedUrlByPath.get(path) || ''),
-      reactions: (postReactionRes.data || []).filter((r: any) => r.post_id === p.id) as FeedReaction[],
+      reactions: (postReactionRes.data || []).filter((r: any) => r.post_id === p.id).map((r: any) => ({ ...r, person: peopleById.get(r.user_id) })) as FeedReaction[],
       comments: commentsByPost.get(p.id) || [],
     } as FeedPost];
   });
