@@ -202,6 +202,22 @@ jobs:
           '''
           (adaptive / "ic_launcher.xml").write_text(xml)
           (adaptive / "ic_launcher_round.xml").write_text(xml)
+          # Match Android's system splash background to the animated intro so
+          # there is no pale system splash flash before the WebView animation.
+          import xml.etree.ElementTree as ET
+          styles = res / "values" / "styles.xml"
+          if styles.exists():
+              style_tree = ET.parse(styles)
+              style_root = style_tree.getroot()
+              android_ns = "{http://schemas.android.com/apk/res/android}"
+              for style in style_root.findall("style"):
+                  if style.get("name") == "AppTheme.NoActionBarLaunch":
+                      for attr in ("windowSplashScreenBackground", "windowBackground"):
+                          item = style.find(f"item[@name='android:{attr}']")
+                          if item is None:
+                              item = ET.SubElement(style, "item", {"name": f"android:{attr}"})
+                          item.text = "#080E24"
+              style_tree.write(styles, encoding="utf-8", xml_declaration=True)
           print("Adaptive and legacy launcher icons generated from the complete original ShiftMatch logo")
           PY
       - run: npx cap sync android

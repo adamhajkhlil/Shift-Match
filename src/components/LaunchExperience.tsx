@@ -28,7 +28,8 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
       navigate('/', { replace: true });
     }, INTRO_DURATION_MS);
 
-    return () => window.clearTimeout(timer);
+    // Do not cancel on React StrictMode's development effect replay; the
+    // one-shot timer belongs to this app launch, not the effect lifecycle.
   }, [loading, user?.id, profile?.status, navigate]);
 
   return (
