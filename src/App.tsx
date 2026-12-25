@@ -66,7 +66,8 @@ export default function App() {
             <Route path="/pending" element={<PendingApprovalPage />} />
             <Route path="/setup-owner" element={<OwnerSetupPage />} />
 
-            <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />\n            <Route path="/feed" element={<WithShell><EmployeeFeedPage /></WithShell>} />
+            <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />
+            <Route path="/feed" element={<WithShell><EmployeeFeedPage /></WithShell>} />
             <Route path="/pay-simulator" element={<WithShell><PaySimulatorPage /></WithShell>} />
             <Route path="/pay-simulator/ccms-import" element={<WithShell><CcmsImportPage /></WithShell>} />
             <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
