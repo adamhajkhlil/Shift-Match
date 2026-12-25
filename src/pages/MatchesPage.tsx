@@ -6,14 +6,14 @@ import { EmptyState } from '../components/EmptyState';
 import { fetchMyMatches, createSwapRequest, fetchMatchSwipes, saveMatchSwipe, resetMatchSwipes } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
 import type { EnrichedMatch } from '../types/database';
-import { formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { addDaysISO, formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function MatchesPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [weekStart, setWeekStart] = useState(params.get('week') || getMondayISO());
+  const [weekStart, setWeekStart] = useState(params.get('week') || localStorage.getItem('shiftmatch-selected-week') || addDaysISO(getMondayISO(), 7));
   const [matches, setMatches] = useState<EnrichedMatch[]>([]);
   const [swipes, setSwipes] = useState<Record<string, 'liked' | 'passed'>>({});
   const [contractFilter, setContractFilter] = useState<'all' | '28' | '40'>('all');
@@ -25,6 +25,7 @@ export function MatchesPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    localStorage.setItem('shiftmatch-selected-week', weekStart);
     setParams({ week: weekStart }, { replace: true });
   }, [weekStart, setParams]);
 
