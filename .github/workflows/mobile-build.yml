@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   android-apk:
@@ -443,10 +443,13 @@ jobs:
           path = Path("app/build.gradle")
           content = path.read_text()
           version = int(os.environ["ANDROID_BUILD_NUMBER"])
-          content, count = re.subn(r'(defaultConfig\s*\{)', lambda m: m.group(1) + f"\n        versionCode {version}\n        versionName \"1.{version}\"", content, count=1)
-          if count != 1:
-              raise SystemExit("Could not set Android versionCode/versionName")
+          # Replace Capacitor's generated defaults; never leave duplicate version fields.
+          content, code_count = re.subn(r'(?m)^([ \\t]*)versionCode\\s*(?:=\\s*)?\\d+\\b', lambda m: f"{m.group(1)}versionCode {version}", content, count=1)
+          content, name_count = re.subn(r'(?m)^([ \\t]*)versionName\\s*(?:=\\s*)?["\\'][^"\\']*["\\']', lambda m: f'{m.group(1)}versionName "1.{version}"', content, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit(f"Expected one existing versionCode and versionName; found code={code_count}, name={name_count}")
           path.write_text(content)
+          print(f"Configured Android versionName=1.{version}, versionCode={version}")
           PY
       - name: Restore stable Android signing key
         uses: actions/cache/restore@v5
@@ -520,6 +523,24 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: ./gradlew assembleDebug
+      - name: Verify version embedded in APK
+        working-directory: android
+        env:
+          ANDROID_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          if [ -z "$AAPT" ]; then echo "Android aapt tool not found"; exit 1; fi
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep "^package:"
+          EXPECTED_NAME="1.$ANDROID_BUILD_NUMBER"
+          ACTUAL_NAME="$(printf '%s\\n' "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          ACTUAL_CODE="$(printf '%s\\n' "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          if [ "$ACTUAL_NAME" != "$EXPECTED_NAME" ] || [ "$ACTUAL_CODE" != "$ANDROID_BUILD_NUMBER" ]; then
+            echo "APK version mismatch: expected $EXPECTED_NAME ($ANDROID_BUILD_NUMBER), got $ACTUAL_NAME ($ACTUAL_CODE)"
+            exit 1
+          fi
+          echo "Verified APK Android App info version: $ACTUAL_NAME (versionCode $ACTUAL_CODE)"
       - name: Publish direct APK download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
