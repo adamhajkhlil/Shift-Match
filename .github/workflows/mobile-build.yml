@@ -156,17 +156,9 @@ jobs:
                       pixels[x, y] = (*color, 255)
               return image
 
-          # Preserve the calendar silhouette and tabs as transparent foreground.
-          # Android draws the gradient separately, so launcher masks cannot cut
-          # through the logo's square background or important calendar edges.
-          mask = Image.new("L", (512, 512), 0)
-          draw = ImageDraw.Draw(mask)
-          draw.rounded_rectangle((78, 94, 434, 440), radius=66, fill=255)
-          draw.rounded_rectangle((158, 61, 207, 157), radius=23, fill=255)
-          draw.rounded_rectangle((315, 61, 364, 157), radius=23, fill=255)
-          mask = mask.filter(ImageFilter.GaussianBlur(1.25))
+          # Keep the complete original artwork intact. The previous hand-drawn
+          # mask cut through the calendar and refresh mark on Android.
           foreground_source = source.copy()
-          foreground_source.putalpha(mask)
 
           densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
           adaptive_sizes = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
@@ -176,7 +168,7 @@ jobs:
               folder.mkdir(parents=True, exist_ok=True)
               source.resize((size, size), Image.Resampling.LANCZOS).save(folder / "ic_launcher.png", optimize=True)
               round_canvas = gradient(size)
-              art_size = max(1, round(size * 0.86))
+              art_size = max(1, round(size * 0.72))
               art = foreground_source.resize((art_size, art_size), Image.Resampling.LANCZOS)
               round_canvas.alpha_composite(art, ((size - art_size) // 2, (size - art_size) // 2))
               round_canvas.save(folder / "ic_launcher_round.png", optimize=True)
@@ -210,7 +202,7 @@ jobs:
           '''
           (adaptive / "ic_launcher.xml").write_text(xml)
           (adaptive / "ic_launcher_round.xml").write_text(xml)
-          print("Adaptive and legacy launcher icons generated with mask-safe calendar artwork")
+          print("Adaptive and legacy launcher icons generated from the complete original ShiftMatch logo")
           PY
       - run: npx cap sync android
       - name: Add native Android permission and call-media bridge

@@ -12,6 +12,7 @@ const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform
 
 export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
+  const [introFinished, setIntroFinished] = useState(() => !isAndroidApp() || document.documentElement.dataset.shiftmatchIntroFinished === 'true');
   const [checking, setChecking] = useState(true);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
@@ -77,6 +78,9 @@ export function MandatoryUpdateGate() {
 
   useEffect(() => {
     if (!isAndroidApp()) return;
+    const onIntroFinished = () => setIntroFinished(true);
+    window.addEventListener('shiftmatch:intro-finished', onIntroFinished);
+    if (document.documentElement.dataset.shiftmatchIntroFinished === 'true') setIntroFinished(true);
     let disposed = false;
     let appStateListener: { remove: () => Promise<void> } | undefined;
     void check();
@@ -91,6 +95,7 @@ export function MandatoryUpdateGate() {
     }).catch((error) => console.error('Could not register update recheck listener:', error));
     return () => {
       disposed = true;
+      window.removeEventListener('shiftmatch:intro-finished', onIntroFinished);
       window.clearInterval(retryTimer);
       if (appStateListener) void appStateListener.remove();
     };
@@ -141,28 +146,9 @@ export function MandatoryUpdateGate() {
     }
   };
 
-  // Android access stays blocked until the version endpoint has positively
-  // confirmed that this installed build is current.
-  if (checking) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Checking for ShiftMatch updates…</h1>
-        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Please wait while we verify that you have the required version.</p>
-      </div>
-    </div>;
-  }
-
-  if (checkError) {
-    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100">
-        <div className="mb-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">Update check required</div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">We couldn't verify your app version</h1>
-        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{checkError}</p>
-        <button className="btn-primary mt-6 w-full justify-center" onClick={() => void check()}>Try again</button>
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">ShiftMatch will open as soon as the version check succeeds.</p>
-      </div>
-    </div>;
-  }
+  // The animation is always first. Keep verification silent, then enforce a
+  // confirmed update only after the intro; network failures never block startup.
+  if (!introFinished || checking) return null;
 
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
