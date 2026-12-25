@@ -81,6 +81,18 @@ export async function sendRichMessage(params: {
   return data as Message;
 }
 
+export async function editOwnMessage(messageId: string, body: string): Promise<{ body: string; edited_at: string }> {
+  const { data, error } = await requireSupabase().rpc('edit_own_message', { p_message_id: messageId, p_body: body.trim() }).single();
+  if (error) throw error;
+  return data as { body: string; edited_at: string };
+}
+
+export async function deleteOwnMessage(messageId: string): Promise<{ body: string; deleted_at: string }> {
+  const { data, error } = await requireSupabase().rpc('delete_own_message', { p_message_id: messageId }).single();
+  if (error) throw error;
+  return data as { body: string; deleted_at: string };
+}
+
 export async function fetchReactionsForMessages(messageIds: string[]): Promise<MessageReaction[]> {
   if (messageIds.length === 0) return [];
   const sb = requireSupabase();
