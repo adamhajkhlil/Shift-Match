@@ -44,6 +44,16 @@ export async function fetchAllEmployeesWithRoles(): Promise<Array<Profile & { ro
   return ((pRes.data || []) as Profile[]).map((p) => ({ ...p, role_record: roleMap.get(p.id) }));
 }
 
+export async function deleteEmployeeAccount(targetUserId: string): Promise<void> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.functions.invoke('delete-employee-account', {
+    body: { targetUserId },
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  if (data?.ok !== true) throw new Error('The account could not be deleted.');
+}
+
 export async function updateEmployeeAccountStatus(
   targetUserId: string,
   reviewerId: string,
