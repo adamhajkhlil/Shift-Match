@@ -75,7 +75,8 @@ function categoryFor(type: string): string | null {
   if (type === 'private_message' || type === 'group_message') return 'message_alerts';
   if (type.startsWith('swap_')) return 'swap_alerts';
   if (type === 'announcement') return 'announcement_alerts';
-  if (type === 'reaction') return 'reaction_alerts';
+  if (type === 'feed_post') return 'feed_alerts';
+  if (type === 'reaction' || type === 'feed_reaction') return 'reaction_alerts';
   if (type === 'incoming_call') return 'call_alerts';
   return null;
 }

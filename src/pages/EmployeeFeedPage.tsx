@@ -66,26 +66,45 @@ function MediaGrid({ paths, urls, types }: { paths: string[]; urls: string[]; ty
 }
 
 function ReactionButtons({ reactions, userId, onReact, compact = false }: {
-  reactions: { user_id: string; reaction: FeedReactionKind }[];
+  reactions: { id: string; user_id: string; reaction: FeedReactionKind; person?: { id: string; first_name: string; last_name: string; avatar_url: string | null } }[];
   userId: string;
   onReact: (reaction: FeedReactionKind) => void;
   compact?: boolean;
 }) {
+  const [showPeople, setShowPeople] = useState(false);
   const own = reactions.find((r) => r.user_id === userId)?.reaction;
   const counts = REACTIONS.map((r) => ({ ...r, count: reactions.filter((item) => item.reaction === r.value).length })).filter((r) => r.count > 0);
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {REACTIONS.map((r) => (
-        <button key={r.value} type="button" onClick={() => onReact(r.value)} aria-label={r.label}
-          className={`rounded-full border px-2 py-1 text-xs transition-colors ${own === r.value ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>
-          {r.emoji}{!compact && <span className="ml-1">{r.label}</span>}
-        </button>
-      ))}
-      {counts.length > 0 && <span className="ml-1 text-[11px] text-slate-500">{counts.map((r) => `${r.emoji} ${r.count}`).join('  ')}</span>}
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {REACTIONS.map((r) => (
+          <button key={r.value} type="button" onClick={() => onReact(r.value)} aria-label={r.label}
+            className={`rounded-full border px-2 py-1 text-xs transition-colors ${own === r.value ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>
+            {r.emoji}{!compact && <span className="ml-1">{r.label}</span>}
+          </button>
+        ))}
+        {counts.length > 0 && (
+          <button type="button" onClick={() => setShowPeople((value) => !value)} aria-expanded={showPeople}
+            className="ml-1 rounded-full px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            {counts.map((r) => `${r.emoji} ${r.count}`).join('  ')} · {reactions.length} {reactions.length === 1 ? 'reaction' : 'reactions'}
+          </button>
+        )}
+      </div>
+      {showPeople && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+          <div className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">People who reacted</div>
+          {reactions.map((reaction) => reaction.person ? (
+            <Link key={reaction.id} to={`/colleagues/${reaction.person.id}`} className="flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
+              <PersonAvatar name={`${reaction.person.first_name} ${reaction.person.last_name}`} avatarUrl={reaction.person.avatar_url} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{reaction.person.first_name} {reaction.person.last_name}</span>
+              <span aria-label={REACTIONS.find((item) => item.value === reaction.reaction)?.label || 'Reaction'}>{REACTIONS.find((item) => item.value === reaction.reaction)?.emoji}</span>
+            </Link>
+          ) : null)}
+        </div>
+      )}
     </div>
   );
 }
-
 export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) {
   const { user, profile } = useAuth();
   const [posts, setPosts] = useState<FeedPost[]>([]);

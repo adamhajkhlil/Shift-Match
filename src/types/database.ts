@@ -23,6 +23,8 @@ export type NotificationType =
   | 'swap_approved'
   | 'swap_rejected_management'
   | 'announcement'
+  | 'feed_post'
+  | 'feed_reaction'
   | 'account_pending'
   | 'account_approved'
   | 'account_rejected'
@@ -43,6 +45,7 @@ export interface NotificationPreferences {
   message_alerts: boolean;
   swap_alerts: boolean;
   announcement_alerts: boolean;
+  feed_alerts?: boolean;
   reaction_alerts?: boolean;
   call_alerts?: boolean;
   urgent_call_alerts?: boolean;
