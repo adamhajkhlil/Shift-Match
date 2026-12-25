@@ -37,7 +37,7 @@ function restoreMentionMetadata(previous: string, next: string): string {
   return restored;
 }
 function serializeMentions(value: string): string {
-  return value.replace(/([^\u2063]+)\u2063([\u200b\u200c]+)\u2064/g, (_all, name: string, hidden: string) => {
+  return value.replace(/([^⁣]+)⁣([​‌]+)⁤/g, (_all, name: string, hidden: string) => {
     const bits = hidden.replaceAll(ZW0, '0').replaceAll(ZW1, '1');
     let hex = '';
     for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
