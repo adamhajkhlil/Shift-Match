@@ -191,7 +191,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
   };
 
   const ownName = useMemo(() => profile ? `${profile.first_name} ${profile.last_name}` : 'You', [profile]);
-  const profileLink = (id: string) => id === user?.id ? '/profile' : `/colleagues/${id}`;
+  const profileLink = (id: string) => `/colleagues/${id}`;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
