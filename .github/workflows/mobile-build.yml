@@ -44,7 +44,7 @@ jobs:
               draw = ImageDraw.Draw(mask)
               radius = round(size * 0.225)
               draw.rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
-              image.putalpha(ImageChops.multiply(image.getchannel("A"), mask) if False else mask)
+              image.putalpha(mask)
               image.save(path, optimize=True)
           print("ShiftMatch logo corners made transparent for splash and launcher assets")
           PY
