@@ -21,12 +21,11 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
 
     hasPlayed.current = true;
     setPlaying(true);
-    let timer = 0;
     const finishWhenReady = () => {
       // Keep the branded intro visible if the saved login session is still
       // being restored; never expose an intermediate loading screen.
       if (nativeAndroid && loadingRef.current) {
-        timer = window.setTimeout(finishWhenReady, 80);
+        window.setTimeout(finishWhenReady, 80);
         return;
       }
       setPlaying(false);
@@ -36,7 +35,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
       }
       navigate('/', { replace: true });
     };
-    timer = window.setTimeout(finishWhenReady, INTRO_DURATION_MS);
+    window.setTimeout(finishWhenReady, INTRO_DURATION_MS);
 
     // Do not cancel on React StrictMode's development effect replay; the
     // one-shot timer belongs to this app launch, not the effect lifecycle.
