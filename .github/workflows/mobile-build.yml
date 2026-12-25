@@ -581,7 +581,7 @@ jobs:
         env:
           ANDROID_BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/debug/ShiftMatch.apk"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           if [ -z "$AAPT" ]; then echo "Android aapt tool not found"; exit 1; fi
           BADGING="$("$AAPT" dump badging "$APK")"
@@ -599,8 +599,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="android-${GITHUB_RUN_NUMBER}"
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          DOWNLOAD_APK="$RUNNER_TEMP/app-debug.apk"
+          APK="android/app/build/outputs/apk/debug/ShiftMatch.apk"
+          DOWNLOAD_APK="$RUNNER_TEMP/ShiftMatch.apk"
           cp "$APK" "$DOWNLOAD_APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; replacing its APK with this successful rebuild."
@@ -633,7 +633,7 @@ jobs:
           cat > latest-version.json <<EOF
           {
             "build": ${GITHUB_RUN_NUMBER},
-            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/app-debug.apk"
+            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/ShiftMatch.apk"
           }
           EOF
           git config user.name "github-actions[bot]"
@@ -646,7 +646,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: ShiftMatch-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/ShiftMatch.apk
           if-no-files-found: error
           retention-days: 30
 
