@@ -265,7 +265,7 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
           className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 px-3 text-sm font-bold text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/50 dark:text-brand-300 dark:hover:bg-brand-900"
           aria-label="Open colleague mentions">@</button>
       </div>
-      <textarea ref={textareaRef} value={value.replace(/\u2063[\u200b\u200c]+\u2064/g, '')} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
+      <textarea ref={textareaRef} value={value.replaceAll(ZW_START, '').replaceAll(ZW_END, '').replaceAll(ZW0, '').replaceAll(ZW1, '')} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
         placeholder={placeholder} className={className} />
       {query !== null && createPortal(
         <div style={popoverStyle} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900">
