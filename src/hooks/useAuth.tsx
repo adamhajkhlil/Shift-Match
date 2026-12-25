@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { ApplicationSettings, AppRole, Profile, RolePermissions, UserRoleRecord } from '../types/database';
@@ -40,6 +40,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [roleRecord, setRoleRecord] = useState<UserRoleRecord | null>(null);
   const [settings, setSettings] = useState<ApplicationSettings | null>(null);
@@ -61,7 +62,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    const { data } = await supabase.auth.getSession();
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    // A slow startup/resume read can return null while an OAuth callback has
+    // just established a session. Never let that stale read erase the new login.
+    if (!data.session && sessionRef.current) {
+      setLoading(false);
+      return;
+    }
+    sessionRef.current = data.session;
     setSession(data.session);
     if (data.session?.user) {
       await loadUserData(data.session.user.id);
@@ -80,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      sessionRef.current = nextSession;
       setSession(nextSession);
       if (nextSession?.user) {
         // Do not run Supabase queries synchronously inside onAuthStateChange;
@@ -134,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (session?.user.id) await unregisterNativePush(session.user.id);
     await supabase.auth.signOut();
     clearUserCache();
+    sessionRef.current = null;
     setSession(null);
     setProfile(null);
     setRoleRecord(null);
