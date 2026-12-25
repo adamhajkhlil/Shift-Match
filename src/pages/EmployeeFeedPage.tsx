@@ -20,7 +20,7 @@ const ZW1 = '\u200c';
 const ZW_START = '\u2063';
 const ZW_END = '\u2064';
 function encodeMention(name: string, id: string): string {
-  const bits = [...id].map((char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const bits = name.length.toString(16).padStart(4, '0') + [...id].map((char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
   const hidden = bits.split('').map((digit) => parseInt(digit, 16).toString(2).padStart(4, '0')).join('').replace(/0/g, ZW0).replace(/1/g, ZW1);
   return name + ZW_START + hidden + ZW_END;
 }
@@ -32,9 +32,11 @@ function restoreMentionMetadata(previous: string, next: string): string {
     if (marker < 0) break;
     const end = previous.indexOf(ZW_END, marker + 1);
     if (end < 0) break;
-    const boundary = Math.max(previous.lastIndexOf(' ', marker - 1), previous.lastIndexOf('\n', marker - 1), previous.lastIndexOf('\t', marker - 1)) + 1;
-    const name = previous.slice(boundary, marker);
-    const fullToken = previous.slice(boundary, end + 1);
+    const hidden = previous.slice(marker + 1, end).replaceAll(ZW0, '0').replaceAll(ZW1, '1');
+    const nameLength = parseInt(parseInt(hidden.slice(0, 16), 2).toString(16), 16);
+    const nameStart = marker - nameLength;
+    const name = previous.slice(nameStart, marker);
+    const fullToken = previous.slice(nameStart, end + 1);
     if (name && restored.includes(name) && !restored.includes(fullToken)) restored = restored.replace(name, fullToken);
     cursor = end + 1;
   }
@@ -48,14 +50,14 @@ function serializeMentions(value: string): string {
     if (marker < 0) return result + value.slice(cursor);
     const end = value.indexOf(ZW_END, marker + 1);
     if (end < 0) return result + value.slice(cursor);
-    const boundary = Math.max(value.lastIndexOf(' ', marker - 1), value.lastIndexOf('\n', marker - 1), value.lastIndexOf('\t', marker - 1)) + 1;
-    const name = value.slice(boundary, marker);
-    const hidden = value.slice(marker + 1, end);
-    const bits = hidden.replaceAll(ZW0, '0').replaceAll(ZW1, '1');
+    const hidden = value.slice(marker + 1, end).replaceAll(ZW0, '0').replaceAll(ZW1, '1');
+    const nameLength = parseInt(parseInt(hidden.slice(0, 16), 2).toString(16), 16);
+    const nameStart = marker - nameLength;
+    const name = value.slice(nameStart, marker);
     let hex = '';
-    for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    for (let i = 16; i < hidden.length; i += 4) hex += parseInt(hidden.slice(i, i + 4), 2).toString(16);
     const id = hex.match(/.{1,2}/g)?.map((part) => String.fromCharCode(parseInt(part, 16))).join('') || '';
-    result += value.slice(cursor, boundary) + (name && /^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name);
+    result += value.slice(cursor, nameStart) + (name && /^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name);
     cursor = end + 1;
   }
 }
