@@ -137,15 +137,21 @@ export async function reactToFeedComment(commentId: string, userId: string, reac
 
 export async function deleteFeedComment(comment: FeedComment): Promise<void> {
   const sb = requireSupabase();
+  if (comment.media_paths.length) {
+    const removed = await sb.storage.from('employee-feed').remove(comment.media_paths);
+    if (removed.error) throw removed.error;
+  }
   const { error } = await sb.from('employee_feed_comments').delete().eq('id', comment.id);
   if (error) throw error;
-  if (comment.media_paths.length) await sb.storage.from('employee-feed').remove(comment.media_paths);
 }
 
 export async function deleteFeedPost(post: FeedPost): Promise<void> {
   const sb = requireSupabase();
   const paths = [...post.media_paths, ...post.comments.flatMap((c) => c.media_paths)];
+  if (paths.length) {
+    const removed = await sb.storage.from('employee-feed').remove(paths);
+    if (removed.error) throw removed.error;
+  }
   const { error } = await sb.from('employee_feed_posts').delete().eq('id', post.id);
   if (error) throw error;
-  if (paths.length) await sb.storage.from('employee-feed').remove(paths);
 }
