@@ -9,7 +9,7 @@ import type { EnrichedMatch } from '../types/database';
 import { addDaysISO, formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
-export function MatchesPage() {
+export function MatchesPage({ embedded = false }: { embedded?: boolean }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -129,15 +129,15 @@ export function MatchesPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
+        {!embedded && <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300">♥</span>
-            <h1 className="text-2xl font-bold">Discover Matches</h1>
+            <h1 className="text-2xl font-bold">My Matches</h1>
           </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Swipe through reciprocal shift matches for {formatWeekRange(weekStart)}.
           </p>
-        </div>
+        </div>}
         <div className="w-full sm:w-72">
           <WeekSelector value={weekStart} onChange={setWeekStart} />
         </div>
