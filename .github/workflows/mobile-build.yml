@@ -185,11 +185,11 @@ jobs:
           for density, size in densities.items():
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
-              source.resize((size, size), Image.Resampling.LANCZOS).save(folder / "ic_launcher.png", optimize=True)
               round_canvas = gradient(size)
-              art_size = max(1, round(size * 0.66))
+              art_size = max(1, round(size * 0.60))
               art = foreground_source.resize((art_size, art_size), Image.Resampling.LANCZOS)
               round_canvas.alpha_composite(art, ((size - art_size) // 2, (size - art_size) // 2))
+              round_canvas.save(folder / "ic_launcher.png", optimize=True)
               round_canvas.save(folder / "ic_launcher_round.png", optimize=True)
 
           for density, size in adaptive_sizes.items():
@@ -231,34 +231,41 @@ jobs:
           print("Adaptive and legacy launcher icons generated from the complete original ShiftMatch logo")
           PY
       - run: npx cap sync android
-      - name: Apply icon-free Android startup splash
+      - name: Remove Android native splash logo before WebView intro
         run: |
+          python3 -m pip install --quiet Pillow
           python3 - <<'PY'
           from pathlib import Path
+          from PIL import Image
           import xml.etree.ElementTree as ET
-          styles = Path('android/app/src/main/res/values/styles.xml')
-          if not styles.exists():
-              raise SystemExit('Android launch styles.xml was not generated')
-          tree = ET.parse(styles)
-          root = tree.getroot()
-          changed = False
-          for style in root.findall('style'):
-              if style.get('name') == 'AppTheme.NoActionBarLaunch':
-                  for attr, value in (
-                      ('windowSplashScreenBackground', '#080E24'),
-                      ('windowBackground', '#080E24'),
-                      ('windowSplashScreenAnimatedIcon', '@drawable/transparent_splash_icon'),
-                  ):
-                      item = style.find(f'item[@name="android:{attr}"]')
-                      if item is None:
-                          item = ET.SubElement(style, 'item', {'name': f'android:{attr}'})
-                      item.text = value
-                  changed = True
-          if not changed:
-              raise SystemExit('AppTheme.NoActionBarLaunch was not found; refusing default app-icon splash')
-          tree.write(styles, encoding='utf-8', xml_declaration=True)
-          ET.parse(styles)
-          print('Android native splash now uses intro background and a transparent icon')
+          res = Path('android/app/src/main/res')
+          folder = res / 'drawable-nodpi'
+          folder.mkdir(parents=True, exist_ok=True)
+          Image.new('RGBA', (288, 288), (0, 0, 0, 0)).save(folder / 'transparent_splash_icon.png')
+          updated = 0
+          for values in res.glob('values*'):
+              styles = values / 'styles.xml'
+              if not styles.exists():
+                  continue
+              tree = ET.parse(styles)
+              root = tree.getroot()
+              changed = False
+              for style in root.findall('style'):
+                  if style.get('name') == 'AppTheme.NoActionBarLaunch':
+                      for name, value in [('android:windowBackground','#080E24'),('android:windowSplashScreenBackground','#080E24'),('android:windowSplashScreenAnimatedIcon','@drawable/transparent_splash_icon'),('android:windowSplashScreenBrandingImage','@null')]:
+                          item = style.find('item[@name="' + name + '"]')
+                          if item is None:
+                              item = ET.SubElement(style, 'item', {'name': name})
+                          item.text = value
+                      changed = True
+              if changed:
+                  ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+                  tree.write(styles, encoding='utf-8', xml_declaration=True)
+                  ET.parse(styles)
+                  updated += 1
+          if updated == 0:
+              raise SystemExit('No AppTheme.NoActionBarLaunch styles found')
+          print('Android native splash icon made fully transparent')
           PY
       - name: Add native Android permission and call-media bridge
         run: |
