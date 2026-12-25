@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { supabase, requireSupabase } from '../lib/supabase';
 import { fetchMessages, markConversationRead } from '../services/messageService';
-import { fetchPinnedMessageIds, fetchReactionsForMessages, searchTenorGifs, sendRichMessage, toggleMessagePin, toggleReaction, uploadChatMedia, type TenorGifResult } from '../services/chatExtras';
+import { fetchPinnedMessageIds, fetchReactionsForMessages, searchTenorGifs, sendRichMessage, editOwnMessage, deleteOwnMessage, toggleMessagePin, toggleReaction, uploadChatMedia, type TenorGifResult } from '../services/chatExtras';
 import type { Message, MessageReaction } from '../types/database';
 import { formatTimestampLocal } from '../utils/schedule';
 import { loadCache, loadMessageDrafts, removeMessageDraft, saveCache, saveMessageDraft } from '../utils/offlineCache';
@@ -32,6 +32,8 @@ export function ChatWindowPage() {
   const [onlineCount, setOnlineCount] = useState(0);
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [conversationReaders, setConversationReaders] = useState<Array<{ user_id: string; last_read_at: string }>>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -123,6 +125,8 @@ export function ChatWindowPage() {
       setReactions(await fetchReactionsForMessages(list.map((m) => m.id)));
       setPinnedMessageIds(await fetchPinnedMessageIds(conversationId));
       await markConversationRead(conversationId, user.id);
+      const { data: readers } = await requireSupabase().from('conversation_members').select('user_id,last_read_at').eq('conversation_id', conversationId);
+      setConversationReaders((readers || []) as Array<{ user_id: string; last_read_at: string }>);
       window.dispatchEvent(new Event('shiftmatch:badges-refresh'));
     } catch {
       const c = loadCache<Message[]>(`msgs_${conversationId}`);
@@ -139,6 +143,7 @@ export function ChatWindowPage() {
     const refresh = () => { if (document.visibilityState === 'visible') void loadAll(); };
     const ch = supabase.channel(`conv:${conversationId}`, { config: { presence: { key: user.id }, broadcast: { self: false } } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, refresh)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${conversationId}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'message_pins', filter: `conversation_id=eq.${conversationId}` }, refresh)
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
@@ -411,10 +416,34 @@ export function ChatWindowPage() {
     setSending(true); setError(null);
     try {
       notifyTyping(false);
-      const msg = await sendRichMessage({ conversationId, senderId: user.id, body: text.trim(), replyToId: replyTo?.id });
-      setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg]));
+      if (editingMessageId) {
+        const updated = await editOwnMessage(editingMessageId, text.trim());
+        setMessages(current => current.map(message => message.id === editingMessageId ? { ...message, body: updated.body, edited_at: updated.edited_at } : message));
+        setEditingMessageId(null);
+      } else {
+        const msg = await sendRichMessage({ conversationId, senderId: user.id, body: text.trim(), replyToId: replyTo?.id });
+        setMessages((p) => (p.some((m) => m.id === msg.id) ? p : [...p, msg]));
+      }
       setText(''); setReplyTo(null); removeMessageDraft(conversationId);
     } catch (err) { setError(friendlyErrorMessage(err)); } finally { setSending(false); }
+  };
+
+  const beginEditMessage = (message: Message) => {
+    if (message.sender_id !== user?.id || message.deleted_at) return;
+    setEditingMessageId(message.id); setText(message.body); setReplyTo(null); setActiveMsgId(null);
+  };
+
+  const cancelEditMessage = () => { setEditingMessageId(null); setText(''); };
+
+  const handleDeleteMessage = async (message: Message) => {
+    if (!user || message.sender_id !== user.id || message.deleted_at) return;
+    if (!window.confirm('Delete this message for everyone?')) return;
+    setActiveMsgId(null);
+    try {
+      const deleted = await deleteOwnMessage(message.id);
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, body: deleted.body, media_url: null, media_type: null, media_name: null, deleted_at: deleted.deleted_at } : item));
+      if (editingMessageId === message.id) cancelEditMessage();
+    } catch (err) { setError(friendlyErrorMessage(err)); }
   };
 
   const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -579,6 +608,7 @@ export function ChatWindowPage() {
                   {QUICK_EMOJIS.map((em) => <button key={em} type="button" onClick={() => void handleReact(m.id, em)} className="text-lg px-0.5">{em}</button>)}
                   <button type="button" onClick={() => void handlePin(m.id)} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600">{pinnedMessageIds.includes(m.id) ? 'Unpin' : 'Pin'}</button>
                   <button type="button" onClick={() => { setReplyTo(m); setActiveMsgId(null); }} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600">Reply</button>
+                  {isMine && !m.deleted_at && <><button type="button" onClick={() => beginEditMessage(m)} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-brand-600">Edit</button><button type="button" onClick={() => void handleDeleteMessage(m)} className="ml-1 pl-2 border-l border-slate-200 dark:border-slate-700 text-xs font-semibold text-red-600 dark:text-red-400">Delete</button></>}
                 </div>
               )}
               <div onClick={(e) => { e.stopPropagation(); setActiveMsgId((c) => (c === m.id ? null : m.id)); }} className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-sm whitespace-pre-wrap break-words cursor-pointer ${isMine ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-bl-md'}`}>
@@ -586,10 +616,10 @@ export function ChatWindowPage() {
                 {m.media_url && (m.media_type === 'image' || m.media_type === 'gif') && <button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'image', name: m.media_name || 'Image' })} aria-label="Open image full screen" className="block mb-1 text-left"><img src={m.media_url} alt={m.media_name || 'Media'} className="rounded-xl max-h-64 w-auto object-cover" loading="lazy" /></button>}
                 {m.media_url && m.media_type === 'video' && <div className="relative mb-1"><video src={m.media_url} controls playsInline preload="metadata" onClick={() => setMediaPreview({ url: m.media_url!, type: 'video', name: m.media_name || 'Video' })} className="rounded-xl max-h-64 w-full cursor-zoom-in" aria-label="Tap to open video full screen" /><button type="button" onClick={() => setMediaPreview({ url: m.media_url!, type: 'video', name: m.media_name || 'Video' })} className="absolute right-2 top-2 rounded-lg bg-black/70 text-white px-2 py-1 text-xs font-semibold" aria-label="Open video full screen">Full screen</button></div>}
                 {m.media_url && m.media_type === 'audio' && <audio src={m.media_url} controls className="max-w-[220px] h-9 mb-1" />}
-                {m.body && <div>{m.body}</div>}
+                {m.deleted_at ? <div className="italic opacity-70">You deleted this message</div> : m.body && <div>{m.body}</div>}
               </div>
               {mrx.length > 0 && <div className="flex flex-wrap gap-1 mt-0.5 px-1">{mrx.map((r) => <button key={r.emoji} type="button" onClick={() => void handleReact(m.id, r.emoji)} className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] border ${r.mine ? 'bg-brand-100 dark:bg-brand-900/50 border-brand-400' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'}`}><span>{r.emoji}</span>{r.count > 1 && <span>{r.count}</span>}</button>)}</div>}
-              <span className="text-[10px] text-slate-400 mt-0.5 px-1">{pinnedMessageIds.includes(m.id) ? '📌 Pinned · ' : ''}{formatTimestampLocal(m.created_at)}</span>
+              <span className="text-[10px] text-slate-400 mt-0.5 px-1">{pinnedMessageIds.includes(m.id) ? '📌 Pinned · ' : ''}{formatTimestampLocal(m.created_at)}{m.edited_at && !m.deleted_at ? ' · Edited' : ''}{isMine && !m.deleted_at && conversationReaders.some(reader => reader.user_id !== user?.id && reader.last_read_at >= m.created_at) ? (groupMeta.isGroup ? ' · Seen by ' + conversationReaders.filter(reader => reader.user_id !== user?.id && reader.last_read_at >= m.created_at).length : ' · Seen') : ''}</span>
             </div>
           );
         })}
@@ -598,6 +628,7 @@ export function ChatWindowPage() {
       {uploading && <div className="mb-1 text-xs text-brand-600 font-medium px-1">Uploading…</div>}
       {error && <div className="mb-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{error}</div>}
       {replyTo && <div className="mb-1.5 flex items-center justify-between rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs"><div className="truncate"><span className="font-semibold text-brand-600">Replying: </span>{replyTo.body || (replyTo.media_type ? `[${replyTo.media_type}]` : '')}</div><button type="button" onClick={() => setReplyTo(null)} className="ml-2 font-bold">✕</button></div>}
+      {editingMessageId && <div className="mb-1.5 flex items-center justify-between rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs text-amber-900 dark:text-amber-200"><span>Editing your message</span><button type="button" onClick={cancelEditMessage} className="ml-2 font-semibold">Cancel</button></div>}
       {showAttach && (
         <div className="mb-2 grid grid-cols-4 gap-2 p-2 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg text-center text-xs">
           <button type="button" onClick={() => galleryRef.current?.click()} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700"><div className="text-xl">🖼️</div>Gallery</button>
@@ -617,8 +648,8 @@ export function ChatWindowPage() {
       ) : (
         <form onSubmit={handleSend} className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
           <button type="button" onClick={() => { setShowGifs(false); setShowAttach((v) => !v); }} className="w-10 h-10 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 text-lg font-bold flex items-center justify-center">+</button>
-          <input className="input-field flex-1 min-w-0" placeholder={isOnline ? 'Message…' : 'Offline draft…'} value={text} onChange={(e) => { setText(e.target.value); notifyTyping(Boolean(e.target.value.trim())); }} onBlur={() => notifyTyping(false)} maxLength={4000} />
-          {text.trim() ? (<button type="submit" disabled={sending} className="btn-primary px-4 h-10 shrink-0">{sending ? '…' : 'Send'}</button>) : (<button type="button" onClick={() => void startRec()} disabled={uploading || !isOnline} className="w-10 h-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center disabled:opacity-40">🎤</button>)}
+          <input className="input-field flex-1 min-w-0" placeholder={editingMessageId ? 'Edit message…' : isOnline ? 'Message…' : 'Offline draft…'} value={text} onChange={(e) => { setText(e.target.value); notifyTyping(Boolean(e.target.value.trim())); }} onBlur={() => notifyTyping(false)} maxLength={4000} />
+          {text.trim() ? (<button type="submit" disabled={sending} className="btn-primary px-4 h-10 shrink-0">{sending ? '…' : editingMessageId ? 'Save' : 'Send'}</button>) : (<button type="button" onClick={() => void startRec()} disabled={uploading || !isOnline} className="w-10 h-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center disabled:opacity-40">🎤</button>)}
         </form>
       )}
     </div>
