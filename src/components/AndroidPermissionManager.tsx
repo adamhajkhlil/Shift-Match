@@ -116,6 +116,20 @@ export function AndroidPermissionManager() {
     };
   }, [nativeAndroid]);
 
+  const launchPermissionsReady = Boolean(status && (dismissed || (
+    status.notifications &&
+    status.microphone &&
+    status.camera &&
+    status.overlay !== false &&
+    !(status.supportsFullScreenSetting && status.fullScreenIntent === false)
+  )));
+
+  useEffect(() => {
+    if (!nativeAndroid || !launchPermissionsReady) return;
+    document.documentElement.dataset.shiftmatchReady = 'true';
+    window.dispatchEvent(new Event('shiftmatch:app-ready'));
+  }, [nativeAndroid, launchPermissionsReady]);
+
   if (!nativeAndroid || !status || dismissed) return null;
 
   const missing = [

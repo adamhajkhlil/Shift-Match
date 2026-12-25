@@ -10,6 +10,9 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from './lib/supabase';
 import { notifyUnreadNativeAlerts } from './services/nativeNotificationSync';
 
+// Each native WebView launch must complete update and permission checks before the logo intro.
+document.documentElement.dataset.shiftmatchReady = 'false';
+
 // Receive the OAuth code forwarded from the browser. Handle both a warm app
 // (appUrlOpen) and a cold app launch (getLaunchUrl), because Android may kill
 // the WebView while Chrome is completing Google sign-in.

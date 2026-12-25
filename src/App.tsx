@@ -4,6 +4,7 @@ import { ThemeProvider } from './hooks/useTheme';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppShell } from './components/AppShell';
 import { MandatoryUpdateGate } from './components/MandatoryUpdateGate';
+import { LaunchExperience } from './components/LaunchExperience';
 
 import { WelcomeLoginPage } from './pages/WelcomeLoginPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
@@ -56,6 +57,7 @@ export default function App() {
       <AuthProvider>
         <MandatoryUpdateGate />
         <BrowserRouter>
+          <LaunchExperience>
           <Routes>
             <Route path="/login" element={<WelcomeLoginPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
@@ -98,6 +100,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </LaunchExperience>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
