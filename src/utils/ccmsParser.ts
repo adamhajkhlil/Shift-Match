@@ -75,7 +75,8 @@ export function scheduledMinutes(times: string[]): number {
   let end = times[1] === '24:00' ? 1440 : toMinutes(times[1]);
   const start = toMinutes(times[0]);
   if (end <= start) end += 1440;
-  return Math.max(0, end - start - 60);
+  const span = end - start;
+  return Math.max(0, span - (span > 7 * 60 ? 60 : 0));
 }
 
 /** Photos are never perfectly straight: find how much the rows slope, at the top and at the bottom. */
@@ -191,8 +192,8 @@ export function parseCcmsPhoto(
     const hoursValue = hours ? readTimes(hours.text)[0] : undefined;
     if (times.length === 2 && isValidSchedule(times) && hoursValue && hoursValue !== '00:00') {
       if (scheduledMinutes(times) !== toMinutes(hoursValue)) issues.push(`Schedule duration does not match the ${hoursValue} Hours check`);
-    } else if (times.length === 2 && scheduledMinutes(times) !== 480) {
-      issues.push('Schedule is not 8 hours after the one-hour break: please check');
+    } else if (times.length === 2 && ![420, 480].includes(scheduledMinutes(times))) {
+      issues.push('Schedule is not a standard 7h or 8h net shift: please check');
     }
 
     const blueValues = timed.filter(inBlue).flatMap(t => readTimes(t.text));
