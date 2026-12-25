@@ -130,6 +130,17 @@ export async function fetchMySwaps(userId: string): Promise<SwapRequest[]> {
   return (data || []) as SwapRequest[];
 }
 
+export async function fetchCompletedSwaps(): Promise<SwapRequest[]> {
+  const { data, error } = await requireSupabase()
+    .from('swap_requests')
+    .select('*, requester:requester_id(id, first_name, last_name, avatar_url), target:target_id(id, first_name, last_name, avatar_url)')
+    .in('status', ['completed', 'approved'])
+    .order('completed_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []) as SwapRequest[];
+}
+
 export async function fetchSwapById(swapId: string): Promise<SwapRequest | null> {
   const sb = requireSupabase();
   const { data, error } = await sb
