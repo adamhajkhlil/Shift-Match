@@ -66,7 +66,7 @@ function MediaGrid({ paths, urls, types }: { paths: string[]; urls: string[]; ty
 }
 
 function ReactionButtons({ reactions, userId, onReact, compact = false }: {
-  reactions: { user_id: string; reaction: FeedReactionKind; person?: { id: string; first_name: string; last_name: string; avatar_url: string | null } }[];
+  reactions: { id: string; user_id: string; reaction: FeedReactionKind; person?: { id: string; first_name: string; last_name: string; avatar_url: string | null } }[];
   userId: string;
   onReact: (reaction: FeedReactionKind) => void;
   compact?: boolean;
