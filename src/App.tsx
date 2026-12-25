@@ -11,9 +11,9 @@ import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { HomeDashboardPage } from './pages/HomeDashboardPage';
+import { EmployeeFeedPage } from './pages/EmployeeFeedPage';
 import { MySchedulePage } from './pages/MySchedulePage';
 import { ScheduleOfferFormPage } from './pages/ScheduleOfferFormPage';
-import { MatchesPage } from './pages/MatchesPage';
 import { OfferMarketplacePage } from './pages/OfferMarketplacePage';
 import { MatchDetailsPage } from './pages/MatchDetailsPage';
 import { DirectoryPage } from './pages/DirectoryPage';
@@ -66,11 +66,12 @@ export default function App() {
             <Route path="/setup-owner" element={<OwnerSetupPage />} />
 
             <Route path="/" element={<WithShell><HomeDashboardPage /></WithShell>} />
+            <Route path="/feed" element={<WithShell><EmployeeFeedPage /></WithShell>} />
             <Route path="/pay-simulator" element={<WithShell><PaySimulatorPage /></WithShell>} />
             <Route path="/pay-simulator/ccms-import" element={<WithShell><CcmsImportPage /></WithShell>} />
             <Route path="/schedule" element={<WithShell><MySchedulePage /></WithShell>} />
             <Route path="/schedule/new" element={<WithShell><ScheduleOfferFormPage /></WithShell>} />
-            <Route path="/matches" element={<WithShell><MatchesPage /></WithShell>} />
+            <Route path="/matches" element={<Navigate to="/offers?tab=matches" replace />} />
             <Route path="/offers" element={<WithShell><OfferMarketplacePage /></WithShell>} />
             <Route path="/matches/:id" element={<WithShell><MatchDetailsPage /></WithShell>} />
             <Route path="/directory" element={<WithShell><DirectoryPage /></WithShell>} />

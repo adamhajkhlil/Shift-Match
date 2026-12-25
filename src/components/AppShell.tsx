@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { OfflineBanner } from './OfflineBanner';
 import { NotificationBanner } from './NotificationBanner';
 import { notifyNativeAlert } from '../services/nativeNotificationSync';
-import { BellIcon, CalendarIcon, ChatIcon, HomeIcon, MatchIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
+import { BellIcon, CalendarIcon, ChatIcon, FeedIcon, HomeIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon } from './Icons';
 import { WeeklyContractControl } from './WeeklyContractControl';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -147,21 +147,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const labels = language === 'fr'
-    ? { home: 'Accueil', schedule: 'Mon planning', matches: 'Correspondances', offers: 'Offres', messages: 'Messages', alerts: 'Alertes', profile: 'Profil', management: 'Gestion' }
+    ? { home: 'Accueil', feed: 'Fil', schedule: 'Mon planning', offers: 'Échange', messages: 'Messages', alerts: 'Alertes', profile: 'Profil', management: 'Gestion' }
     : language === 'ar'
-    ? { home: 'الرئيسية', schedule: 'جدولي', matches: 'التطابقات', offers: 'عروض التبديل', messages: 'الرسائل', alerts: 'التنبيهات', profile: 'الملف الشخصي', management: 'الإدارة' }
-    : { home: 'Home', schedule: 'My Schedule', matches: 'Matches', offers: 'Swap Offers', messages: 'Messages', alerts: 'Alerts', profile: 'Profile', management: 'Management' };
+    ? { home: 'الرئيسية', feed: 'المنشورات', schedule: 'جدولي', offers: 'التبديل', messages: 'الرسائل', alerts: 'التنبيهات', profile: 'الملف الشخصي', management: 'الإدارة' }
+    : { home: 'Home', feed: 'Feed', schedule: 'My Schedule', offers: 'Swap', messages: 'Messages', alerts: 'Alerts', profile: 'Profile', management: 'Management' };
 
   const navItems = [
     { to: '/', label: labels.home, icon: HomeIcon, badge: 0 },
+    { to: '/feed', label: labels.feed, icon: FeedIcon, badge: 0 },
     { to: '/schedule', label: labels.schedule, icon: CalendarIcon, badge: 0 },
-    { to: '/matches', label: labels.matches, icon: MatchIcon, badge: 0 },
     { to: '/offers', label: labels.offers, icon: CalendarIcon, badge: 0 },
     { to: '/messages', label: labels.messages, icon: ChatIcon, badge: unreadMessages },
     { to: '/notifications', label: labels.alerts, icon: BellIcon, badge: unreadAlerts },
     { to: '/profile', label: labels.profile, icon: UserIcon, badge: 0 },
   ];
-
   const swipeTabs = navItems.map((item) => item.to);
   const currentTabIndex = swipeTabs.findIndex((path) => path === '/' ? location.pathname === '/' : location.pathname === path || location.pathname.startsWith(`${path}/`));
   const handleTabSwipeStart = (event: TouchEvent<HTMLElement>) => {
@@ -302,7 +301,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="Main navigation"
           className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-0.5 pb-[env(safe-area-inset-bottom)]"
         >
-          {/* Seven destinations need seven columns: otherwise Profile wraps below the bar. */}
+          {/* Seven destinations: Home, Feed, Schedule, Swap, Messages, Alerts, Profile. */}
           <div className="grid grid-cols-7 h-[68px] w-full">
             {navItems.map(({ to, label, icon: Icon, badge }) => (
               <NavLink
@@ -321,7 +320,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Icon className="w-5 h-5" />
                   {renderBadge(badge)}
                 </span>
-                <span className="block w-full min-w-0">{label === 'My Schedule' ? 'Schedule' : label === 'Swap Offers' ? 'Swap Offers' : label}</span>
+                <span className="block w-full min-w-0">{label === 'My Schedule' ? 'Schedule' : label}</span>
               </NavLink>
             ))}
           </div>

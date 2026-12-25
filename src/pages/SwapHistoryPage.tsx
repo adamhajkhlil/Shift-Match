@@ -9,10 +9,10 @@ import { EmptyState } from '../components/EmptyState';
 import { formatWeekRange } from '../utils/schedule';
 import { PersonAvatar } from '../components/PersonAvatar';
 
-export function SwapHistoryPage() {
+export function SwapHistoryPage({ embedded = false, initialView }: { embedded?: boolean; initialView?: 'mine' | 'completed' }) {
   const { user } = useAuth();
   const [params] = useSearchParams();
-  const [view, setView] = useState<'mine' | 'completed'>(params.get('view') === 'completed' ? 'completed' : 'mine');
+  const [view, setView] = useState<'mine' | 'completed'>(initialView || (params.get('view') === 'completed' ? 'completed' : 'mine'));
   const weekFilter = params.get('week');
   const [swaps, setSwaps] = useState<SwapRequest[]>([]);
   const [completedSwaps, setCompletedSwaps] = useState<SwapRequest[]>([]);
@@ -43,14 +43,16 @@ export function SwapHistoryPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Swap History</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{view === 'completed' ? 'Company-wide record of successful employee swaps.' : 'Your requested and received swap requests.'}{weekFilter ? ` Showing week of ${formatWeekRange(weekFilter)}.` : ''}</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setView('mine')} className={view === 'mine' ? 'btn-primary' : 'btn-secondary'}>My Swap Requests</button>
-        <button type="button" onClick={() => setView('completed')} className={view === 'completed' ? 'btn-primary' : 'btn-secondary'}>Successful Swaps</button>
-      </div>
+      {!embedded && <>
+        <div>
+          <h1 className="text-2xl font-bold">Swap History</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{view === 'completed' ? 'Company-wide record of successful employee swaps.' : 'Your requested and received swap requests.'}{weekFilter ? ` Showing week of ${formatWeekRange(weekFilter)}.` : ''}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setView('mine')} className={view === 'mine' ? 'btn-primary' : 'btn-secondary'}>My Swap Requests</button>
+          <button type="button" onClick={() => setView('completed')} className={view === 'completed' ? 'btn-primary' : 'btn-secondary'}>Successful Swaps</button>
+        </div>
+      </>}
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{error}</div>}
 
       {loading ? (
@@ -59,7 +61,7 @@ export function SwapHistoryPage() {
         <EmptyState
           title={view === 'completed' ? "No successful swaps yet" : "No swap requests yet"}
           description={view === 'completed' ? "Completed swaps between employees will appear here with both employees’ names and photos." : "When you find a compatible colleague match, send a swap request to start the approval workflow."}
-          action={view === 'completed' ? undefined : <Link to="/matches" className="btn-primary">Find Matches</Link>}
+          action={view === 'completed' ? undefined : <Link to="/offers?tab=matches" className="btn-primary">Find Matches</Link>}
         />
       ) : (
         <div className="space-y-3">
