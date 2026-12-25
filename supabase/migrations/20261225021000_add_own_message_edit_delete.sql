@@ -41,7 +41,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.delete_own_message(p_message_id uuid)
 RETURNS TABLE(body text, deleted_at timestamptz)
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public
 AS $$
 BEGIN
