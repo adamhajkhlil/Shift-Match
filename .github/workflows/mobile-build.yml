@@ -550,7 +550,7 @@ jobs:
           DOWNLOAD_APK="$APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; replacing its APK with this successful rebuild."
-            gh release upload "$TAG" "$DOWNLOAD_APK" --clobber
+            gh release upload "$TAG" "$DOWNLOAD_APK#ShiftMatch.apk" --clobber
             gh release edit "$TAG" \
               --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
               --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
@@ -579,7 +579,7 @@ jobs:
           cat > latest-version.json <<EOF
           {
             "build": ${GITHUB_RUN_NUMBER},
-            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/app-debug.apk"
+            "downloadUrl": "https://github.com/${GITHUB_REPOSITORY}/releases/download/android-${GITHUB_RUN_NUMBER}/ShiftMatch.apk"
           }
           EOF
           git config user.name "github-actions[bot]"
