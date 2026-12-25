@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
@@ -113,71 +113,105 @@ function MentionTextarea({ value, onChange, rows, maxLength, placeholder, classN
   const [query, setQuery] = useState<string | null>(null);
   const [people, setPeople] = useState<MentionCandidate[]>([]);
   const [searching, setSearching] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (query === null || !supabase) { setPeople([]); return; }
+    if (query === null) return;
+    if (!supabase) {
+      setLoadError('Colleague search is unavailable. Please try again.');
+      return;
+    }
     let cancelled = false;
     const loadPeople = async () => {
       setSearching(true);
+      setLoadError(null);
       try {
-        let request = supabase.from('profiles')
+        const { data, error } = await supabase
+          .from('profiles')
           .select('id,first_name,last_name,avatar_url')
           .eq('status', 'approved')
           .order('first_name')
           .limit(1000);
-        const term = query.trim().replace(/[%_,()]/g, '');
-        if (term) request = request.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%`);
-        const { data, error } = await request;
         if (cancelled) return;
         if (error) throw error;
         setPeople((data || []) as MentionCandidate[]);
       } catch {
-        if (!cancelled) setPeople([]);
+        if (!cancelled) {
+          setPeople([]);
+          setLoadError('Could not load colleagues. Please try again.');
+        }
       } finally {
         if (!cancelled) setSearching(false);
       }
     };
     void loadPeople();
     return () => { cancelled = true; };
-  }, [query]);
+  }, [query === null]);
+
+  const filteredPeople = useMemo(() => {
+    const term = (query || '').trim().toLocaleLowerCase();
+    if (!term) return people;
+    return people.filter((person) =>
+      `${person.first_name} ${person.last_name}`.toLocaleLowerCase().includes(term) ||
+      person.first_name.toLocaleLowerCase().includes(term) ||
+      person.last_name.toLocaleLowerCase().includes(term)
+    );
+  }, [people, query]);
+
+  const openPicker = () => {
+    const next = value && !/\\s$/.test(value) ? `${value} @` : `${value}@`;
+    onChange(next);
+    setQuery('');
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
 
   const handleChange = (next: string) => {
     onChange(next);
-    const match = next.match(/(?:^|\s)@([\p{L}\p{N}'-]*)$/u);
+    const match = next.match(/(?:^|\\s)@([^@\\s]*)$/u);
     setQuery(match ? match[1] : null);
   };
 
-  const choose = (person: MentionCandidate) => {
-    const token = `@[${person.first_name} ${person.last_name}](${person.id}) `;
-    onChange(value.replace(/@([\p{L}\p{N}'-]*)$/u, token));
+  const replaceCurrentMention = (token: string) => {
+    const next = value.replace(/@[^@\\s]*$/u, token);
+    onChange(next);
     setQuery(null);
-    setPeople([]);
+    textareaRef.current?.focus();
+  };
+
+  const choose = (person: MentionCandidate) => {
+    replaceCurrentMention(`@[${person.first_name} ${person.last_name}](${person.id}) `);
   };
 
   return (
-    <div className="relative">
-      <textarea value={value} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
+    <div className="relative space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">Mention a colleague</span>
+        <button type="button" onClick={openPicker}
+          className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 px-3 text-sm font-bold text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/50 dark:text-brand-300 dark:hover:bg-brand-900"
+          aria-label="Open colleague mentions"> @ </button>
+      </div>
+      <textarea ref={textareaRef} value={value} onChange={(event) => handleChange(event.target.value)} rows={rows} maxLength={maxLength}
         placeholder={placeholder} className={className} />
       {query !== null && (
         <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           <div className="px-2 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{query ? `Matching “${query}”` : 'Choose a colleague to mention'}</div>
-          {searching ? <div className="px-2 py-2 text-xs text-slate-500">Loading colleagues…</div> : (
+          {searching ? <div className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">Loading colleagues…</div> : loadError ? (
+            <div className="px-2 py-2 text-xs text-red-600 dark:text-red-400">{loadError}</div>
+          ) : (
             <>
-              <button type="button" onClick={() => {
-                const token = '@[Everyone](all) ';
-                onChange(value.replace(/@([\p{L}\p{N}'-]*)$/u, token));
-                setQuery(null); setPeople([]);
-              }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800">
+              <button type="button" onClick={() => replaceCurrentMention('@[Everyone](all) ')}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-slate-800">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs dark:bg-brand-900">👥</span>
                 <span className="text-sm">Select all colleagues</span>
               </button>
-              {people.length ? people.map((person) => (
+              {filteredPeople.length ? filteredPeople.map((person) => (
                 <button key={person.id} type="button" onClick={() => choose(person)}
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800">
                   <PersonAvatar name={`${person.first_name} ${person.last_name}`} avatarUrl={person.avatar_url} size="sm" />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-slate-100">{person.first_name} {person.last_name}</span>
                 </button>
-              )) : <div className="px-2 py-2 text-xs text-slate-500">No approved employees found.</div>}
+              )) : <div className="px-2 py-2 text-xs text-slate-500 dark:text-slate-400">No approved employees found.</div>}
             </>
           )}
         </div>
