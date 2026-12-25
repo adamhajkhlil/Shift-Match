@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../hooks/useAuth';
 
-const INTRO_DURATION_MS = 2420;
+const INTRO_DURATION_MS = 3000;
 
 export function LaunchExperience({ children }: { children: ReactNode }) {
   const { loading, user, profile } = useAuth();
@@ -12,11 +12,25 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
   const [playing, setPlaying] = useState(false);
+  const [updateReady, setUpdateReady] = useState(() =>
+    !(Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') ||
+    document.documentElement.dataset.shiftmatchReady === 'true'
+  );
 
   useEffect(() => {
     const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
-    // Start on native WebView startup without waiting for auth or network checks.
-    const shouldPlay = nativeAndroid || (!loading && !!user && profile?.status === 'approved');
+    if (!nativeAndroid) document.getElementById('shiftmatch-startup-cover')?.remove();
+    const onUpdateReady = () => setUpdateReady(true);
+    window.addEventListener('shiftmatch:update-ready', onUpdateReady);
+    if (document.documentElement.dataset.shiftmatchReady === 'true') setUpdateReady(true);
+    return () => window.removeEventListener('shiftmatch:update-ready', onUpdateReady);
+  }, []);
+
+  useEffect(() => {
+    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    // On Android, the intro is strictly after the mandatory update check and
+    // after any required APK has been installed and the app relaunched.
+    const shouldPlay = nativeAndroid ? updateReady : (!loading && !!user && profile?.status === 'approved');
     if (!shouldPlay || hasPlayed.current) return;
 
     hasPlayed.current = true;
@@ -39,7 +53,12 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
 
     // Do not cancel on React StrictMode's development effect replay; the
     // one-shot timer belongs to this app launch, not the effect lifecycle.
-  }, [loading, user?.id, profile?.status, navigate]);
+  }, [loading, user?.id, profile?.status, navigate, updateReady]);
+
+  useEffect(() => {
+    // Remove the HTML cover only after React has committed the intro overlay.
+    if (playing) document.getElementById('shiftmatch-startup-cover')?.remove();
+  }, [playing]);
 
   return (
     <>
@@ -52,10 +71,10 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
           <div className="sm-launch-orbit sm-launch-orbit-one" />
           <div className="sm-launch-orbit sm-launch-orbit-two" />
           <div className="sm-launch-logo-wrap">
-            <img src="/icons/icon-512.png" alt="ShiftMatch" className="sm-launch-logo" />
+            <img src="/icons/icon-512.png?v=4" alt="ShiftMatch" className="sm-launch-logo" />
           </div>
           <div className="sm-launch-wordmark">ShiftMatch</div>
-          <div className="sm-launch-tagline">Make every shift work.</div>
+          <div className="sm-launch-tagline">Make every shift count.</div>
           <div className="sm-launch-progress"><span /></div>
         </div>
       )}

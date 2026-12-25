@@ -29,7 +29,26 @@ jobs:
           VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
           VITE_DEFAULT_TIMEZONE: Africa/Tunis
           VITE_ANDROID_BUILD_NUMBER: ${{ github.run_number }}
-        run: npm run build
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          # The supplied artwork has opaque white square corners around its
+          # rounded gradient tile. Make only those outside corners transparent.
+          for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+              path = Path("public/icons") / name
+              image = Image.open(path).convert("RGBA")
+              size = image.width
+              mask = Image.new("L", image.size, 0)
+              draw = ImageDraw.Draw(mask)
+              radius = round(size * 0.225)
+              draw.rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
+              image.putalpha(mask)
+              image.save(path, optimize=True)
+          print("ShiftMatch logo corners made transparent for splash and launcher assets")
+          PY
+          npm run build
       - run: npx cap add android
       - name: Generate selectable Android notification sounds
         run: node scripts/generate-android-notification-sounds.mjs
@@ -166,18 +185,18 @@ jobs:
           for density, size in densities.items():
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
-              source.resize((size, size), Image.Resampling.LANCZOS).save(folder / "ic_launcher.png", optimize=True)
               round_canvas = gradient(size)
-              art_size = max(1, round(size * 0.72))
+              art_size = max(1, round(size * 0.60))
               art = foreground_source.resize((art_size, art_size), Image.Resampling.LANCZOS)
               round_canvas.alpha_composite(art, ((size - art_size) // 2, (size - art_size) // 2))
+              round_canvas.save(folder / "ic_launcher.png", optimize=True)
               round_canvas.save(folder / "ic_launcher_round.png", optimize=True)
 
           for density, size in adaptive_sizes.items():
               folder = res / f"mipmap-{density}"
               folder.mkdir(parents=True, exist_ok=True)
               canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-              art_size = max(1, round(size * 0.86))
+              art_size = max(1, round(size * 0.60))
               art = foreground_source.resize((art_size, art_size), Image.Resampling.LANCZOS)
               canvas.alpha_composite(art, ((size - art_size) // 2, (size - art_size) // 2))
               canvas.save(folder / "ic_launcher_foreground.png", optimize=True)
@@ -191,6 +210,13 @@ jobs:
           </shape>
           '''
           (drawable / "ic_launcher_background.xml").write_text(background)
+          transparent_splash = '''<?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <size android:width="1dp" android:height="1dp" />
+              <solid android:color="#00000000" />
+          </shape>
+          '''
+          (drawable / "transparent_splash_icon.xml").write_text(transparent_splash)
 
           adaptive = res / "mipmap-anydpi-v26"
           adaptive.mkdir(parents=True, exist_ok=True)
@@ -202,25 +228,45 @@ jobs:
           '''
           (adaptive / "ic_launcher.xml").write_text(xml)
           (adaptive / "ic_launcher_round.xml").write_text(xml)
-          # Match Android's system splash background to the animated intro so
-          # there is no pale system splash flash before the WebView animation.
-          import xml.etree.ElementTree as ET
-          styles = res / "values" / "styles.xml"
-          if styles.exists():
-              style_tree = ET.parse(styles)
-              style_root = style_tree.getroot()
-              android_ns = "{http://schemas.android.com/apk/res/android}"
-              for style in style_root.findall("style"):
-                  if style.get("name") == "AppTheme.NoActionBarLaunch":
-                      for attr in ("windowSplashScreenBackground", "windowBackground"):
-                          item = style.find(f"item[@name='android:{attr}']")
-                          if item is None:
-                              item = ET.SubElement(style, "item", {"name": f"android:{attr}"})
-                          item.text = "#080E24"
-              style_tree.write(styles, encoding="utf-8", xml_declaration=True)
           print("Adaptive and legacy launcher icons generated from the complete original ShiftMatch logo")
           PY
       - run: npx cap sync android
+      - name: Remove Android native splash logo before WebView intro
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import xml.etree.ElementTree as ET
+          res = Path('android/app/src/main/res')
+          folder = res / 'drawable-nodpi'
+          folder.mkdir(parents=True, exist_ok=True)
+          Image.new('RGBA', (288, 288), (0, 0, 0, 0)).save(folder / 'transparent_splash_icon.png')
+          updated = 0
+          for values in res.glob('values*'):
+              styles = values / 'styles.xml'
+              if not styles.exists():
+                  continue
+              tree = ET.parse(styles)
+              root = tree.getroot()
+              changed = False
+              for style in root.findall('style'):
+                  if style.get('name') == 'AppTheme.NoActionBarLaunch':
+                      for name, value in [('android:windowBackground','#080E24'),('android:windowSplashScreenBackground','#080E24'),('android:windowSplashScreenAnimatedIcon','@drawable/transparent_splash_icon'),('android:windowSplashScreenBrandingImage','@null')]:
+                          item = style.find('item[@name="' + name + '"]')
+                          if item is None:
+                              item = ET.SubElement(style, 'item', {'name': name})
+                          item.text = value
+                      changed = True
+              if changed:
+                  ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+                  tree.write(styles, encoding='utf-8', xml_declaration=True)
+                  ET.parse(styles)
+                  updated += 1
+          if updated == 0:
+              raise SystemExit('No AppTheme.NoActionBarLaunch styles found')
+          print('Android native splash icon made fully transparent')
+          PY
       - name: Add native Android permission and call-media bridge
         run: |
           python3 - <<'PY'
@@ -547,16 +593,17 @@ jobs:
         run: |
           TAG="android-${GITHUB_RUN_NUMBER}"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          DOWNLOAD_APK="$APK"
+          DOWNLOAD_APK="$RUNNER_TEMP/ShiftMatch.apk"
+          cp "$APK" "$DOWNLOAD_APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; replacing its APK with this successful rebuild."
-            gh release upload "$TAG" "$DOWNLOAD_APK#ShiftMatch.apk" --clobber
+            gh release upload "$TAG" "$DOWNLOAD_APK" --clobber
             gh release edit "$TAG" \
               --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
               --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
               --latest
           else
-            gh release create "$TAG" "$APK#ShiftMatch.apk" \
+            gh release create "$TAG" "$DOWNLOAD_APK" \
               --title "ShiftMatch Android ${GITHUB_RUN_NUMBER}" \
               --notes "Install the latest ShiftMatch Android APK directly. Built from commit ${GITHUB_SHA}." \
               --latest

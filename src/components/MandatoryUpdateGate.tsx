@@ -9,11 +9,15 @@ const LATEST_RELEASE_MANIFEST = 'https://raw.githubusercontent.com/adamhajkhlil/
 type ReleaseInfo = { build: number; downloadUrl: string };
 const isAndroidApp = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
+function allowAppToStart() {
+  document.documentElement.dataset.shiftmatchReady = 'true';
+  window.dispatchEvent(new Event('shiftmatch:update-ready'));
+}
+
 export function MandatoryUpdateGate() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
-  const [introFinished, setIntroFinished] = useState(() => !isAndroidApp() || document.documentElement.dataset.shiftmatchIntroFinished === 'true');
   const [checking, setChecking] = useState(true);
-  const [, setCheckError] = useState<string | null>(null);
+  const [blockingCheck, setBlockingCheck] = useState(true);
   const [installedBuild, setInstalledBuild] = useState(EMBEDDED_BUILD);
   const [downloading, setDownloading] = useState(false);
   const [downloadReady, setDownloadReady] = useState(false);
@@ -23,15 +27,12 @@ export function MandatoryUpdateGate() {
   const [installPermissionNeeded, setInstallPermissionNeeded] = useState(false);
   const inFlight = useRef(false);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (allowPrompt = false) => {
     if (!isAndroidApp() || inFlight.current) return;
     inFlight.current = true;
     setChecking(true);
-    setCheckError(null);
+    if (allowPrompt) setBlockingCheck(true);
     try {
-      // The APK workflow embeds its GitHub Actions run number in this value.
-      // App.getInfo().build may be a package versionCode and is not a reliable
-      // substitute for the embedded release number.
       const current = EMBEDDED_BUILD;
       if (!Number.isSafeInteger(current) || current <= 0) {
         throw new Error('This installation has no valid build number. Please install the latest ShiftMatch APK.');
@@ -61,40 +62,58 @@ export function MandatoryUpdateGate() {
         throw new Error('The update service returned an invalid release record.');
       }
 
-      setRelease(latestBuild > current ? { build: latestBuild, downloadUrl } : null);
-      setCheckError(null);
+      if (latestBuild > current && allowPrompt) {
+        setRelease({ build: latestBuild, downloadUrl });
+      } else {
+        setRelease(null);
+        // A newer build discovered during an active session is intentionally
+        // not shown until Android returns from background and check(true) runs.
+        if (latestBuild <= current && document.documentElement.dataset.shiftmatchIntroFinished !== 'true') {
+          allowAppToStart();
+        }
+      }
     } catch (error) {
       console.error('ShiftMatch mandatory update check failed:', error);
       setRelease(null);
-      setCheckError(error instanceof Error && error.name === 'AbortError'
-        ? 'The update check timed out. Check your internet connection and try again.'
-        : error instanceof Error ? error.message : 'Could not verify the latest ShiftMatch version. Please try again.');
+      // An unavailable update service must not trap a user on a blank screen.
+      if (document.documentElement.dataset.shiftmatchIntroFinished !== 'true') allowAppToStart();
     } finally {
       inFlight.current = false;
       setChecking(false);
+      setBlockingCheck(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!isAndroidApp()) return;
-    const onIntroFinished = () => setIntroFinished(true);
-    window.addEventListener('shiftmatch:intro-finished', onIntroFinished);
-    if (document.documentElement.dataset.shiftmatchIntroFinished === 'true') setIntroFinished(true);
+    if (!isAndroidApp()) {
+      allowAppToStart();
+      return;
+    }
     let disposed = false;
+    let wasBackgrounded = false;
     let appStateListener: { remove: () => Promise<void> } | undefined;
-    void check();
+
+    void check(true);
     const retryTimer = window.setInterval(() => {
-      if (!disposed) void check();
+      if (!disposed) void check(false);
     }, 5 * 60 * 1000);
+
     void App.addListener('appStateChange', ({ isActive }) => {
-      if (isActive && !disposed) void check();
+      if (!isActive) {
+        wasBackgrounded = true;
+        return;
+      }
+      if (wasBackgrounded && !disposed) {
+        wasBackgrounded = false;
+        void check(true);
+      }
     }).then((listener) => {
       if (disposed) void listener.remove();
       else appStateListener = listener;
     }).catch((error) => console.error('Could not register update recheck listener:', error));
+
     return () => {
       disposed = true;
-      window.removeEventListener('shiftmatch:intro-finished', onIntroFinished);
       window.clearInterval(retryTimer);
       if (appStateListener) void appStateListener.remove();
     };
@@ -145,9 +164,15 @@ export function MandatoryUpdateGate() {
     }
   };
 
-  // The animation is always first. Keep verification silent, then enforce a
-  // confirmed update only after the intro; network failures never block startup.
-  if (!introFinished || checking) return null;
+  if (blockingCheck && checking && !release) {
+    return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-6 text-center shadow-2xl">
+        <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-blue-300/30 border-t-blue-300" />
+        <h1 className="text-lg font-bold">Checking for ShiftMatch updates</h1>
+        <p className="mt-2 text-sm text-slate-300">Please wait before continuing.</p>
+      </div>
+    </div>;
+  }
 
   if (release) {
     return <div className="fixed inset-0 z-[10000] grid place-items-center bg-slate-950 p-6 text-white">
@@ -168,15 +193,12 @@ export function MandatoryUpdateGate() {
         <button className="btn-primary mt-4 w-full justify-center" onClick={() => void (downloadReady ? installUpdate() : downloadUpdate())} disabled={downloading || installing}>
           {downloading ? "Downloading…" : installing ? "Opening installer…" : downloadReady ? "Install update" : "Download update"}
         </button>
-        {installPermissionNeeded && <p className="mt-3 text-sm text-amber-700">Allow ShiftMatch to install app updates in Android settings, then return here and tap Install update.</p>}
-        {installError && <p className="mt-3 text-sm text-red-600">{installError}</p>}
+        {installPermissionNeeded && <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">Allow ShiftMatch to install app updates in Android settings, then return here and tap Install update.</p>}
+        {installError && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{installError}</p>}
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{downloadReady ? "Android will ask you to confirm the installation. Your existing app and its data will be kept." : "The download runs inside ShiftMatch. Android only opens its installer after you tap Install update."}</p>
       </div>
     </div>;
   }
 
-  // Do not interrupt the direct launch-to-home flow with a permissions modal.
-  // Permissions remain manageable from Profile -> App Permissions and are
-  // requested contextually when a feature needs them.
   return null;
 }
