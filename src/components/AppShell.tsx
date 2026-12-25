@@ -123,8 +123,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}`,
       }, (payload) => {
-        const row = payload.new as { id?: string; title?: string; body?: string; action_url?: string };
+        const row = payload.new as { id?: string; type?: string; title?: string; body?: string; action_url?: string };
         if (!row.id || !row.title) return;
+        const type = row.type || '';
+        const preferences = profile?.notification_preferences;
+        const category = ['great_match', 'good_match'].includes(type) ? 'match_alerts'
+          : ['private_message', 'group_message'].includes(type) ? 'message_alerts'
+          : type.startsWith('swap_') ? 'swap_alerts'
+          : type === 'announcement' ? 'announcement_alerts'
+          : type === 'feed_post' ? 'feed_alerts'
+          : type === 'feed_reaction' || type === 'reaction' ? 'reaction_alerts'
+          : type === 'incoming_call' ? 'call_alerts'
+          : null;
+        if (category && preferences?.[category as keyof typeof preferences] === false) return;
         void notifyNativeAlert({ id: row.id, title: row.title, body: row.body || 'You have a new update.', actionUrl: row.action_url });
       })
       .subscribe();
