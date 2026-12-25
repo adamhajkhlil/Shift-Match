@@ -63,20 +63,31 @@ export function SwapHistoryPage() {
         />
       ) : (
         <div className="space-y-3">
-          {shownSwaps.map((s) => (
-            <Link key={s.id} to={`/swaps/${s.id}`} className="card p-4 flex flex-wrap items-center justify-between gap-3 hover:border-brand-400 transition-colors">
-              <div>
-                <div className="flex items-center gap-2 font-semibold text-sm"><PersonAvatar name={(s.requester?.first_name || "") + " " + (s.requester?.last_name || "")} avatarUrl={s.requester?.avatar_url} /><span>{s.requester?.first_name} {s.requester?.last_name}</span><span className="text-slate-400">⇄</span><PersonAvatar name={(s.target?.first_name || "") + " " + (s.target?.last_name || "")} avatarUrl={s.target?.avatar_url} /><span>{s.target?.first_name} {s.target?.last_name}</span></div>
-                <div className="text-xs text-slate-500 mt-0.5">
-                  Week of {formatWeekRange(s.week_start)} · {s.snapshot.requester_hours} ⇄ {s.snapshot.target_hours}
+          {shownSwaps.map((s) => {
+            const content = (
+              <>
+                <div>
+                  <div className="flex items-center gap-2 font-semibold text-sm"><PersonAvatar name={(s.requester?.first_name || "") + " " + (s.requester?.last_name || "")} avatarUrl={s.requester?.avatar_url} /><span>{s.requester?.first_name} {s.requester?.last_name}</span><span className="text-slate-400">⇄</span><PersonAvatar name={(s.target?.first_name || "") + " " + (s.target?.last_name || "")} avatarUrl={s.target?.avatar_url} /><span>{s.target?.first_name} {s.target?.last_name}</span></div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    Week of {formatWeekRange(s.week_start)} · {s.snapshot.requester_hours} ⇄ {s.snapshot.target_hours}
+                  </div>
                 </div>
+                <div className="flex items-center gap-2">
+                  <MatchBadge category={s.match_category} />
+                  <SwapStatusBadge status={s.status} />
+                </div>
+              </>
+            );
+            return view === 'completed' ? (
+              <div key={s.id} className="card p-4 flex flex-wrap items-center justify-between gap-3">
+                {content}
               </div>
-              <div className="flex items-center gap-2">
-                <MatchBadge category={s.match_category} />
-                <SwapStatusBadge status={s.status} />
-              </div>
-            </Link>
-          ))}
+            ) : (
+              <Link key={s.id} to={`/swaps/${s.id}`} className="card p-4 flex flex-wrap items-center justify-between gap-3 hover:border-brand-400 transition-colors">
+                {content}
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>
