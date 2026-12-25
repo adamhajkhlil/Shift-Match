@@ -333,6 +333,13 @@ export function CcmsImportPage() {
   const updateReviewStatus = (row: ReviewRow, choice: string) => {
     const status = choice as ReviewRow['choice'];
     setReviewOpen(false);
+    if (status === 'Congé payé') {
+      setLeaveAnswer('yes');
+      setLeaveDates(current => current.includes(row.date) ? current : [...current, row.date].sort());
+      setLeaveReviewed(false);
+    } else {
+      setLeaveDates(current => current.filter(date => date !== row.date));
+    }
     setRows(current => {
       const d = new Date(row.date + 'T12:00:00Z');
       d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
@@ -348,7 +355,7 @@ export function CcmsImportPage() {
         if (item.date !== row.date) return item;
         const times = item.times.length === 2 ? item.times : (status !== 'Repos' ? inferredSchedule : []);
         return {
-          ...item, choice: status, offDay: status === 'Repos',
+          ...item, choice: status === 'Congé payé' ? '' : status, offDay: status === 'Repos',
           times, scheduleText: times.length === 2 ? times.join(' ') : item.scheduleText,
           ...(status === 'Absent' || status === 'Repos' ? { worked: '00:00' } : {}),
           issues: times.length === 2 ? item.issues.filter(issue => !/Schedule not read reliably/.test(issue)) : item.issues,
@@ -445,7 +452,7 @@ export function CcmsImportPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="text-[11px] text-slate-400" htmlFor={'ccms-status-' + r.date}>Confirm status</label>
-            <select id={'ccms-status-' + r.date} className="input-field flex-1 min-w-0 py-2 text-xs" value={statusOf(r)} onChange={e => updateReviewStatus(r, e.target.value)}>
+            <select id={'ccms-status-' + r.date} className="input-field flex-1 min-w-0 py-2 text-xs" value={leaveDates.includes(r.date) ? 'Congé payé' : statusOf(r)} onChange={e => updateReviewStatus(r, e.target.value)}>
               <option value="">Choose status…</option>
               {(['Présent','Absent','Repos','Congé payé','Congé maladie'] as const).map(status => <option key={status} value={status}>{status}</option>)}
             </select>
@@ -475,7 +482,7 @@ export function CcmsImportPage() {
         {leaveCalendarMonths.map(month => <div key={month.key} className="space-y-2"><div className="text-sm font-bold text-slate-200">{month.label}</div><div className="grid grid-cols-7 gap-1">{month.cells.map((date, index) => {
           const selectable = !!date;
           const selected = !!date && leaveDates.includes(date);
-          return <button key={date || 'blank-' + month.key + '-' + index} type="button" disabled={!selectable} aria-pressed={selected} onClick={() => { if (!date) return; setLeaveDates(v => selected ? v.filter(d => d !== date) : [...v, date].sort()); setLeaveReviewed(false); }} className={'min-h-9 rounded-md text-xs tabular-nums ' + (selected ? 'bg-emerald-500 font-bold text-slate-950' : selectable ? 'border border-slate-700 bg-slate-900 text-slate-200' : 'bg-slate-900/40 text-slate-700')}>{date ? Number(date.slice(-2)) : ''}</button>;
+          return <button key={date || 'blank-' + month.key + '-' + index} type="button" disabled={!selectable} aria-pressed={selected} onClick={() => { if (!date) return; setLeaveDates(v => selected ? v.filter(d => d !== date) : [...v, date].sort()); if (selected) setRows(current => current.map(row => row.date === date && row.choice === 'Congé payé' ? { ...row, choice: '' } : row)); setLeaveReviewed(false); }} className={'min-h-9 rounded-md text-xs tabular-nums ' + (selected ? 'bg-emerald-500 font-bold text-slate-950' : selectable ? 'border border-slate-700 bg-slate-900 text-slate-200' : 'bg-slate-900/40 text-slate-700')}>{date ? Number(date.slice(-2)) : ''}</button>;
         })}</div></div>)}
         {leaveDates.length > 0 && <p className="text-xs text-emerald-300">{leaveDates.length} leave date(s) selected: {leaveDates.join(', ')}</p>}
         <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={leaveReviewed} onChange={e => setLeaveReviewed(e.target.checked)} /> I confirm the selected leave dates.</label>
