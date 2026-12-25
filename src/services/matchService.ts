@@ -131,14 +131,32 @@ export async function fetchMySwaps(userId: string): Promise<SwapRequest[]> {
 }
 
 export async function fetchCompletedSwaps(): Promise<SwapRequest[]> {
-  const { data, error } = await requireSupabase()
-    .from('swap_requests')
-    .select('*, requester:requester_id(id, first_name, last_name, avatar_url), target:target_id(id, first_name, last_name, avatar_url)')
-    .in('status', ['completed', 'approved'])
-    .order('completed_at', { ascending: false, nullsFirst: false })
-    .order('created_at', { ascending: false });
+  const { data, error } = await requireSupabase().rpc('get_completed_swap_feed');
   if (error) throw error;
-  return (data || []) as SwapRequest[];
+  type FeedRow = {
+    id: string;
+    week_start: string;
+    match_category: SwapRequest['match_category'];
+    status: SwapRequest['status'];
+    completed_at: string | null;
+    requester: SwapRequest['requester'];
+    target: SwapRequest['target'];
+    requester_hours: string;
+    target_hours: string;
+  };
+  return ((data || []) as FeedRow[]).map((row) => ({
+    id: row.id,
+    week_start: row.week_start,
+    match_category: row.match_category,
+    status: row.status,
+    completed_at: row.completed_at,
+    requester: row.requester,
+    target: row.target,
+    snapshot: {
+      requester_hours: row.requester_hours,
+      target_hours: row.target_hours,
+    },
+  } as unknown as SwapRequest));
 }
 
 export async function fetchSwapById(swapId: string): Promise<SwapRequest | null> {
