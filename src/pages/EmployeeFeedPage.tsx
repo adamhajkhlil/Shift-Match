@@ -37,12 +37,12 @@ function restoreMentionMetadata(previous: string, next: string): string {
   return restored;
 }
 function serializeMentions(value: string): string {
-  return value.replace(/([^⁣]+)⁣([​‌]+)⁤/g, (_all, name: string, hidden: string) => {
+  return value.replace(/(^|[ \\n\\t])([^⁣]+?)⁣([​‌]+)⁤/g, (_all, prefix: string, name: string, hidden: string) => {
     const bits = hidden.replaceAll(ZW0, '0').replaceAll(ZW1, '1');
     let hex = '';
     for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
     const id = hex.match(/.{1,2}/g)?.map((part) => String.fromCharCode(parseInt(part, 16))).join('') || '';
-    return /^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name;
+    return prefix + (/^[0-9a-f-]{36}$/i.test(id) ? `@[${name}](${id})` : name);
   });
 }
 function renderFeedText(value: string): React.ReactNode[] {
