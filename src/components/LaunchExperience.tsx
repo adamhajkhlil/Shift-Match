@@ -11,7 +11,10 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   const hasPlayed = useRef(false);
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
-  const [playing, setPlaying] = useState(false);
+  const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  // Mount the branded intro immediately on Android so it covers the update check
+  // and the WebView's first render instead of exposing a loading/blank screen.
+  const [playing, setPlaying] = useState(nativeAndroid);
   const [updateReady, setUpdateReady] = useState(() =>
     !(Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') ||
     document.documentElement.dataset.shiftmatchReady === 'true'
@@ -27,10 +30,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const nativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
-    // On Android, the intro is strictly after the mandatory update check and
-    // after any required APK has been installed and the app relaunched.
-    const shouldPlay = nativeAndroid ? updateReady : (!loading && !!user && profile?.status === 'approved');
+    const shouldPlay = nativeAndroid || (!loading && !!user && profile?.status === 'approved');
     if (!shouldPlay || hasPlayed.current) return;
 
     hasPlayed.current = true;
@@ -38,7 +38,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
     const finishWhenReady = () => {
       // Keep the branded intro visible if the saved login session is still
       // being restored; never expose an intermediate loading screen.
-      if (nativeAndroid && loadingRef.current) {
+      if (nativeAndroid && (document.documentElement.dataset.shiftmatchReady !== 'true' || loadingRef.current)) {
         window.setTimeout(finishWhenReady, 80);
         return;
       }
@@ -53,7 +53,7 @@ export function LaunchExperience({ children }: { children: ReactNode }) {
 
     // Do not cancel on React StrictMode's development effect replay; the
     // one-shot timer belongs to this app launch, not the effect lifecycle.
-  }, [loading, user?.id, profile?.status, navigate, updateReady]);
+  }, [loading, user?.id, profile?.status, navigate, updateReady, nativeAndroid]);
 
   useEffect(() => {
     // Remove the HTML cover only after React has committed the intro overlay.
