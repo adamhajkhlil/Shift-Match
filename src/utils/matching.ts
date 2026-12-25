@@ -74,9 +74,7 @@ export function evaluateReciprocalMatch(a: MatchCandidate, b: MatchCandidate): M
   if (!eligible.has(a.offerStatus) || !eligible.has(b.offerStatus)) return null;
 
   const aStart = normTime(a.startTime);
-  const aEnd = normTime(a.endTime);
   const bStart = normTime(b.startTime);
-  const bEnd = normTime(b.endTime);
   const userAMatchedPref = matchedPreference(a, bStart);
   const userBMatchedPref = matchedPreference(b, aStart);
 
