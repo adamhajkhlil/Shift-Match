@@ -218,6 +218,8 @@ export interface Message {
   media_url: string | null;
   media_type: 'image' | 'video' | 'audio' | 'gif' | null;
   media_name: string | null;
+  edited_at?: string | null;
+  deleted_at?: string | null;
   sender?: Pick<Profile, 'id' | 'first_name' | 'last_name' | 'avatar_url'>;
 }
 
