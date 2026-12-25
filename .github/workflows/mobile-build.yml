@@ -36,7 +36,7 @@ jobs:
           from pathlib import Path
           # The supplied artwork has opaque white square corners around its
           # rounded gradient tile. Make only those outside corners transparent.
-          for name in ("icon-192.png", "icon-512.png"):
+          for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
               path = Path("public/icons") / name
               image = Image.open(path).convert("RGBA")
               size = image.width
