@@ -119,7 +119,7 @@ export function EmployeeFeedPage({ profileUserId }: { profileUserId?: string }) 
       .on('postgres_changes', { event: '*', schema: 'public', table: 'employee_feed_post_reactions' }, () => { void load(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'employee_feed_comment_reactions' }, () => { void load(); })
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { void supabase?.removeChannel(channel); };
   }, [user, profileUserId, load]);
 
   const selectFiles = async (files: FileList | null, target: 'post' | string) => {
