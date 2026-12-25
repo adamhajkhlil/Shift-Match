@@ -70,7 +70,10 @@ export const supabase = isSupabaseConfigured
         persistSession: true,
         flowType: 'pkce',
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        // OAuth callbacks are exchanged explicitly by AuthCallbackPage (web) or
+        // the native deep-link handler (Android). Auto-detection here races
+        // that exchange and can consume the PKCE code in the wrong browser store.
+        detectSessionInUrl: false,
         storageKey: Capacitor.isNativePlatform() ? NATIVE_AUTH_STORAGE_KEY : LEGACY_AUTH_STORAGE_KEY,
         storage: authStorage,
       },
