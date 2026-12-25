@@ -6,7 +6,7 @@ import { EmptyState } from '../components/EmptyState';
 import { fetchMyMatches, createSwapRequest, fetchMatchSwipes, saveMatchSwipe, resetMatchSwipes } from '../services/matchService';
 import { getOrCreatePrivateConversation } from '../services/messageService';
 import type { EnrichedMatch } from '../types/database';
-import { formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
+import { addDaysISO, formatBreakWindow, formatShortDay, formatTimeHHMM, formatWeekRange, getMondayISO } from '../utils/schedule';
 import { friendlyErrorMessage } from '../utils/errors';
 
 export function MatchesPage() {
