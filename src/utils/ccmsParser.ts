@@ -302,11 +302,12 @@ export const isDuration = (v: string | null) => !!v && /^([01]?\d|2[0-3]):[0-5]\
 
 /** Attendance is inferred from the blue daily total. Leave is applied separately by the employee. */
 export const statusOf = (r: ReviewRow): DayStatus | '' =>
-  r.offDay ? 'Repos' : !isDuration(r.worked) ? '' : toMinutes(r.worked!) === 0 ? 'Absent' : 'Présent';
+  r.choice || (r.offDay ? 'Repos' : !isDuration(r.worked) ? '' : toMinutes(r.worked!) === 0 ? 'Absent' : 'Présent');
 
 export function rowProblems(r: ReviewRow): string[] {
   const out = [...r.issues];
-  if (!r.offDay && !isDuration(r.worked)) out.push('Enter the blue Total (HH:MM)');
-  if (!r.offDay && !isValidSchedule(r.times)) out.push('Enter the schedule start and end times');
+  const status = statusOf(r);
+  if (status !== 'Repos' && !isDuration(r.worked)) out.push('Enter the blue Total (HH:MM)');
+  if (status !== 'Repos' && !isValidSchedule(r.times)) out.push('Enter the schedule start and end times');
   return out;
 }
