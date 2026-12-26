@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const sessionRef = useRef<Session | null>(null);
+  const refreshAuthInFlight = useRef<Promise<void> | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [roleRecord, setRoleRecord] = useState<UserRoleRecord | null>(null);
   const [settings, setSettings] = useState<ApplicationSettings | null>(null);
@@ -57,30 +58,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSettings((setRes.data as ApplicationSettings) || null);
   }, []);
 
-  const refreshAuth = useCallback(async () => {
+  const refreshAuth = useCallback(() => {
     if (!supabase) {
       setLoading(false);
-      return;
+      return Promise.resolve();
     }
-    const { data, error } = await supabase.auth.getSession();
-    if (error) throw error;
-    // A slow startup/resume read can return null while an OAuth callback has
-    // just established a session. Never let that stale read erase the new login.
-    if (!data.session && sessionRef.current) {
-      setLoading(false);
-      return;
-    }
-    sessionRef.current = data.session;
-    setSession(data.session);
-    if (data.session?.user) {
-      await loadUserData(data.session.user.id);
-      void notifyUnreadNativeAlerts(data.session.user.id);
-      void registerNativePushIfEnabled(data.session.user.id);
-    } else {
-      setProfile(null);
-      setRoleRecord(null);
-    }
-    setLoading(false);
+    // A resume event can arrive while startup or OAuth callback restoration is
+    // already reading the session. Share one request instead of rotating the
+    // same refresh token concurrently (which can revoke it and trigger 429s).
+    if (refreshAuthInFlight.current) return refreshAuthInFlight.current;
+
+    let refreshPromise: Promise<void>;
+    refreshPromise = (async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        // A slow startup/resume read can return null while an OAuth callback has
+        // just established a session. Never let that stale read erase the new login.
+        if (!data.session && sessionRef.current) {
+          setLoading(false);
+          return;
+        }
+        sessionRef.current = data.session;
+        setSession(data.session);
+        if (data.session?.user) {
+          await loadUserData(data.session.user.id);
+          void notifyUnreadNativeAlerts(data.session.user.id);
+          void registerNativePushIfEnabled(data.session.user.id);
+        } else {
+          setProfile(null);
+          setRoleRecord(null);
+        }
+        setLoading(false);
+      } finally {
+        if (refreshAuthInFlight.current === refreshPromise) refreshAuthInFlight.current = null;
+      }
+    })();
+    refreshAuthInFlight.current = refreshPromise;
+    return refreshPromise;
   }, [loadUserData]);
 
   useEffect(() => {

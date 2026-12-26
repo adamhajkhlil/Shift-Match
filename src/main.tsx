@@ -7,8 +7,6 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { supabase } from './lib/supabase';
-import { notifyUnreadNativeAlerts } from './services/nativeNotificationSync';
 
 // Each native WebView launch must complete update and permission checks before the logo intro.
 document.documentElement.dataset.shiftmatchReady = 'false';
@@ -55,14 +53,6 @@ if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
   void CapacitorApp.getLaunchUrl().then((launch) => {
     if (launch?.url) return handleOAuthCallback(launch.url);
   }).catch((error) => console.warn('Could not read Android launch URL', error));
-
-  void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive && supabase) {
-      void supabase.auth.getSession().then(({ data }) => {
-        if (data.session?.user) void notifyUnreadNativeAlerts(data.session.user.id);
-      });
-    }
-  });
 
   void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
     const url = event.notification.extra?.url;
