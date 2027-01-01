@@ -50,7 +50,7 @@ export function MySchedulePage() {
     setSavingPermanent(true); setError(null); setPermanentMessage(null);
     try {
       const payload: PermanentSchedulePreferences = { user_id: user.id, ...permanentDraft, pref2_start_time: permanentDraft.pref2_start_time || null, pref2_end_time: permanentDraft.pref2_end_time || null, pref3_start_time: permanentDraft.pref3_start_time || null, pref3_end_time: permanentDraft.pref3_end_time || null };
-      await savePermanentSchedulePreferences(payload); setPermanentMessage('Permanent preferences saved. You will be alerted when a new published offer matches one of these shift start times.');
+      await savePermanentSchedulePreferences(payload); setPermanentMessage('Permanent preferences saved. You will be alerted only when a colleague on your weekly contract publishes one of these exact shifts.');
     } catch (err) { setError(friendlyErrorMessage(err)); } finally { setSavingPermanent(false); }
   };
 
@@ -84,11 +84,11 @@ export function MySchedulePage() {
 
       <section className="card p-4 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500">Save your ongoing preferences and get notified when matching offers are published.</p></div>
+          <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500">Save your ongoing preferences and get notified only about exact shift matches on your weekly contract.</p></div>
           <button type="button" className="btn-secondary" aria-expanded={showPermanent} onClick={() => setShowPermanent((v) => !v)}>{showPermanent ? 'Hide Preferences' : 'Manage Permanent Preferences'}</button>
         </div>
         {showPermanent && <div className="space-y-4 pt-2">
-        <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500 mt-1">Set the shift start-time ranges you always prefer. They stay saved across weeks. When a colleague publishes an offer matching one of these times, ShiftMatch adds an alert so you can open it and request a swap.</p></div>
+        <div><h2 className="font-bold text-base">Permanent preferred shift times</h2><p className="text-sm text-slate-500 mt-1">Set the exact shift schedules you always prefer. They stay saved across weeks. You will only be alerted when a colleague on the same weekly contract publishes that exact start and end time.</p></div>
         {[1,2,3].map((n) => {
           const startKey = `pref${n}_start_time` as keyof typeof permanentDraft;
           const endKey = `pref${n}_end_time` as keyof typeof permanentDraft;
