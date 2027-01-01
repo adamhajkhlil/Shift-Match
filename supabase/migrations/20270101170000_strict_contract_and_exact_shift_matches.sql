@@ -67,7 +67,7 @@ BEGIN
     v_b_days_exact := public.days_off_match_exact(v_pair.b_pref_off1, v_pair.b_pref_off2, v_pair.b_pref_off3, v_pair.a_off1, v_pair.a_off2, v_pair.a_off3);
 
     -- Both offered shifts must be explicitly selected by the other employee.
-    -- A good match needs at least one overlapping preferred day off; perfect needs all days off.
+    -- A good match needs at least one side's preferred day off to overlap; perfect needs both exact sets.
     IF v_a_pref IS NOT NULL AND v_b_pref IS NOT NULL AND (v_a_days_ok OR v_b_days_ok) THEN
       v_cat := CASE
         WHEN v_a_days_exact AND v_b_days_exact THEN 'great'::public.match_category
