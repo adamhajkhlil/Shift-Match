@@ -201,7 +201,7 @@ export async function fetchPublishedOffers(weekStart: string, excludeUserId: str
       [pref.pref1_start_time, pref.pref1_end_time],
       [pref.pref2_start_time, pref.pref2_end_time],
       [pref.pref3_start_time, pref.pref3_end_time],
-    ].some(([from, to]) => from && to && String(from) <= start && String(to) > start));
+    ].some(([from, to]) => from && to && String(from).slice(0, 5) === start.slice(0, 5) && String(to).slice(0, 5) === String(offer.end_time).slice(0, 5)));
     return {
       ...(offer as WeeklyOffer & { profile: MarketplaceOffer['profile'] }),
       is_own_offer: offer.user_id === excludeUserId,
