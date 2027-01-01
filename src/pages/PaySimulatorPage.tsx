@@ -159,19 +159,19 @@ export function PaySimulatorPage() {
       }
       const rows = data || [];
       setHistory(rows.map((row: any) => String(row.period_key)));
-      const loadedRecords = rows.filter((row: any) => row.payload).map((row: any) => ({ ...(row.payload as SavedState), period: String(row.period_key) }));
+      const loadedRecords = rows.filter((row: any) => row.payload).map((row: any) => { const payload = row.payload as SavedState; const period = String(row.period_key); return { ...payload, period, days: completeDays(payload.days || [], period) }; });
       setMonthlyRecords(loadedRecords);
       const current = rows.find((row: any) => row.period_key === defaultState.period);
       if (current?.payload) {
         const payload = current.payload as SavedState;
-        setState({ ...defaultState, ...payload, settings: { ...defaults, ...(payload.settings || {}) } });
+        setState({ ...defaultState, ...payload, days: completeDays(payload.days || [], defaultState.period), settings: { ...defaults, ...(payload.settings || {}) } });
         setCloudError('');
       } else {
         let legacy: SavedState | null = null;
         for (const key of [KEY + ':' + user.id, KEY + ':device']) {
           try { const raw = localStorage.getItem(key); if (raw) { legacy = JSON.parse(raw) as SavedState; break; } } catch { /* ignore malformed legacy cache */ }
         }
-        if (legacy) setState({ ...defaultState, ...legacy, settings: { ...defaults, ...(legacy.settings || {}) } });
+        if (legacy) setState({ ...defaultState, ...legacy, days: completeDays(legacy.days || [], legacy.period || defaultState.period), settings: { ...defaults, ...(legacy.settings || {}) } });
         else setState(defaultState);
         setCloudError('');
       }
@@ -233,7 +233,7 @@ export function PaySimulatorPage() {
   const selectPayrollMonth = (period: string) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || period === state.period) return;
     const existing = monthlyRecords.find(record => record.period === period);
-    setState(existing ? { ...defaultState, ...existing, period, settings: { ...defaults, ...(existing.settings || {}) } } : { ...defaultState, period, days: makeDays(period), settings: { ...state.settings } });
+    setState(existing ? { ...defaultState, ...existing, period, days: completeDays(existing.days || [], period), settings: { ...defaults, ...(existing.settings || {}) } } : { ...defaultState, period, days: makeDays(period), settings: { ...state.settings } });
     setCloudError(''); setSaved(false);
   };
   const updateSettings = (patch: Partial<Settings>) => setState(s => ({ ...s, settings: { ...s.settings, ...patch } }));
