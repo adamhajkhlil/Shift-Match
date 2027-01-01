@@ -44,7 +44,7 @@ function makeDays(period = '2026-12'): DayEntry[] {
   const result: DayEntry[] = [];
   const [year, month] = period.split('-').map(Number);
   const start = new Date(Date.UTC(year, month - 2, 1));
-  const end = new Date(Date.UTC(year, month - 1, 22));
+  const end = new Date(Date.UTC(year, month, 0));
   for (let d = start; d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     const date = iso(d); const dow = d.getUTCDay(); const sunday = dow === 0; const saturday = dow === 6;
     result.push({ date, status: sunday || saturday ? 'Repos' : 'Présent', shiftStart: '08:00', shiftEnd: '17:00', worked: sunday || saturday ? '00:00' : '08:00', delay: '00:00' });
@@ -52,6 +52,11 @@ function makeDays(period = '2026-12'): DayEntry[] {
   return result;
 }
 const defaultState: SavedState = { days: makeDays(), settings: defaults, period: '2026-12' };
+function completeDays(days: DayEntry[], period: string): DayEntry[] {
+  const byDate = new Map(days.map(day => [day.date, day]));
+  for (const day of makeDays(period)) if (!byDate.has(day.date)) byDate.set(day.date, day);
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
 // Actual taxable salary / IRPP pairs transcribed from the available payslips:
  // April–September 2026 and December 2026. October and November payslips were not available.
 const historicalIrppPoints = [
