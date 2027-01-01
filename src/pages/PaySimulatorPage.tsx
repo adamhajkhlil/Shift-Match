@@ -115,10 +115,12 @@ function automaticOvertime(day: DayEntry) { return day.status==='Présent' ? Mat
 function automaticNightHours(day: DayEntry) {
  if(day.status!=='Présent'||mins(day.worked)<=0)return 0;
  const {h:sh,m:sm}=parseTimeParts(day.shiftStart||'08:00'); const {h:eh,m:em}=parseTimeParts(day.shiftEnd||'17:00');
- const start=sh*60+sm+mins(day.delay); let end=eh*60+em; if(end<=sh*60+sm)end+=1440;
- const breakStart=sh*60+sm+240, breakEnd=breakStart+60;
- const actualEnd=Math.min(end,start+mins(day.worked)+60); let total=0;
- for(let t=start;t<actualEnd;t++){const m=((t%1440)+1440)%1440;if((m>=1320||m<360)&&!(t>=breakStart&&t<breakEnd))total++;}
+ const scheduledStart=sh*60+sm; let end=eh*60+em; if(end<=scheduledStart)end+=1440;
+ const hasMealBreak=end-scheduledStart>7*60;
+ const start=scheduledStart+mins(day.delay);
+ const breakStart=scheduledStart+240, breakEnd=breakStart+60;
+ const actualEnd=Math.min(end,start+mins(day.worked)+(hasMealBreak?60:0)); let total=0;
+ for(let t=start;t<actualEnd;t++){const m=((t%1440)+1440)%1440;if((m>=1320||m<360)&&(!hasMealBreak||t<breakStart||t>=breakEnd))total++;}
  return total/60;
 }
 function dateLabel(date: string) { return new Intl.DateTimeFormat('fr-TN', { weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(date + 'T12:00:00Z')); }
@@ -258,7 +260,7 @@ export function PaySimulatorPage() {
     const llsEnd = iso(new Date(Date.UTC(periodYear, periodMonth - 1, 0)));
     const tpDays = state.days.filter(d => d.date >= tpStart && d.date <= tpEnd);
     const llsDays = state.days.filter(d => d.date >= llsStart && d.date <= llsEnd);
-    const sum = (arr: DayEntry[], key: keyof DayEntry) => arr.reduce((a,d) => a + hours(String(d[key] || '00:00')), 0);
+    const sum = (arr: DayEntry[], key: keyof DayEntry) => arr.reduce((a,d) => a + (key === 'worked' && d.status !== 'Présent' ? 0 : hours(String(d[key] || '00:00'))), 0);
     const worked = sum(tpDays, 'worked');
     const night = tpDays.reduce((total,d) => total + automaticNightHours(d), 0);
     const overtimeRows = tpDays.map(d => ({ day:d, overtime: d.status === 'Présent' ? automaticOvertime(d) : 0 }));
