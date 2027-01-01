@@ -95,7 +95,7 @@ export function OfferMarketplacePage() {
   const filteredOffers = offers.filter((offer) => {
     if (contractFilter !== 'all' && String(offer.profile?.weekly_hours ?? 40) !== contractFilter) return false;
     if (timeFilter === 'all') return true;
-    if (timeFilter === 'preferred') return preferredRanges.some(([from,to]) => from <= offer.start_time && to > offer.start_time);
+    if (timeFilter === 'preferred') return preferredRanges.some(([from,to]) => from.slice(0, 5) === offer.start_time.slice(0, 5) && to.slice(0, 5) === offer.end_time.slice(0, 5));
     if (timeFilter === 'overnight') return offer.is_overnight;
     const hour = Number(offer.start_time.slice(0, 2));
     if (timeFilter === 'morning') return hour >= 5 && hour < 12 && !offer.is_overnight;
