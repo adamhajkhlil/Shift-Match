@@ -38,7 +38,7 @@ function candidate(overrides={}) {
 
 test('40h reciprocal shift + both exact days off => perfect match',()=>{
  const a=candidate({userId:'a'}), b=candidate({userId:'b',startTime:'09:00',endTime:'18:00',pref1StartTime:'13:00',pref1EndTime:'22:00'});
- assert.equal(evaluateReciprocalMatch(a,b),null);
+ const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great'); assert.equal(r.userAMatchedPref,1); assert.equal(r.userBMatchedPref,1);
 });
 test('day-off overlap cannot create a good match when preferred shift starts do not match',()=>{
  const a=candidate({userId:'a',dayOff1:THU,dayOff2:FRI,prefDayOff1:SAT,prefDayOff2:SUN,pref1StartTime:'06:00',pref1EndTime:'15:00'});
@@ -48,7 +48,7 @@ test('day-off overlap cannot create a good match when preferred shift starts do 
 test('same start time with a different end time is not a preferred schedule match',()=>{
  const a=candidate({userId:'a',startTime:'13:00',endTime:'22:00',pref1StartTime:'09:00',pref1EndTime:'18:00'});
  const b=candidate({userId:'b',startTime:'09:00',endTime:'17:30',pref1StartTime:'13:00',pref1EndTime:'21:30'});
- const r=evaluateReciprocalMatch(a,b); assert.equal(r.category,'great'); assert.equal(r.userAMatchedPref,1); assert.equal(r.userBMatchedPref,1);
+ assert.equal(evaluateReciprocalMatch(a,b),null);
 });
 test('no shared preferred days off => no match even if shift times match',()=>{
  const a=candidate({userId:'a',prefDayOff1:SAT,prefDayOff2:SUN});
